@@ -1498,4 +1498,7 @@ function createPluginHttpServer(options) {
   return server;
 }
 
-module.exports = { createPluginHttpServer: createPluginHttpServer };
+module.exports = {
+  createPluginHttpServer: createPluginHttpServer,
+  legacyTrustedCa: legacyTrustedCa
+};
