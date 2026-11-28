@@ -75,7 +75,7 @@ export function createPlayerScreenMethods24() {
       }
       return true;
     },
-    async playNextEpisode({ userInitiated = false } = {}) {
+    async playNextEpisode({ userInitiated = false, skipCountdown = false } = {}) {
       if (this.isPartyControlLocked?.()) {
         if (userInitiated) this.partyBlocksControl();
         return false;
@@ -136,7 +136,7 @@ export function createPlayerScreenMethods24() {
         }
         const bestStreamCandidate = selectedStream;
         const bestStream = streamDirectPlaybackUrl(bestStreamCandidate) || null;
-        if (!(await this.runNextEpisodeCountdown(launchToken, bestStreamCandidate))) {
+        if (!skipCountdown && !(await this.runNextEpisodeCountdown(launchToken, bestStreamCandidate))) {
           return false;
         }
         const nextEpisodeIndex = this.episodes.findIndex((episode) => String(episode?.id || "") === String(nextEpisode.videoId || ""));
