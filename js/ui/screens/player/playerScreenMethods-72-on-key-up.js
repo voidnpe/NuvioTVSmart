@@ -320,6 +320,15 @@ export function createPlayerScreenMethods72() {
         }
       }
 
+      // Android's NextEpisodeEndPromptOverlay: the episode is over and nothing
+      // started the next one (autoplay off, card missed or dismissed, or the file
+      // ended before the card's threshold), so ask instead of leaving.
+      if (this.enterNextEpisodeEndPrompt()) {
+        return;
+      }
+      this.leavePlayerAfterNaturalEnd();
+    },
+    leavePlayerAfterNaturalEnd() {
       const detailParams = this.buildDetailRouteParamsFromPlayer();
       if (
         this.params?.itemId &&
