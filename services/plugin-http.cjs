@@ -161,6 +161,18 @@ function createUrl(value, base) {
     : new URLClass(String(value || ""), String(base || ""));
 }
 
+// A plugin fetch to an address that is not public (where Nuvio's local
+// services can listen), and every such redirect hop, carries this header, set
+// after the plugin's own headers so a plugin cannot drop it. Nuvio's local
+// services refuse any request that carries it, whatever address, host name
+// or redirect brought the request there. Public hosts never see it, so
+// providers cannot single out Nuvio's plugins by it.
+var PLUGIN_FETCH_HEADER = "X-Nuvio-Plugin-Fetch";
+// Nuvio's own local services: the streaming server and its webOS fallback
+// ports (2710-2714, 3710-3714), the Plugin Service (2711), the subtitle and
+// audio service (2715) and the webOS Plugin Service (2721). Plugins must not
+// reach them on this device.
+var LOCAL_SERVICE_PORTS = [2710, 2711, 2712, 2713, 2714, 2715, 2721, 3710, 3711, 3712, 3713, 3714];
 var MAX_REQUEST_BYTES = 1024 * 1024;
 var MAX_SERVICE_REQUEST_BYTES = Math.ceil(MAX_REQUEST_BYTES / 3) * 4 + 64 * 1024;
 var DEFAULT_RESPONSE_BYTES = 1024 * 1024;
@@ -225,15 +237,85 @@ function traceRequestDetails(payload, parsed, redirects) {
   return details;
 }
 
-function isLoopbackAddress(value) {
-  var address = String(value || "")
+function plainAddress(value) {
+  return String(value || "")
     .trim()
-    .toLowerCase();
-  if (!address) return false;
-  address = address.split("%", 1)[0];
-  if (address === "::1" || address === "0:0:0:0:0:0:0:1") return true;
-  address = address.replace(/^::ffff:/, "");
-  return /^127(?:\.\d{1,3}){3}$/.test(address);
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .split("%", 1)[0];
+}
+
+// The eight 16-bit groups of an IPv6 literal, or null. Expanding the literal
+// first means every notation of an address compares the same: "::ffff:7f00:1",
+// "::ffff:127.0.0.1" and "0:0:0:0:0:ffff:7f00:1" are one address.
+function ipv6Groups(address) {
+  var netModule = getNetModule();
+  if (!netModule.isIPv6(address)) return null;
+  var text = address.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, function (_, a, b, c, d) {
+    return (
+      ((Number(a) << 8) | Number(b)).toString(16) +
+      ":" +
+      ((Number(c) << 8) | Number(d)).toString(16)
+    );
+  });
+  var halves = text.split("::");
+  var head = halves[0] ? halves[0].split(":") : [];
+  var tail = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+  var groups = head.slice();
+  while (groups.length + tail.length < 8) groups.push("0");
+  groups = groups.concat(tail);
+  if (groups.length !== 8) return null;
+  return groups.map(function (group) {
+    return parseInt(group, 16) || 0;
+  });
+}
+
+// The IPv4 address that a plain IPv4 address or an IPv4-mapped IPv6 address
+// (::ffff:0:0/96) stands for, as four numbers. With `compatible`, the old
+// IPv4-compatible block (::/96, which holds :: and ::1) counts as well.
+function ipv4Octets(value, compatible) {
+  var address = plainAddress(value);
+  if (getNetModule().isIPv4(address)) return address.split(".").map(Number);
+  var groups = ipv6Groups(address);
+  if (!groups || groups[0] || groups[1] || groups[2] || groups[3] || groups[4]) return null;
+  if (groups[5] !== 0xffff && !(compatible && groups[5] === 0)) return null;
+  return [groups[6] >> 8, groups[6] & 255, groups[7] >> 8, groups[7] & 255];
+}
+
+function isLoopbackAddress(value) {
+  var octets = ipv4Octets(value, false);
+  if (octets) return octets[0] === 127;
+  var groups = ipv6Groups(plainAddress(value));
+  return Boolean(groups) && groups.join(":") === "0:0:0:0:0:0:0:1";
+}
+
+// An address that connects to this device: loopback (127.0.0.0/8, ::1) or
+// the unspecified address (0.0.0.0/8, ::), which Linux routes to the local
+// listener, in any IPv4 or IPv6 notation.
+function isThisDeviceAddress(value) {
+  var octets = ipv4Octets(value, true);
+  if (octets) return octets[0] === 127 || octets[0] === 0;
+  return isLoopbackAddress(value);
+}
+
+// An address that can belong to this device or its network: loopback,
+// unspecified, private, shared, link-local or unique local, in any notation.
+function isNonPublicAddress(value) {
+  var octets = ipv4Octets(value, true);
+  if (octets) {
+    return (
+      octets[0] === 0 ||
+      octets[0] === 10 ||
+      octets[0] === 127 ||
+      (octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127) ||
+      (octets[0] === 169 && octets[1] === 254) ||
+      (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+      (octets[0] === 192 && octets[1] === 168)
+    );
+  }
+  var groups = ipv6Groups(plainAddress(value));
+  if (!groups) return true;
+  return (groups[0] & 0xfe00) === 0xfc00 || (groups[0] & 0xffc0) === 0xfe80;
 }
 
 function isLoopbackRequest(request) {
@@ -614,6 +696,28 @@ function performFetch(payload, callback, redirects, trace, networkState) {
       .filter(function (address, index, list) {
         return address && list.indexOf(address) === index;
       });
+    var targetPort = Number(parsed.port) || (parsed.protocol === "https:" ? 443 : 80);
+    var ownPort = networkState && networkState.servicePort ? networkState.servicePort() : 0;
+    if (
+      (targetPort === ownPort || LOCAL_SERVICE_PORTS.indexOf(targetPort) >= 0) &&
+      resolvedAddresses.some(function (address) {
+        return isThisDeviceAddress(address);
+      })
+    ) {
+      // Plugin code must not drive this service's own routes, such as
+      // /app-update, through the fetch proxy.
+      var localServiceError = new Error("Plugins cannot reach Nuvio's local service");
+      // A refusal says nothing about the host's health: keep it out of the
+      // circuit, so one scraper cannot block other loopback fetches.
+      localServiceError.localService = true;
+      emitTrace(
+        trace,
+        "fetch validation failed",
+        Object.assign({}, requestTrace, { error: traceError(localServiceError) })
+      );
+      finish(localServiceError);
+      return;
+    }
     resolvedAddresses = orderResolvedAddresses(networkState, parsed, resolvedAddresses);
     if (!resolvedAddresses.length) {
       var missingAddressError = new Error("DNS lookup returned no address");
@@ -651,6 +755,7 @@ function performFetch(payload, callback, redirects, trace, networkState) {
       return;
     }
     var requestHeaders = Object.assign({}, validation.headers);
+    removeHeader(requestHeaders, PLUGIN_FETCH_HEADER);
     var hasRequestBody =
       ["POST", "PUT", "PATCH"].indexOf(validation.method) >= 0 ||
       (validation.method === "DELETE" && validation.bodyKind !== "none");
@@ -684,6 +789,7 @@ function performFetch(payload, callback, redirects, trace, networkState) {
     if (hasRequestBody && !hasHeader(requestHeaders, "Content-Length")) {
       requestHeaders["Content-Length"] = String(validation.body.length);
     }
+    if (isNonPublicAddress(address)) requestHeaders[PLUGIN_FETCH_HEADER] = "1";
     function isRetryableAddressError(error) {
       return (
         [
@@ -1095,7 +1201,15 @@ function createPluginHttpServer(options) {
   var port = serverOptions.port === undefined ? 2711 : serverOptions.port;
   var logger = serverOptions.logger === undefined ? console : serverOptions.logger;
   var trace = serverOptions.trace;
-  var networkState = { failedRoutes: new Map(), agents: new Map() };
+  var networkState = {
+    failedRoutes: new Map(),
+    agents: new Map(),
+    // The port this service listens on, so plugin fetches cannot reach it.
+    servicePort: function () {
+      var address = server && typeof server.address === "function" ? server.address() : null;
+      return Number((address && address.port) || port) || 0;
+    }
+  };
   var activeRequests = {};
   var inFlightRequests = {};
   var queuedRequests = [];
@@ -1175,7 +1289,7 @@ function createPluginHttpServer(options) {
   }
 
   function recordHostResult(host, error, result) {
-    if (!host) return;
+    if (!host || (error && error.localService)) return;
     var failed = Boolean(error) || Number((result && result.status) || 0) >= 500;
     if (!failed) {
       delete hostCircuits[host];
@@ -1331,6 +1445,13 @@ function createPluginHttpServer(options) {
       send(response, 403, {
         returnValue: false,
         errorText: "Plugin service accepts loopback clients only"
+      });
+      return;
+    }
+    if (request.headers[PLUGIN_FETCH_HEADER.toLowerCase()] !== undefined) {
+      send(response, 403, {
+        returnValue: false,
+        errorText: "Plugins cannot reach Nuvio's local service"
       });
       return;
     }
@@ -1498,4 +1619,8 @@ function createPluginHttpServer(options) {
   return server;
 }
 
-module.exports = { createPluginHttpServer: createPluginHttpServer };
+module.exports = {
+  createPluginHttpServer: createPluginHttpServer,
+  PLUGIN_FETCH_HEADER: PLUGIN_FETCH_HEADER,
+  isNonPublicAddress: isNonPublicAddress
+};
