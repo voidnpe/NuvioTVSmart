@@ -1,4 +1,4 @@
-import { chooseStreamToAutoPlay } from "../../../core/streams/bingeGroupReuse.js";
+import { chooseStreamToAutoPlay, rememberedBingeGroup, rememberedSourceAnswered } from "../../../core/streams/bingeGroupReuse.js";
 import { StreamLinkCacheStore, activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
 import { cachedStreamLinkCandidate } from "../../../core/streams/streamLinkReuse.js";
 /* eslint-disable no-unused-vars */
@@ -124,16 +124,26 @@ export function createStreamScreenMethods05() {
           .map((addon) => String(addon?.displayName || addon?.name || "").trim())
           .filter(Boolean)
       );
+      const settings = PlayerSettingsStore.get();
+      const saved = StreamPreferencesStore.getLatestForContent(this.params?.itemId);
       const settled = allLoaded || this.autoPlaySelectionReady;
+      const group = rememberedBingeGroup(settings, saved);
+      // The remembered source has answered, every source has, or the wait for
+      // it is over: from here the normal rules may pick and the list may show.
+      // An entry that does not say where it came from waits as on Android, for
+      // the search to settle.
+      const answered = rememberedSourceAnswered(saved, this.settledSources, this.sourceChips);
+      const groupSettled = !group || allLoaded || this.rememberedSourceWaitOver || (answered ?? settled);
       const selected = chooseStreamToAutoPlay(
         this.getFilteredStreams().filter((stream) => !stream.partyShared),
         {
-          settings: PlayerSettingsStore.get(),
-          saved: StreamPreferencesStore.getLatestForContent(this.params?.itemId),
+          settings,
+          saved,
           season: this.params?.season,
           episode: this.params?.episode,
           installedAddonNames,
           settled,
+          groupSettled,
           listShown: !this.bingeGroupReuseUiActive
         }
       );
@@ -146,14 +156,28 @@ export function createStreamScreenMethods05() {
       if (allLoaded) {
         this.autoPlayAttempted = true;
       }
-      // Nothing of the remembered group, and the normal rules picked nothing:
-      // show the list, as Android dismisses its direct auto-play overlay.
-      if (settled && this.bingeGroupReuseUiActive) {
+      // The remembered source had nothing for this episode and the normal rules
+      // picked nothing yet: show the list, saying why it did not continue from
+      // there (by name when the entry kept it). The normal rules may still pick
+      // once the search settles; with an unlimited auto-play timeout that is
+      // only when every source answered, too long to keep the overlay. A list
+      // already on screen (a watch party's shared link) gets no line.
+      if (group && groupSettled && this.bingeGroupReuseUiActive) {
+        this.bingeGroupMissingShown = true;
+        this.cancelRememberedSourceWait();
         this.bingeGroupReuseUiActive = false;
+        this.bingeGroupMissingSource = String(saved?.addonName || "").trim();
         this.requestRender({ delayMs: 0 });
       }
     },
+    cancelRememberedSourceWait() {
+      if (this.rememberedSourceWaitTimer) {
+        clearTimeout(this.rememberedSourceWaitTimer);
+        this.rememberedSourceWaitTimer = null;
+      }
+    },
     cancelAutoPlaySelectionWait() {
+      this.cancelRememberedSourceWait();
       if (this.autoPlaySelectionWaitTimer) {
         clearTimeout(this.autoPlaySelectionWaitTimer);
         this.autoPlaySelectionWaitTimer = null;
