@@ -42,6 +42,7 @@ export function createStreamScreenMethods04() {
 
       this.loading = preserveExistingResults ? false : true;
       this.streamSearchCompleted = false;
+      this.settledSources = [];
       this.error = "";
       if (this.errorChipTimer) {
         clearTimeout(this.errorChipTimer);
@@ -246,6 +247,15 @@ export function createStreamScreenMethods04() {
           }
           upsertSourceChip(addon, "loading");
           this.requestRender({ delayMs: 120 });
+        },
+        // A source finished, also with nothing: the remembered source may
+        // have answered without a stream of its group.
+        onSourceSettled: (source) => {
+          if (token !== this.loadToken) {
+            return;
+          }
+          this.settledSources.push(source);
+          this.maybeAutoPlayStream();
         },
         onChunk: (chunkResult) => {
           if (token !== this.loadToken || chunkResult?.status !== "success") {
