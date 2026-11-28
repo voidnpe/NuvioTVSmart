@@ -1622,5 +1622,6 @@ function createPluginHttpServer(options) {
 module.exports = {
   createPluginHttpServer: createPluginHttpServer,
   PLUGIN_FETCH_HEADER: PLUGIN_FETCH_HEADER,
-  isNonPublicAddress: isNonPublicAddress
+  isNonPublicAddress: isNonPublicAddress,
+  legacyTrustedCa: legacyTrustedCa
 };
