@@ -63,19 +63,29 @@ jobs:
 
       - name: Commit and tag the release
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          PREVIOUS=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          PREVIOUS=$(git tag --merged HEAD --sort=-creatordate --list '[0-9]*.[0-9]*.[0-9]*' | while read -r TAG; do
+            PATCH=${TAG##*.}; [ "$PATCH" -ge 100 ] && { echo "$TAG"; break; }; done)
           git commit -am "chore(release): $VERSION"
           git tag "$VERSION"
           git push origin HEAD:fork "$VERSION"
+          # One line per topic merged since the last fork release (its pull
+          # request's title), the TV shows these notes in its update dialog.
           {
-            echo "Fork of NuvioTVSmart for Samsung Tizen. Updates itself from this repository."
-            echo
             echo "## Changes"
-            git log --no-merges --format='- %s' ${PREVIOUS:+$PREVIOUS..}HEAD | grep -v '^- chore(release):' || true
+            git log --first-parent --merges --format='%s' ${PREVIOUS:+$PREVIOUS..}HEAD | while read -r SUBJECT; do
+              BRANCH=$(printf '%s' "$SUBJECT" | sed -n "s/^Merge branch '\([^']*\)'.*/\1/p")
+              if [ -n "$BRANCH" ]; then
+                TITLE=$(gh pr list --head "$BRANCH" --state all --json title -q '.[0].title' 2>/dev/null)
+                echo "- ${TITLE:-$BRANCH}"
+              else
+                echo "- Changes from NuvioTVSmart upstream"
+              fi
+            done | sort -u
           } > release-notes.md
 
       # No backend settings: a TV keeps its own (nuvioRuntimeEnvV1).
