@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns:tizen="http://tizen.org/ns/widgets" xmlns="http://www.w3.org/ns/widgets" id="https://nuvio.tv/updater" version="@@VERSION@@" viewmodes="maximized">
+  <tizen:application id="NuvioUpdtr.Updater" package="NuvioUpdtr" required_version="2.3"/>
+  <author href="https://nuvio.tv">Nuvio</author>
+  <content src="index.html"/>
+  <feature name="http://tizen.org/feature/screen.size.all"/>
+  <feature name="http://tizen.org/feature/web.service"/>
+  <icon src="icon.png"/>
+  <name>Nuvio Updater</name>
+  <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:service id="NuvioUpdtr.Service" type="ui" auto-restart="false" on-boot="false">
+    <tizen:content src="service/service.js"/>
+    <tizen:name>Nuvio Updater Service</tizen:name>
+    <tizen:icon src="icon.png"/>
+    <tizen:description>Installs a Nuvio update and opens Nuvio again</tizen:description>
+    <tizen:category name="http://tizen.org/category/service"/>
+  </tizen:service>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="enable" encryption="disable" install-location="auto"/>
+</widget>
