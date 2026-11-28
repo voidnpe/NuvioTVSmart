@@ -35,6 +35,9 @@ const tizenAppUpdateRelativeDir = "services/tizen/app-update";
 const tizenAppUpdateRequiredFiles = [
   "app-update.cjs",
   "buffers.cjs",
+  "ca/vd_tizen_dev_author_ca.cer",
+  "ca/vd_tizen_dev_partner2.crt",
+  "der.cjs",
   "helper-build.cjs",
   "helper/config.xml",
   "helper/index.html",
@@ -43,6 +46,7 @@ const tizenAppUpdateRequiredFiles = [
   "pkcs12.cjs",
   "readiness.cjs",
   "release.cjs",
+  "samsung-cert.cjs",
   "sdb.cjs",
   "wgt-sign.cjs",
   "wgt-zip.cjs"
