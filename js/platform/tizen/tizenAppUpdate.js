@@ -94,12 +94,75 @@ export function knownTizenAsset(update) {
   return asset?.size ? { size: asset.size, sha256: asset.sha256 || null } : null;
 }
 
+// The TV's address on its active connection, for the sign-in QR code.
+function tvAddress() {
+  try {
+    return String(globalThis.webapis?.network?.getIp?.() || "") || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 function errorCodeOf(error) {
   return String(error?.result?.errorCode || error?.code || "LOST");
 }
 
 async function call(action, payload = {}, timeoutMs = ACTION_TIMEOUT_MS) {
   return TizenPluginService.request("app-update", { action, ...payload }, { timeoutMs });
+}
+
+function toBase64(buffer) {
+  let binary = "";
+  new Uint8Array(buffer).forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return globalThis.btoa(binary);
+}
+
+// Two RSA-2048 key pairs for a TV whose service runtime cannot make them
+// (see sign-in.cjs KEYS_NEEDED), or null when WebCrypto cannot either.
+export async function makeSigningKeys(subtle = globalThis.crypto?.subtle) {
+  if (!subtle?.generateKey) return null;
+  async function pair() {
+    const keys = await subtle.generateKey(
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256"
+      },
+      true,
+      ["sign", "verify"]
+    );
+    const privateKey = toBase64(await subtle.exportKey("pkcs8", keys.privateKey));
+    return {
+      privateKeyPem: `-----BEGIN PRIVATE KEY-----\n${privateKey.replace(/(.{64})/g, "$1\n").replace(/\n$/, "")}\n-----END PRIVATE KEY-----\n`,
+      publicKeyDer: toBase64(await subtle.exportKey("spki", keys.publicKey))
+    };
+  }
+  try {
+    return { author: await pair(), distributor: await pair() };
+  } catch (_) {
+    return null;
+  }
+}
+
+// { state, phoneUrl, email, errorCode } of the Samsung sign-in.
+function identityState(result) {
+  return {
+    state: String(result?.state || "failed"),
+    phoneUrl: result?.phoneUrl || null,
+    email: result?.email || null,
+    errorCode: result?.errorCode || null
+  };
+}
+
+async function identityCall(action, payload) {
+  try {
+    return identityState(await call(action, payload));
+  } catch (error) {
+    return identityState({ state: "failed", errorCode: errorCodeOf(error) });
+  }
 }
 
 export const TizenAppUpdate = {
@@ -214,6 +277,26 @@ export const TizenAppUpdate = {
       });
     }
     await call("carry-put", payload, CARRY_TIMEOUT_MS);
+  },
+
+  // Opens the phone sign-in that creates a signing identity for this TV.
+  // `strings` are the phone page's texts in the app's language.
+  async beginIdentity(strings, { makeKeys = makeSigningKeys } = {}) {
+    const address = tvAddress();
+    const payload = address ? { strings, address } : { strings };
+    const first = await identityCall("identity-begin", payload);
+    if (first.errorCode !== "KEYS_NEEDED") return first;
+    const keys = await makeKeys();
+    if (!keys) return identityState({ state: "failed", errorCode: "KEYGEN_UNAVAILABLE" });
+    return identityCall("identity-begin", { ...payload, keys });
+  },
+
+  identityStatus() {
+    return identityCall("identity-status");
+  },
+
+  cancelIdentity() {
+    return identityCall("identity-cancel");
   },
 
   // The carried data or null. Rejects when the service has not answered
