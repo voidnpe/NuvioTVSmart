@@ -261,6 +261,7 @@ export function initializePlayerMountState(params, initialStreamUrl) {
   this.parentalGuideExiting = false;
   this.parentalGuideShown = false;
   this.parentalGuideTimer = null;
+  this.postPlayEpisodeMetadataRetryTimer = null;
   this.parentalGuideExitTimer = null;
   this.parentalGuideLineEnterTimer = null;
   this.parentalGuideLineExitTimer = null;
