@@ -1,4 +1,32 @@
-const runtimeEnv = globalThis.__NUVIO_ENV__ || {};
+// Runtime settings a device keeps for itself (same keys as local.properties),
+// stored under nuvioRuntimeEnvV1. They fill settings the build left empty, so
+// a build made without them still reaches the server this TV is set up for;
+// a value bundled at build time always wins.
+export const DEVICE_RUNTIME_ENV_KEY = "nuvioRuntimeEnvV1";
+
+function readDeviceRuntimeEnv() {
+  try {
+    const stored = JSON.parse(globalThis.localStorage?.getItem(DEVICE_RUNTIME_ENV_KEY) || "null");
+    if (!stored || typeof stored !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(stored).filter(
+        ([key, value]) => /^[A-Z][A-Z0-9_]*$/.test(key) && typeof value === "string"
+      )
+    );
+  } catch (_) {
+    return {};
+  }
+}
+
+function mergeRuntimeEnv(bundled, device) {
+  const merged = { ...device };
+  Object.entries(bundled).forEach(([key, value]) => {
+    if (String(value ?? "").trim() || !(key in merged)) merged[key] = value;
+  });
+  return merged;
+}
+
+const runtimeEnv = mergeRuntimeEnv(globalThis.__NUVIO_ENV__ || {}, readDeviceRuntimeEnv());
 
 export const SUPABASE_URL = String(runtimeEnv.NUVIO_SUPABASE_URL || "").trim();
 export const SUPABASE_ANON_KEY = String(runtimeEnv.NUVIO_SUPABASE_ANON_KEY || "").trim();
