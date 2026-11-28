@@ -19,7 +19,8 @@ globalThis.window = {
   navigator: { language: "en-US", languages: ["en-US"] }
 };
 
-const { certificateView, phonePageStrings } = await import("./appUpdateCertificateDialog.js");
+const { certificateView, createCertificateSession, phonePageStrings } =
+  await import("./appUpdateCertificateDialog.js");
 const { needsCertificate } = await import("./appUpdateReadinessDialog.js");
 const require = createRequire(import.meta.url);
 
@@ -85,4 +86,68 @@ test("Create certificate is offered when no certificate fits this TV", () => {
   assert.equal(needsCertificate([{ id: "identity-device", ok: false }]), true);
   assert.equal(needsCertificate([{ id: "identity-matches", ok: false }]), false);
   assert.equal(needsCertificate([{ id: "identity", ok: true }]), false);
+});
+
+// A fake sign-in service and clock for createCertificateSession.
+function follower(answers) {
+  const shown = [];
+  const cancels = [];
+  const timers = [];
+  const appUpdate = {
+    beginIdentity: () => answers.begin(),
+    identityStatus: async () => answers.status.shift(),
+    cancelIdentity: async () => cancels.push(true)
+  };
+  const session = createCertificateSession({
+    appUpdate,
+    onSession: (value) => shown.push(value.state + (value.errorCode ? `:${value.errorCode}` : "")),
+    schedule: (fn) => timers.push(fn),
+    unschedule: () => {}
+  });
+  const tick = async () => {
+    const fn = timers.shift();
+    if (fn) await fn();
+  };
+  return { session, shown, cancels, timers, tick };
+}
+
+test("the dialog follows the phone until the certificate is ready", async () => {
+  const f = follower({
+    begin: async () => ({ state: "waiting", phoneUrl: "http://192.0.2.10:2712/x" }),
+    status: [{ state: "waiting" }, { state: "creating", email: "n…@x" }, { state: "done" }]
+  });
+  await f.session.begin();
+  await f.tick();
+  await f.tick();
+  await f.tick();
+  assert.deepEqual(f.shown, ["starting", "waiting", "waiting", "creating", "done"]);
+  assert.equal(f.timers.length, 0);
+});
+
+test("a few missed status calls do not end the sign-in", async () => {
+  const lost = { state: "failed", errorCode: "LOST" };
+  const f = follower({
+    begin: async () => ({ state: "waiting" }),
+    status: [lost, lost, { state: "creating" }, lost, lost, lost, lost]
+  });
+  await f.session.begin();
+  for (let i = 0; i < 7; i += 1) await f.tick();
+  assert.deepEqual(f.shown, ["starting", "waiting", "creating", "failed:LOST"]);
+  // Given up on, the page is closed too.
+  assert.equal(f.cancels.length, 1);
+});
+
+test("closing while the keys are made closes the page that opens after", async () => {
+  let finishBegin;
+  const f = follower({
+    begin: () => new Promise((resolve) => (finishBegin = resolve)),
+    status: []
+  });
+  const begun = f.session.begin();
+  f.session.close({ cancel: true });
+  finishBegin({ state: "waiting" });
+  await begun;
+  assert.deepEqual(f.shown, ["starting"]);
+  assert.equal(f.cancels.length, 2);
+  assert.equal(f.timers.length, 0);
 });

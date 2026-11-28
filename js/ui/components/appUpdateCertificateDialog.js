@@ -8,6 +8,8 @@ import { NuvioDialog } from "./nuvioDialog.js";
 // and the sign-in's progress while the user finishes it on their phone.
 
 const POLL_MS = 1500;
+// Status calls that may fail in a row before the sign-in counts as lost.
+const LOST_POLLS_ALLOWED = 3;
 const QR_SIZE = 336;
 
 const CHECK_ICON =
@@ -115,6 +117,70 @@ const BUTTON_LABELS = {
   close: "update_close"
 };
 
+// Follows one sign-in for the dialog: starts it, polls while the phone
+// works, and ends it when the dialog closes. onSession(session) gets every
+// state worth showing.
+export function createCertificateSession({
+  appUpdate,
+  onSession,
+  schedule = setTimeout,
+  unschedule = clearTimeout
+}) {
+  let pollTimer = null;
+  let closed = false;
+  let lostPolls = 0;
+
+  function stopPolling() {
+    if (pollTimer) unschedule(pollTimer);
+    pollTimer = null;
+  }
+
+  function show(session) {
+    if (closed) return;
+    onSession(session);
+    stopPolling();
+    if (certificateView(session).polling) pollTimer = schedule(poll, POLL_MS);
+  }
+
+  async function poll() {
+    pollTimer = null;
+    const session = await appUpdate.identityStatus();
+    if (closed) return;
+    // A busy service can miss a call while the phone page is still open.
+    if (session.errorCode === "LOST" && lostPolls < LOST_POLLS_ALLOWED) {
+      lostPolls += 1;
+      pollTimer = schedule(poll, POLL_MS);
+      return;
+    }
+    lostPolls = 0;
+    // Given up on: the page must not stay open behind the error.
+    if (session.errorCode === "LOST") appUpdate.cancelIdentity();
+    show(session);
+  }
+
+  async function begin() {
+    stopPolling();
+    lostPolls = 0;
+    show({ state: "starting" });
+    const session = await appUpdate.beginIdentity(phonePageStrings());
+    // Closed while the keys were being made: the page opened for nobody.
+    if (closed) {
+      appUpdate.cancelIdentity();
+      return;
+    }
+    show(session);
+  }
+
+  function close({ cancel }) {
+    if (closed) return;
+    closed = true;
+    stopPolling();
+    if (cancel) appUpdate.cancelIdentity();
+  }
+
+  return { begin, close };
+}
+
 export function showAppUpdateCertificateDialog({
   appUpdate = TizenAppUpdate,
   documentRef = globalThis.document,
@@ -123,7 +189,6 @@ export function showAppUpdateCertificateDialog({
 } = {}) {
   if (!documentRef?.body) return null;
   let dialog = null;
-  let pollTimer = null;
   let phoneUrl = null;
   let closed = false;
   let shownButtons = "cancel";
@@ -163,19 +228,6 @@ export function showAppUpdateCertificateDialog({
   wrap.appendChild(canvas);
   wrap.appendChild(copy);
 
-  function stopPolling() {
-    if (pollTimer) clearTimeout(pollTimer);
-    pollTimer = null;
-  }
-
-  function close({ cancel }) {
-    if (closed) return;
-    closed = true;
-    stopPolling();
-    if (cancel) appUpdate.cancelIdentity();
-    if (typeof onClose === "function") onClose();
-  }
-
   function drawQr(url) {
     if (!url || url === phoneUrl) return;
     phoneUrl = url;
@@ -192,7 +244,7 @@ export function showAppUpdateCertificateDialog({
       label: t(BUTTON_LABELS[key]),
       onAction: () => {
         if (key === "retry") {
-          begin();
+          sessionFollower.begin();
           return;
         }
         const current = dialog;
@@ -217,19 +269,15 @@ export function showAppUpdateCertificateDialog({
       shownButtons = buttonKeys;
       dialog?.setButtons(buttonsFor(view));
     }
-    stopPolling();
-    if (view.polling) pollTimer = setTimeout(poll, POLL_MS);
   }
 
-  async function poll() {
-    pollTimer = null;
-    render(await appUpdate.identityStatus());
-  }
+  const sessionFollower = createCertificateSession({ appUpdate, onSession: render });
 
-  async function begin() {
-    stopPolling();
-    render({ state: "starting" });
-    render(await appUpdate.beginIdentity(phonePageStrings()));
+  function close({ cancel }) {
+    if (closed) return;
+    closed = true;
+    sessionFollower.close({ cancel });
+    if (typeof onClose === "function") onClose();
   }
 
   dialog = new NuvioDialog({
@@ -245,6 +293,6 @@ export function showAppUpdateCertificateDialog({
     }
   });
   dialog.mount(documentRef.body);
-  begin();
+  sessionFollower.begin();
   return dialog;
 }
