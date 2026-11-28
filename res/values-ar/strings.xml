@@ -3316,6 +3316,8 @@
     <string name="library_sort_released_asc">تاريخ الإصدار ↑</string>
     <string name="stream_resume_from_time">استئناف من %1$s</string>
     <string name="stream_resume_from_percent">استئناف من %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s ليس لديه بث مطابق</string>
+    <string name="stream_binge_group_missing_unnamed">المصدر الذي استخدمته آخر مرة ليس لديه بث مطابق</string>
     <string name="settings_player_badges_title">الشارات في المشغل</string>
     <string name="settings_player_badges_description">عرض شارات للفيديو قيد التشغيل والمسار الصوتي المحدد.</string>
     <string name="settings_player_badges_pack_title">حزمة شارات المشغل</string>

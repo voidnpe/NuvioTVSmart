@@ -3298,6 +3298,8 @@
 
     <string name="stream_resume_from_time">המשך מ-%1$s</string>
     <string name="stream_resume_from_percent">המשך מ-%1$d%%</string>
+    <string name="stream_binge_group_missing">ל-%1$s אין סטרים תואם</string>
+    <string name="stream_binge_group_missing_unnamed">למקור שבו השתמשת לאחרונה אין סטרים תואם</string>
     <string name="settings_player_badges_title">תגים בנגן</string>
     <string name="settings_player_badges_description">הצגת תגים לווידאו המופעל ולרצועת השמע שנבחרה.</string>
     <string name="settings_player_badges_pack_title">חבילת תגי נגן</string>

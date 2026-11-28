@@ -3299,6 +3299,8 @@
     <string name="library_sort_released_asc">Rilis ↑</string>
     <string name="stream_resume_from_time">Lanjutkan dari %1$s</string>
     <string name="stream_resume_from_percent">Lanjutkan dari %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s tidak punya stream yang cocok</string>
+    <string name="stream_binge_group_missing_unnamed">Sumber yang terakhir kamu gunakan tidak punya stream yang cocok</string>
     <string name="settings_player_badges_title">Lambang di pemutar</string>
     <string name="settings_player_badges_description">Tampilkan lencana untuk video yang sedang diputar dan trek audio yang dipilih.</string>
     <string name="settings_player_badges_pack_title">Paket lencana pemutar</string>

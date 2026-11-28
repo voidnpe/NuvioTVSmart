@@ -3296,6 +3296,8 @@
     <string name="party_invite_qr">QR kod za poziv na zajedničko gledanje</string>
     <string name="stream_resume_from_time">Nastavi od %1$s</string>
     <string name="stream_resume_from_percent">Nastavi od %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s nema odgovarajući stream</string>
+    <string name="stream_binge_group_missing_unnamed">Izvor koji ste zadnji koristili nema odgovarajući stream</string>
     <string name="settings_player_badges_title">Znakovi u playeru</string>
     <string name="settings_player_badges_description">Prikaži bedževe za video koji se reproducira i odabranu audio stazu.</string>
     <string name="settings_player_badges_pack_title">Paket bedževa za player</string>

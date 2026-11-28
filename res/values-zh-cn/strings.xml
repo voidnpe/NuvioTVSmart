@@ -3307,6 +3307,8 @@
     <string name="library_sort_released_asc">已发布 ↑</string>
     <string name="stream_resume_from_time">从 %1$s 继续播放</string>
     <string name="stream_resume_from_percent">从 %1$d% 处继续播放</string>
+    <string name="stream_binge_group_missing">%1$s 没有匹配的流</string>
+    <string name="stream_binge_group_missing_unnamed">你上次使用的来源没有匹配的流</string>
     <string name="settings_player_badges_title">播放器中的徽章</string>
     <string name="settings_player_badges_description">为正在播放的视频和选定的音轨显示标记。</string>
     <string name="settings_player_badges_pack_title">播放器图标包</string>

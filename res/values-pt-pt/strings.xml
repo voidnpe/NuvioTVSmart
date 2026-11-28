@@ -3353,6 +3353,8 @@
     <string name="library_sort_provider_order">Ordem do fornecedor</string>
     <string name="stream_resume_from_time">Retomar a partir de %1$s</string>
     <string name="stream_resume_from_percent">Retomar a partir de %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s não tem um stream correspondente</string>
+    <string name="stream_binge_group_missing_unnamed">A fonte que usou da última vez não tem um stream correspondente</string>
     <string name="settings_player_badges_title">Emblemas no reprodutor</string>
     <string name="settings_player_badges_description">Mostrar ícones para o vídeo em reprodução e para a faixa de áudio selecionada.</string>
     <string name="settings_player_badges_pack_title">Pacote de emblemas do reprodutor</string>
