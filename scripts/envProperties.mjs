@@ -23,7 +23,9 @@ export const ENV_PROPERTY_KEYS = [
   "SIMKL_CLIENT_ID",
   "MDBLIST_CLIENT_ID",
   "SIMKL_APP_NAME",
-  "PREMIUMIZE_CLIENT_ID"
+  "PREMIUMIZE_CLIENT_ID",
+  "GITHUB_OWNER",
+  "GITHUB_REPO"
 ];
 
 const DEFAULT_ENV_VALUES = {
@@ -47,7 +49,9 @@ const DEFAULT_ENV_VALUES = {
   SIMKL_CLIENT_ID: "",
   MDBLIST_CLIENT_ID: "",
   SIMKL_APP_NAME: "nuvio",
-  PREMIUMIZE_CLIENT_ID: ""
+  PREMIUMIZE_CLIENT_ID: "",
+  GITHUB_OWNER: "NuvioMedia",
+  GITHUB_REPO: "NuvioTVSmart"
 };
 
 async function pathExists(filePath) {
@@ -99,7 +103,8 @@ export function normalizeEnvProperties(properties = {}) {
       : DEFAULT_ENV_VALUES[key];
     const normalizedValue = String(rawValue ?? "");
     const shouldUseDefault =
-      (key === "INTRODB_API_URL" || key === "SPONSOR_NAMES") && !normalizedValue.trim();
+      ["INTRODB_API_URL", "SPONSOR_NAMES", "GITHUB_OWNER", "GITHUB_REPO"].includes(key) &&
+      !normalizedValue.trim();
     env[key] = shouldUseDefault ? DEFAULT_ENV_VALUES[key] : normalizedValue;
   });
   return env;
