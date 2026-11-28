@@ -161,6 +161,8 @@ export function createPlayerScreenMethods15() {
 
             <div id="playerNextEpisodeCard" class="player-next-episode-card hidden"></div>
 
+            <div id="playerNextEpisodeEndPrompt" class="player-end-prompt hidden"></div>
+
             <div id="playerPostPlayRecommendation" class="player-post-play-recommendation" aria-hidden="true"></div>
 
             <div id="playerModalBackdrop" class="player-modal-backdrop hidden"></div>
@@ -260,6 +262,7 @@ export function createPlayerScreenMethods15() {
             seekFill: uiRoot.querySelector("#playerSeekFill"),
             pauseOverlay: uiRoot.querySelector("#playerPauseOverlay"),
             nextEpisodeCard: uiRoot.querySelector("#playerNextEpisodeCard"),
+            nextEpisodeEndPrompt: uiRoot.querySelector("#playerNextEpisodeEndPrompt"),
             postPlay: uiRoot.querySelector("#playerPostPlayRecommendation"),
             modalBackdrop: uiRoot.querySelector("#playerModalBackdrop"),
             subtitleDialog: uiRoot.querySelector("#playerSubtitleDialog"),
