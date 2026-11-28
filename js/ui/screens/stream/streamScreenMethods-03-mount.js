@@ -1,5 +1,5 @@
 import { activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
-import { rememberedBingeGroup } from "../../../core/streams/bingeGroupReuse.js";
+import { REMEMBERED_SOURCE_WAIT_MS, rememberedBingeGroup } from "../../../core/streams/bingeGroupReuse.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
 
@@ -74,14 +74,26 @@ export function createStreamScreenMethods03() {
       );
       // Android plays a stream of the series' remembered binge group straight
       // away, behind its loading overlay instead of the list (also in Manual mode).
+      // A watch party guest keeps the list, with the host's shared link on top.
       this.bingeGroupReuseUiActive = Boolean(
         !navigationContext?.isBackNavigation &&
         !this.params?.manualSelection &&
+        !this.getPartySharedEntry() &&
         rememberedBingeGroup(playerSettings, StreamPreferencesStore.getLatestForContent(this.params?.itemId))
       );
+      this.bingeGroupMissingSource = "";
+      this.bingeGroupMissingShown = false;
+      this.rememberedSourceWaitOver = false;
       this.autoPlayAttempted = returningFromPlayer;
       this.cancelAutoPlayCountdown();
       this.cancelAutoPlaySelectionWait();
+      if (this.bingeGroupReuseUiActive) {
+        this.rememberedSourceWaitTimer = setTimeout(() => {
+          this.rememberedSourceWaitTimer = null;
+          this.rememberedSourceWaitOver = true;
+          this.maybeAutoPlayStream();
+        }, REMEMBERED_SOURCE_WAIT_MS);
+      }
       const autoPlayWaitSeconds = Math.max(0, Math.trunc(Number(playerSettings.streamAutoPlayTimeoutSeconds || 0)));
       this.autoPlaySelectionReady = autoPlayWaitSeconds === 0;
       if (autoPlayWaitSeconds > 0 && autoPlayWaitSeconds !== 2147483647) {
