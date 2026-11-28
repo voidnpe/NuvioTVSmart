@@ -268,6 +268,7 @@ export function createPlayerScreenMethods22() {
         this.shouldShowNextEpisodeCard() &&
         !this.nextEpisodeCardDismissed &&
         !this.stillWatchingPromptVisible &&
+        !this.nextEpisodeEndPromptVisible &&
         !this.loadingVisible &&
         !this.pauseOverlayVisible &&
         !this.subtitleDialogVisible &&

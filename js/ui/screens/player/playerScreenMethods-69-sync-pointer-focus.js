@@ -6,6 +6,12 @@ export function createPlayerScreenMethods69() {
 
   return {
     syncPointerFocus(target) {
+      const endPromptNode = target?.closest?.("[data-player-pointer-action^='endPrompt']");
+      if (endPromptNode && this.nextEpisodeEndPromptVisible) {
+        this.setNextEpisodeEndPromptFocus(endPromptNode.dataset.playerPointerAction === "endPromptReturn" ? "return" : "continue");
+        return;
+      }
+
       const nextEpisodeNode = target?.closest?.("[data-player-pointer-action='nextEpisode']");
       if (nextEpisodeNode && this.isNextEpisodeCardFocusable()) {
         this.stickyProgressFocus = false;
