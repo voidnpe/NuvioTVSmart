@@ -3,6 +3,7 @@ import {
   TIZEN_APP_UPDATE_CHECK_KEYS,
   TizenAppUpdate
 } from "../../platform/tizen/tizenAppUpdate.js";
+import { showAppUpdateCertificateDialog } from "./appUpdateCertificateDialog.js";
 import { NuvioDialog } from "./nuvioDialog.js";
 
 // "Updates on this TV": every condition the self-update needs, each with its
@@ -18,6 +19,13 @@ const INFO_ICON =
 // install) are left out instead of shown as skipped.
 const HIDDEN_WHEN_UNKNOWN = new Set(["identity-device", "identity-matches"]);
 const DEVELOPER_CHECKS = new Set(["developer-mode", "developer-ip"]);
+// Checks a new certificate made on this TV fixes.
+const CERTIFICATE_CHECKS = new Set(["identity", "identity-device"]);
+
+// Offer "Create certificate" when the TV has no certificate Nuvio can use.
+export function needsCertificate(checks = []) {
+  return checks.some((check) => check.ok === false && CERTIFICATE_CHECKS.has(check.id));
+}
 
 function t(key, args = []) {
   return I18n.t(key, args);
@@ -99,16 +107,33 @@ export function showAppUpdateReadinessDialog({
     dialog?.setSubtitle(
       readiness.ready ? t("update_tizen_readiness_ready") : t("update_tizen_readiness_subtitle")
     );
+    dialog?.setButtons(buttons(needsCertificate(readiness.checks)));
   }
 
-  dialog = new NuvioDialog({
-    title: t("update_tizen_readiness_title"),
-    subtitle: t("update_checking"),
-    widthVw: 52.1,
-    panelClassName: "app-update-dialog",
-    actionsClassName: "app-update-actions",
-    content: list,
-    buttons: [
+  // The certificate dialog takes this dialog's place and brings it back,
+  // checked again, when it closes.
+  function createCertificate() {
+    const current = dialog;
+    dialog = null;
+    current?.destroy();
+    showAppUpdateCertificateDialog({
+      appUpdate,
+      documentRef,
+      onClose: () => showAppUpdateReadinessDialog({ appUpdate, documentRef, onClose })
+    });
+  }
+
+  function buttons(offerCertificate) {
+    return [
+      ...(offerCertificate
+        ? [
+            {
+              key: "certificate",
+              label: t("update_tizen_cert_create"),
+              onAction: () => createCertificate()
+            }
+          ]
+        : []),
       { key: "check", label: t("update_tizen_check_again"), onAction: () => check() },
       {
         key: "close",
@@ -120,7 +145,17 @@ export function showAppUpdateReadinessDialog({
           if (typeof onClose === "function") onClose();
         }
       }
-    ],
+    ];
+  }
+
+  dialog = new NuvioDialog({
+    title: t("update_tizen_readiness_title"),
+    subtitle: t("update_checking"),
+    widthVw: 52.1,
+    panelClassName: "app-update-dialog",
+    actionsClassName: "app-update-actions",
+    content: list,
+    buttons: buttons(false),
     onDismiss: () => {
       dialog = null;
       if (typeof onClose === "function") onClose();
