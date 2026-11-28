@@ -151,6 +151,12 @@ export { getLatestAppUpdate } from "../../../core/update/appUpdateService.js";
 
 export { showAppUpdatePrompt } from "../../components/appUpdatePrompt.js";
 
+export { showAppUpdateFlow } from "../../components/appUpdateFlow.js";
+
+export { showAppUpdateReadinessDialog } from "../../components/appUpdateReadinessDialog.js";
+
+export { TizenAppUpdate } from "../../../platform/tizen/tizenAppUpdate.js";
+
 export {
   SETTINGS_UI_STATE_KEY,
   SETTINGS_RAIL_SCROLL_TARGET_RATIO,
