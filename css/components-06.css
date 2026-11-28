@@ -129,6 +129,59 @@
   text-align: center;
 }
 
+/* "Updates on this TV" checklist */
+
+.app-update-readiness-row {
+  display: flex;
+  align-items: flex-start;
+  padding: 12px 0;
+}
+
+.app-update-readiness-icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  margin-right: 20px;
+}
+
+.app-update-readiness-icon svg {
+  width: 36px;
+  height: 36px;
+}
+
+.app-update-readiness-ok .app-update-readiness-icon {
+  color: #66bb6a;
+}
+
+.app-update-readiness-failed .app-update-readiness-icon {
+  color: var(--error-color, #cf6679);
+}
+
+.app-update-readiness-info .app-update-readiness-icon {
+  color: #b3b3b3;
+}
+
+.app-update-readiness-text {
+  color: #ffffff;
+  font-size: 27px;
+  line-height: 1.35;
+}
+
+.app-update-readiness-skipped .app-update-readiness-text {
+  color: #757575;
+}
+
+.app-update-readiness-note {
+  margin-top: 6px;
+  color: #b3b3b3;
+  font-size: 24px;
+  line-height: 1.4;
+}
+
+.app-update-readiness-checking {
+  opacity: 0.5;
+}
+
 /* Actions column — gap=16dp=32px */
 
 .nuvio-dialog-actions {
