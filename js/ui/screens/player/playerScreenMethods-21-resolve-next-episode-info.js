@@ -6,7 +6,7 @@ import { selectShuffleEpisode } from "../../../core/player/episodeShuffleSelecti
 import * as internals from "./playerScreenContext.js";
 
 export function createPlayerScreenMethods21() {
-  const { PlayerController, Router, ENGINEFS_NAVIGATION_CLEANUP_GRACE_MS, normalizeItemType, isSeriesItemType } = internals;
+  const { PlayerController, Router, ENGINEFS_NAVIGATION_CLEANUP_GRACE_MS, normalizeItemType, isSeriesItemType, t } = internals;
 
   return {
     resolveNextEpisodeInfo() {
@@ -82,7 +82,11 @@ export function createPlayerScreenMethods21() {
 
       const season = nextEpisode?.season ?? this.params?.nextEpisodeSeason ?? null;
       const episode = nextEpisode?.episode ?? this.params?.nextEpisodeEpisode ?? null;
-      const episodeLabel = nextEpisode ? `S${nextEpisode.season}E${nextEpisode.episode}` : this.params?.nextEpisodeLabel || "";
+      // Android's season_episode_format ("S1 E25"), translated like the rest of the card.
+      const episodeLabel =
+        season != null && episode != null
+          ? t("season_episode_format", [Number(season), Number(episode)], `S${season} E${episode}`)
+          : this.params?.nextEpisodeLabel || "";
       const released = String(nextEpisode?.released || this.params?.nextEpisodeReleased || "").trim() || null;
       return {
         videoId: nextVideoId,
