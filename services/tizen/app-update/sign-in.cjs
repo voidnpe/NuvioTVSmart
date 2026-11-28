@@ -8,6 +8,10 @@
 // the address it tried to open) back into the page. The TV then requests its
 // certificates and saves the identity where identity.cjs finds it.
 //
+// Samsung's answer crosses the home network over plain HTTP (the TV has no
+// certificate to serve HTTPS with). The page lives at a random 128-bit path
+// for at most ten minutes and takes one answer.
+//
 // The sign-in cannot happen in the TV's own browser: opening another app
 // freezes Nuvio's services, so nothing would answer Samsung's redirect.
 //
@@ -173,6 +177,11 @@ function createSignIn(deps) {
   var requestIdentity = settings.requestIdentity || samsungCert.requestIdentity;
   var identityPath = settings.identityPath || identity.DEFAULT_FILES.nuvio;
   var schedule = settings.setTimeout || setTimeout;
+  var now =
+    settings.now ||
+    function () {
+      return Date.now();
+    };
   var unschedule = settings.clearTimeout || clearTimeout;
   var randomCode =
     settings.randomCode ||
@@ -183,7 +192,16 @@ function createSignIn(deps) {
   var session = null;
   var counter = 0;
 
+  // The TV freezes Nuvio's services while Nuvio is in the background, and
+  // the expiry timer with them; the clock decides as well.
+  function expireIfDue(current) {
+    if (current && current.state === "waiting" && now() >= current.expiresAt) {
+      finish(current, "expired");
+    }
+  }
+
   function publicState(current) {
+    expireIfDue(current);
     if (!current) return { returnValue: true, state: "idle" };
     return {
       returnValue: true,
@@ -206,11 +224,22 @@ function createSignIn(deps) {
       }
       current.server = null;
     }
+    // close() only stops new connections; a phone holding one open must not
+    // keep the page alive.
+    current.sockets.forEach(function (socket) {
+      // end() lets an answer still being written reach the phone first.
+      socket.end();
+      socket.setTimeout(1000, function () {
+        socket.destroy();
+      });
+    });
+    current.sockets = [];
   }
 
   function finish(current, state, errorCode) {
     current.state = state;
     current.errorCode = errorCode || null;
+    current.keys = null;
     close(current);
   }
 
@@ -220,7 +249,12 @@ function createSignIn(deps) {
     } catch (_) {
       // Already there.
     }
-    fs.writeFileSync(identityPath, JSON.stringify(value), { mode: PRIVATE_FILE_MODE });
+    // Written beside it and renamed, so a failed write never leaves half an
+    // identity, and an existing file still ends up private.
+    var temporary = identityPath + ".part";
+    fs.writeFileSync(temporary, JSON.stringify(value), { mode: PRIVATE_FILE_MODE });
+    fs.chmodSync(temporary, PRIVATE_FILE_MODE);
+    fs.renameSync(temporary, identityPath);
   }
 
   function create(current, access) {
@@ -277,6 +311,7 @@ function createSignIn(deps) {
       });
       response.end(html);
     }
+    expireIfDue(current);
     if (String(request.url).split("?")[0] !== "/nuvio-sign-in/" + current.code) {
       reply(404, "");
       return;
@@ -291,14 +326,21 @@ function createSignIn(deps) {
     }
     var chunks = [];
     var received = 0;
+    var tooLarge = false;
     request.on("data", function (chunk) {
       received += chunk.length;
-      if (received <= MAX_ANSWER_BYTES) chunks.push(chunk);
+      if (received <= MAX_ANSWER_BYTES) {
+        chunks.push(chunk);
+      } else if (!tooLarge) {
+        tooLarge = true;
+        reply(413, formPage(current.strings, current.strings.invalid));
+        request.destroy();
+      }
     });
     request.on("end", function () {
+      if (tooLarge) return;
       var form = querystring.parse(Buffer.concat(chunks).toString("utf8"));
-      var access =
-        received <= MAX_ANSWER_BYTES ? samsungCert.parseAccessInfo(form.answer || form.code) : null;
+      var access = samsungCert.parseAccessInfo(form.answer || form.code);
       if (!access || current.state !== "waiting") {
         reply(400, formPage(current.strings, current.strings.invalid));
         return;
@@ -340,13 +382,22 @@ function createSignIn(deps) {
       strings: strings,
       keys: givenKeys,
       email: null,
-      errorCode: null
+      errorCode: null,
+      expiresAt: now() + SESSION_TIMEOUT_MS,
+      sockets: []
     };
     current.phoneUrl = "http://" + host + ":" + PORT + "/nuvio-sign-in/" + current.code;
     current.server = createServer(function (request, response) {
       handle(current, request, response);
     });
     var server = current.server;
+    server.on("connection", function (socket) {
+      current.sockets.push(socket);
+      socket.on("close", function () {
+        var index = current.sockets.indexOf(socket);
+        if (index >= 0) current.sockets.splice(index, 1);
+      });
+    });
     server.on("error", function () {
       if (current.state === "waiting") finish(current, "failed", "PORT_BUSY");
     });

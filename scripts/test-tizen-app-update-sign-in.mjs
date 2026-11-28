@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from "node:fs";
 import { once } from "node:events";
 import http from "node:http";
+import net from "node:net";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -240,6 +249,18 @@ test("a session expires and cancel closes the page", async () => {
   }
 });
 
+test("a sign-in past its time expires even when its timer was frozen", async () => {
+  let clock = 1000;
+  const t = setup({ now: () => clock });
+  try {
+    await t.call("begin");
+    clock += 10 * 60 * 1000;
+    assert.equal((await t.call("status")).state, "expired");
+  } finally {
+    t.cleanup();
+  }
+});
+
 test("a second begin while waiting returns the same session", async () => {
   const t = setup();
   try {
@@ -256,4 +277,48 @@ test("emails are masked for the TV screen", () => {
   assert.equal(signInModule.maskEmail("nuvio@example.invalid"), "n…@example.invalid");
   assert.equal(signInModule.maskEmail("user-1"), "u…");
   assert.equal(signInModule.maskEmail(""), "");
+});
+
+test("an oversized answer is refused at once", async () => {
+  const t = setup();
+  try {
+    await t.call("begin");
+    const page = await t.post("/nuvio-sign-in/c0de", "x".repeat(64 * 1024)).catch(() => null);
+    if (page) assert.equal(page.status, 413);
+    assert.equal((await t.call("status")).state, "waiting");
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("a new identity replaces an old file and stays private", async () => {
+  const t = setup();
+  try {
+    mkdirSync(path.dirname(t.deps.identityPath), { recursive: true });
+    writeFileSync(t.deps.identityPath, "old", { mode: 0o644 });
+    await t.call("begin");
+    await t.post("/nuvio-sign-in/c0de", ANSWER);
+    await t.settle("done");
+    assert.equal(JSON.parse(readFileSync(t.deps.identityPath, "utf8")).duid, "TESTDUID01");
+    assert.equal(statSync(t.deps.identityPath).mode & 0o777, 0o600);
+    assert.equal(existsSync(`${t.deps.identityPath}.part`), false);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("a phone holding an idle connection does not keep the page open", async () => {
+  const t = setup();
+  try {
+    await t.call("begin");
+    await t.fetchPage("/nuvio-sign-in/c0de");
+    const server = t.servers.at(-1);
+    const idle = net.connect(server.address().port, "127.0.0.1");
+    await once(idle, "connect");
+    await t.call("cancel");
+    await once(idle, "close");
+    assert.equal(server.listening, false);
+  } finally {
+    t.cleanup();
+  }
 });
