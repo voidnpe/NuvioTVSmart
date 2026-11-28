@@ -7,7 +7,7 @@ import { build as esbuildBuild, transform as esbuildTransform } from "esbuild";
 import JSZip from "jszip";
 import { readAppMetadata, syncVersionFiles } from "./appMetadata.mjs";
 import { compatibilityPolicy } from "./compatibilityPolicy.mjs";
-import { writeRuntimeEnvScriptFile } from "./envProperties.mjs";
+import { readEnvProperties, writeRuntimeEnvScriptFile } from "./envProperties.mjs";
 import { pruneCssFileForPlatform } from "./pruneCssForPlatform.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -348,6 +348,17 @@ async function stageTizenEngineFsService() {
   );
 }
 
+// The self-update downloads releases of GITHUB_OWNER/GITHUB_REPO only; the
+// service reads them from the package, never from a caller.
+async function writeTizenUpdateSource(envSourcePath) {
+  const { env } = await readEnvProperties({ rootDir, sourcePath: envSourcePath });
+  await writeFile(
+    path.join(stagingDir, tizenAppUpdateRelativeDir, "update-source.json"),
+    `${JSON.stringify({ owner: env.GITHUB_OWNER, repo: env.GITHUB_REPO })}\n`,
+    "utf8"
+  );
+}
+
 async function stageTizenPluginService({ includeSelfUpdate = false } = {}) {
   await mkdir(path.join(stagingDir, "services"), { recursive: true });
   await Promise.all([
@@ -445,6 +456,7 @@ async function stagePackage({
   }
   if (includePluginService) {
     await stageTizenPluginService({ includeSelfUpdate });
+    if (includeSelfUpdate) await writeTizenUpdateSource(envSourcePath);
   }
 
   if (envSourcePath) {
