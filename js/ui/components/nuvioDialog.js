@@ -60,7 +60,8 @@ export class NuvioDialog {
     onKey = null,
     onKeyUp = null,
     initialFocusIndex = 0,
-    suppressEnterUntilKeyUp = false
+    suppressEnterUntilKeyUp = false,
+    dismissible = true
   }) {
     this.title = title;
     this.subtitle = subtitle;
@@ -76,12 +77,17 @@ export class NuvioDialog {
     this.onKeyUp = onKeyUp;
     this.initialFocusIndex = Math.max(0, Number(initialFocusIndex) || 0);
     this.suppressEnterUntilKeyUp = Boolean(suppressEnterUntilKeyUp);
+    // false while a step must not be interrupted: Back and the backdrop do nothing.
+    this.dismissible = dismissible !== false;
 
     this._focusedIndex = this.initialFocusIndex;
     this._destroyed = false;
     this._backdrop = null;
     this._panel = null;
     this._buttonEls = [];
+    this._titleEl = null;
+    this._subtitleEl = null;
+    this._actionsEl = null;
     this._enterSuppressed = this.suppressEnterUntilKeyUp;
     this._keyHandler = this._onKey.bind(this);
     this._keyUpHandler = this._onKeyUp.bind(this);
@@ -118,7 +124,9 @@ export class NuvioDialog {
   }
 
   mount(container = document.body) {
-    this._ambientHandler = () => this._dismiss("ambient");
+    this._ambientHandler = () => {
+      if (this.dismissible) this._dismiss("ambient");
+    };
     document.addEventListener("nuvio:ambient-shown", this._ambientHandler);
     // Backdrop
     const backdrop = document.createElement("div");
@@ -178,7 +186,7 @@ export class NuvioDialog {
 
     // Dismiss on backdrop click (outside panel)
     backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) this._dismiss();
+      if (e.target === backdrop && this.dismissible) this._dismiss();
     });
 
     // Keyboard navigation
@@ -238,11 +246,15 @@ export class NuvioDialog {
   }
 
   // Replace the actions after mount, e.g. once an optional action is known to be available.
-  setButtons(buttons = [], { actionsClassName } = {}) {
+  // The dialog keeps its focus on one of them, so a dialog that changes state does not flash.
+  setButtons(buttons = [], { actionsClassName, focusIndex = 0 } = {}) {
     this.buttons = Array.isArray(buttons) ? buttons : [];
     if (actionsClassName !== undefined) {
       this.actionsClassName = actionsClassName;
     }
+    if (this._destroyed) return this;
+    // An OK still held from the press that changed the buttons does not act on the new ones.
+    if (this._enterDown) this._enterSuppressed = true;
     if (this._panel && !this._actionsEl) {
       const actions = document.createElement("div");
       this._actionsEl = actions;
@@ -250,8 +262,13 @@ export class NuvioDialog {
     }
     this._renderButtons();
     if (this._buttonEls.length > 0) {
-      this._focusIndex(0);
+      this._focusIndex(focusIndex);
     }
+    return this;
+  }
+
+  setDismissible(dismissible) {
+    this.dismissible = dismissible !== false;
     return this;
   }
 
@@ -340,7 +357,7 @@ export class NuvioDialog {
     if (key.isBack) {
       e.preventDefault();
       e.stopPropagation();
-      this._dismiss();
+      if (this.dismissible) this._dismiss();
       return;
     }
 
@@ -385,9 +402,11 @@ export class NuvioDialog {
     if (key.isEnter || key.isSpace) {
       e.preventDefault();
       e.stopPropagation();
-      if (this._enterSuppressed) {
+      // A held OK repeats its keydown: one press is one choice.
+      if (this._enterSuppressed || e.repeat) {
         return;
       }
+      this._enterDown = true;
       const btn = this.buttons[this._focusedIndex];
       if (btn?.onAction) btn.onAction();
       return;
@@ -403,6 +422,7 @@ export class NuvioDialog {
       return;
     }
     if (key.isEnter || key.isSpace) {
+      this._enterDown = false;
       this._enterSuppressed = false;
       if (this.suppressEnterUntilKeyUp) {
         e.preventDefault();
