@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { PassThrough } from "node:stream";
 import os from "node:os";
@@ -284,4 +284,68 @@ test("verifyWgt checks package, version and both services", async () => {
     release.verifyWgt(Buffer.from("nope"), { packageId: "NuvioTV001", tag: "1.6.0" }).code,
     "DAMAGED_PACKAGE"
   );
+});
+
+test("releases come from the repository the package was built for", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-source-"));
+  try {
+    const source = path.join(rootDir, "services", "tizen", "app-update");
+    for (const name of ["release.cjs", "wgt-zip.cjs", "buffers.cjs"]) {
+      writeFileSync(path.join(dir, name), readFileSync(path.join(source, name)));
+    }
+    writeFileSync(
+      path.join(dir, "update-source.json"),
+      JSON.stringify({ owner: "voidnpe", repo: "NuvioTVSmart" })
+    );
+    const forked = require(path.join(dir, "release.cjs"));
+    const calls = [];
+    const { value } = await new Promise((resolve) =>
+      forked.resolveRelease(
+        {
+          tag: "1.5.100",
+          currentVersion: "1.5.0",
+          request: fakeRequest(
+            {
+              "https://api.github.com/repos/voidnpe/NuvioTVSmart/releases/tags/1.5.100": {
+                status: 403
+              }
+            },
+            calls
+          )
+        },
+        (error, result) => resolve({ error, value: result })
+      )
+    );
+    assert.deepEqual(calls, [
+      "https://api.github.com/repos/voidnpe/NuvioTVSmart/releases/tags/1.5.100"
+    ]);
+    assert.equal(
+      value.asset.url,
+      "https://github.com/voidnpe/NuvioTVSmart/releases/download/1.5.100/NuvioTV-Tizen-1.5.100.wgt"
+    );
+
+    writeFileSync(
+      path.join(dir, "update-source.json"),
+      JSON.stringify({ owner: "../evil", repo: "NuvioTVSmart" })
+    );
+    delete require.cache[path.join(dir, "release.cjs")];
+    const fallback = require(path.join(dir, "release.cjs"));
+    const fallbackCalls = [];
+    await new Promise((resolve) =>
+      fallback.resolveRelease(
+        {
+          tag: "1.6.0",
+          currentVersion: "1.5.0",
+          request: fakeRequest({}, fallbackCalls)
+        },
+        resolve
+      )
+    );
+    assert.equal(
+      fallbackCalls[0],
+      "https://api.github.com/repos/NuvioMedia/NuvioTVSmart/releases/tags/1.6.0"
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
