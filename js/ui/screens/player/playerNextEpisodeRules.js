@@ -115,11 +115,17 @@ function shouldShowNextEpisodeCard({
       interval.endTime > latest.endTime ? interval : latest
     );
     const scene = findFollowingPostCreditsScene(latestOutro, skipIntervals, duration);
-    if (scene) {
+    // A guessed scene shorter than the user's end window is just the end of the file
+    // (often a next-episode preview). Android returns false here and leaves it to
+    // autoplay, so with autoplay off the card never appeared; treat it like an outro
+    // that ends at the end instead.
+    const shortHeuristicScene =
+      scene?.provider === "heuristic" &&
+      Math.min(duration, Number(scene.endTime)) - Number(scene.startTime) < userThresholdSeconds;
+    if (scene && !shortHeuristicScene) {
       const sceneEnd = Math.min(duration, Number(scene.endTime));
       const userTrigger = duration - userThresholdSeconds;
       if (scene.provider === "heuristic") {
-        if (sceneEnd - Number(scene.startTime) < userThresholdSeconds) return false;
         return position >= userTrigger;
       }
       return position >= Math.max(sceneEnd, userTrigger);
