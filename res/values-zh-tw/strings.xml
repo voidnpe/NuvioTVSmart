@@ -2966,6 +2966,9 @@
     <string name="update_installer_required">請使用 Nuvio TV Installer 來更新電視上的應用程式。</string>
     <string name="update_release_notes">發行說明</string>
     <string name="update_release_notes_unavailable">目前沒有版本說明。</string>
+    <string name="update_available">有可用更新</string>
+    <string name="update_downloading_progress">正在下載 %1$d%%</string>
+    <string name="update_preparing_download">正在準備下載</string>
     <string name="player_error_p2p_disabled">P2P 串流功能已停用。請在「設定」中啟用 P2P 功能，以播放種子串流。</string>
     <string name="sub_mode_overlay_canvas_sub">支援透過 Canvas 渲染的 HDR 功能。可能會阻塞 UI 執行緒。</string>
     <string name="cd_membership_qr">會員頁面 QR 碼</string>
