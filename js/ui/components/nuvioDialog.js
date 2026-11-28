@@ -61,7 +61,8 @@ export class NuvioDialog {
     onKeyUp = null,
     initialFocusIndex = 0,
     suppressEnterUntilKeyUp = false,
-    dismissible = true
+    dismissible = true,
+    closesOnAmbient = true
   }) {
     this.title = title;
     this.subtitle = subtitle;
@@ -79,6 +80,9 @@ export class NuvioDialog {
     this.suppressEnterUntilKeyUp = Boolean(suppressEnterUntilKeyUp);
     // false while a step must not be interrupted: Back and the backdrop do nothing.
     this.dismissible = dismissible !== false;
+    // false for a dialog that waits on something away from the remote (a
+    // sign-in on a phone): Ambient Mode then shows over it instead.
+    this.closesOnAmbient = closesOnAmbient !== false;
 
     this._focusedIndex = this.initialFocusIndex;
     this._destroyed = false;
@@ -125,7 +129,7 @@ export class NuvioDialog {
 
   mount(container = document.body) {
     this._ambientHandler = () => {
-      if (this.dismissible) this._dismiss("ambient");
+      if (this.dismissible && this.closesOnAmbient) this._dismiss("ambient");
     };
     document.addEventListener("nuvio:ambient-shown", this._ambientHandler);
     // Backdrop
