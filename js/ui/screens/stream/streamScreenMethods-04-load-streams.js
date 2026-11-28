@@ -1,3 +1,4 @@
+import { rememberedBingeGroup } from "../../../core/streams/bingeGroupReuse.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
 
@@ -22,7 +23,9 @@ export function createStreamScreenMethods04() {
     preloadMatchedStreamBadgeImages,
     sortStreamsByAddonOrder,
     TizenStreamingServerResolver,
-    DirectDebridResolver
+    DirectDebridResolver,
+    PlayerSettingsStore,
+    StreamPreferencesStore
   } = internals;
 
   return {
@@ -233,6 +236,10 @@ export function createStreamScreenMethods04() {
         episode: this.params?.episode ?? null,
         forceRefresh: Boolean(forceRefresh),
         signal: loadAbortController?.signal || null,
+        // As Android, the plugin the remembered group came from starts first, so
+        // it is not queued behind the others on a TV with few plugin slots.
+        priorityBingeGroup:
+          rememberedBingeGroup(PlayerSettingsStore.get(), StreamPreferencesStore.getLatestForContent(this.params?.itemId)) || null,
         onAddon: (addon) => {
           if (token !== this.loadToken) {
             return;
@@ -323,6 +330,7 @@ export function createStreamScreenMethods04() {
         this.streamSearchCompleted = true;
         this.loading = false;
         this.autoResumeUiActive = false;
+        this.bingeGroupReuseUiActive = false;
         this.error = error?.message || "Failed to load streams.";
         this.sourceChips = this.sourceChips.map((chip) => (chip.status === "loading" ? { ...chip, status: "error" } : chip));
         this.requestRender();
