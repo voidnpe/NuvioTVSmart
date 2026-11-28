@@ -134,6 +134,202 @@
   text-align: center;
 }
 
+/* Tizen self-update: status line and progress inside the App Update dialog */
+
+.app-update-status {
+  color: #ffffff;
+  font-size: 28px;
+  line-height: 1.4;
+}
+
+.app-update-status-info {
+  color: #b3b3b3;
+}
+
+.app-update-status-error {
+  color: var(--error-color, #cf6679);
+}
+
+.app-update-note {
+  display: none;
+  color: #b3b3b3;
+  font-size: 24px;
+  line-height: 1.4;
+}
+
+.app-update-note-visible {
+  display: block;
+}
+
+.app-update-progress {
+  display: none;
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #242424;
+}
+
+.app-update-progress-visible {
+  display: block;
+}
+
+.app-update-progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 4px;
+  background: var(--secondary-color, #f5f5f5);
+  transition: width 180ms linear;
+}
+
+/* Progress strip while the update is prepared with the dialog hidden; never
+   focusable, so it cannot take the remote from the current screen. */
+
+.app-update-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  min-height: 76px;
+  padding: 10px 64px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #1a1a1a;
+  border-bottom: 2px solid #333333;
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: 600;
+  pointer-events: none;
+  animation: appUpdateStripEnter 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-update-strip-exit {
+  opacity: 0;
+  transform: translateY(-100%);
+  transition:
+    opacity 150ms ease-in,
+    transform 240ms ease-in;
+}
+
+@keyframes appUpdateStripEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.app-update-strip-icon {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin-right: 24px;
+  color: #ffffff;
+}
+
+.app-update-strip-icon svg {
+  width: 44px;
+  height: 44px;
+}
+
+.app-update-strip-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: rgba(245, 245, 245, 0.18);
+  transition: width 180ms linear;
+}
+
+/* Work with no percentage (checking, preparing, signing, handing over): a
+   short segment glides along the same track, so the wait reads as work. */
+.app-update-progress-busy .app-update-progress-fill,
+.app-update-strip-busy .app-update-strip-fill {
+  width: 32%;
+  transition: none;
+  animation: appUpdateBusy 1400ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes appUpdateBusy {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(312.5%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-update-progress-busy .app-update-progress-fill,
+  .app-update-strip-busy .app-update-strip-fill {
+    width: 100%;
+    animation: none;
+    opacity: 0.35;
+  }
+}
+
+.app-update-strip-text {
+  position: relative;
+  flex: 1;
+}
+
+.app-update-strip-check {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 24px;
+  border-radius: 50%;
+  background: #2e7d32;
+  color: #ffffff;
+}
+
+.app-update-strip-check svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* Empties over the time the "Updated" notice stays, like Android's ring. */
+.app-update-strip-ring {
+  position: relative;
+  width: 40px;
+  height: 40px;
+}
+
+.app-update-strip-ring svg {
+  width: 40px;
+  height: 40px;
+  transform: rotate(-90deg);
+}
+
+.app-update-strip-ring circle {
+  fill: none;
+  stroke: #b3b3b3;
+  stroke-width: 3;
+  stroke-linecap: round;
+  /* 2 * pi * r for r = 16 */
+  stroke-dasharray: 100.53;
+  stroke-dashoffset: 0;
+  animation-name: appUpdateRingEmpty;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes appUpdateRingEmpty {
+  to {
+    stroke-dashoffset: 100.53;
+  }
+}
+
 /* "Updates on this TV" checklist */
 
 .app-update-readiness-row {
