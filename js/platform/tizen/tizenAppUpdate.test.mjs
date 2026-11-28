@@ -22,6 +22,7 @@ const {
   errorKeyFor,
   firstFailedCheck,
   knownTizenAsset,
+  makeSigningKeys,
   TIZEN_APP_UPDATE_ERROR_KEYS
 } = await import("./tizenAppUpdate.js");
 
@@ -202,4 +203,76 @@ test("the release keeps each package's name and size", async () => {
   assert.deepEqual(knownTizenAsset(release), { size: 8915503, sha256: "AB".repeat(32) });
   assert.equal(knownTizenAsset({ assets: [{ name: "NuvioTV-Tizen-1.6.0.wgt" }] }), null);
   assert.deepEqual(parseLatestRelease({ tag_name: "1.6.0" }).assets, []);
+});
+
+test("the certificate sign-in sends the phone page's strings", async () => {
+  answer = () => ({
+    returnValue: true,
+    state: "waiting",
+    phoneUrl: "http://192.0.2.10:2712/nuvio-sign-in/c0de"
+  });
+  const session = await TizenAppUpdate.beginIdentity({ title: "T" });
+  assert.equal(session.state, "waiting");
+  assert.equal(session.phoneUrl, "http://192.0.2.10:2712/nuvio-sign-in/c0de");
+  assert.deepEqual(calls.at(-1).payload, { action: "identity-begin", strings: { title: "T" } });
+});
+
+test("the sign-in tells the service the TV's address on its active connection", async () => {
+  answer = () => ({ returnValue: true, state: "waiting" });
+  globalThis.webapis = { network: { getIp: () => "192.0.2.10" } };
+  try {
+    await TizenAppUpdate.beginIdentity({ title: "T" });
+    assert.deepEqual(calls.at(-1).payload, {
+      action: "identity-begin",
+      strings: { title: "T" },
+      address: "192.0.2.10"
+    });
+  } finally {
+    delete globalThis.webapis;
+  }
+});
+
+test("a TV that needs keys gets them from WebCrypto before the sign-in opens", async () => {
+  answer = (payload) =>
+    payload.keys
+      ? { returnValue: true, state: "waiting", phoneUrl: "http://192.0.2.10:2712/x" }
+      : Promise.reject(
+          Object.assign(new Error("keys"), {
+            result: { returnValue: false, errorCode: "KEYS_NEEDED" }
+          })
+        );
+  const keys = { author: { privateKeyPem: "A" }, distributor: { privateKeyPem: "D" } };
+  const session = await TizenAppUpdate.beginIdentity({}, { makeKeys: async () => keys });
+  assert.equal(session.state, "waiting");
+  assert.equal(calls.at(-1).payload.keys, keys);
+  const without = await TizenAppUpdate.beginIdentity({}, { makeKeys: async () => null });
+  assert.deepEqual(without, {
+    state: "failed",
+    phoneUrl: null,
+    email: null,
+    errorCode: "KEYGEN_UNAVAILABLE"
+  });
+});
+
+test("an unreachable service ends the sign-in as failed", async () => {
+  answer = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  assert.equal((await TizenAppUpdate.identityStatus()).state, "failed");
+  assert.equal((await TizenAppUpdate.cancelIdentity()).errorCode, "LOST");
+});
+
+test("WebCrypto keys come out as a PKCS#8 PEM and an SPKI DER", async () => {
+  const crypto = await import("node:crypto");
+  const keys = await makeSigningKeys(crypto.webcrypto.subtle);
+  const privateKey = crypto.createPrivateKey(keys.author.privateKeyPem);
+  assert.equal(privateKey.asymmetricKeyDetails.modulusLength, 2048);
+  const publicKey = crypto.createPublicKey({
+    key: Buffer.from(keys.author.publicKeyDer, "base64"),
+    format: "der",
+    type: "spki"
+  });
+  const signature = crypto.sign("sha512", Buffer.from("csr"), privateKey);
+  assert.ok(crypto.verify("sha512", Buffer.from("csr"), publicKey, signature));
+  assert.equal(await makeSigningKeys({}), null);
 });
