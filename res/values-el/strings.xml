@@ -3329,6 +3329,8 @@
     <string name="library_servers_empty_title">Δεν έχουν επιλεγεί βιβλιοθήκες</string>
     <string name="library_servers_empty_message">Επιλέξτε ποιες βιβλιοθήκες θα εμφανίζονται στις Ρυθμίσεις, στην ενότητα Περιεχόμενο &amp; Ανακάλυψη και έπειτα Διακομιστές πολυμέσων.</string>
     <string name="stream_resume_from_percent">Συνέχεια από %1$d%%</string>
+    <string name="stream_binge_group_missing">Το %1$s δεν έχει αντίστοιχη ροή</string>
+    <string name="stream_binge_group_missing_unnamed">Η πηγή που χρησιμοποιήσατε τελευταία δεν έχει αντίστοιχη ροή</string>
     <string name="settings_player_badges_title">Εικονίδια στο πρόγραμμα αναπαραγωγής</string>
     <string name="settings_player_badges_description">Εμφάνιση εικονιδίων για το βίντεο που αναπαράγεται και το επιλεγμένο ηχητικό κομμάτι.</string>
     <string name="settings_player_badges_pack_title">Πακέτο εικονιδίων προγράμματος αναπαραγωγής</string>

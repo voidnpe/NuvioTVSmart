@@ -3352,6 +3352,8 @@
     <string name="addon_remote_saving">Zapisywanie…</string>
     <string name="addon_remote_save_changes">Zapisz zmiany</string>
     <string name="stream_resume_from_percent">Wznów od %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s nie ma pasującego źródła</string>
+    <string name="stream_binge_group_missing_unnamed">Ostatnio używane źródło nie ma pasującego linku</string>
     <string name="settings_player_badges_title">Ikony w odtwarzaczu</string>
     <string name="settings_player_badges_description">Wyświetlanie znaczników dla odtwarzanego wideo i wybranej ścieżki audio.</string>
     <string name="settings_player_badges_pack_title">Pakiet ikon odtwarzacza</string>

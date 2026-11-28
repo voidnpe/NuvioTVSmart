@@ -3306,6 +3306,8 @@ Du bruker denne funksjonen helt på eget ansvar. P2P kan deaktiveres når som he
     <string name="library_sort_released_asc">Utgitt</string>
     <string name="stream_resume_from_time">Fortsett fra %1$s</string>
     <string name="stream_resume_from_percent">Fortsett fra %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s har ingen tilsvarende strøm</string>
+    <string name="stream_binge_group_missing_unnamed">Kilden du brukte sist har ingen tilsvarende strøm</string>
     <string name="settings_player_badges_title">Merker i spilleren</string>
     <string name="settings_player_badges_description">Vis merker for videoen som spilles av og det valgte lydsporet.</string>
     <string name="settings_player_badges_pack_title">Spiller-badgepakke</string>
