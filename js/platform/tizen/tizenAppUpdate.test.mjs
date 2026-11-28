@@ -120,6 +120,11 @@ test("every service error code has a message", () => {
     assert.ok(Object.prototype.hasOwnProperty.call(TIZEN_APP_UPDATE_ERROR_KEYS, code), code);
   }
   assert.equal(errorKeyFor("SOMETHING_NEW"), "update_tizen_error_install");
+  assert.equal(errorKeyFor("WRONG_PACKAGE"), "update_tizen_error_wrong_package");
+  const strings = readFileSync(new URL("../../../res/values/strings.xml", import.meta.url), "utf8");
+  for (const key of Object.values(TIZEN_APP_UPDATE_ERROR_KEYS).filter(Boolean)) {
+    assert.ok(strings.includes(`name="${key}"`), key);
+  }
 });
 
 test("the release keeps each package's name and size", async () => {
