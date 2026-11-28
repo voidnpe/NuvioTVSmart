@@ -16,8 +16,17 @@ function fromString(value) {
   return hasModernBuffer ? Buffer.from(value, "utf8") : new Buffer(value, "utf8");
 }
 
+function fromBase64(value) {
+  return hasModernBuffer ? Buffer.from(value, "base64") : new Buffer(value, "base64");
+}
+
 function fromBytes(bytes) {
   return hasModernBuffer ? Buffer.from(bytes) : new Buffer(bytes);
 }
 
-module.exports = { alloc: alloc, fromBytes: fromBytes, fromString: fromString };
+module.exports = {
+  alloc: alloc,
+  fromBase64: fromBase64,
+  fromBytes: fromBytes,
+  fromString: fromString
+};
