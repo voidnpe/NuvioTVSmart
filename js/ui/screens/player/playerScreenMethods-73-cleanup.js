@@ -196,6 +196,9 @@ export function createPlayerScreenMethods73() {
         this.sourceStartupTimeoutTimer = null;
         this.sourceFallbackInFlight = false;
 
+        clearTimeout(this.postPlayEpisodeMetadataRetryTimer);
+        this.postPlayEpisodeMetadataRetryTimer = null;
+
         if (this.parentalGuideTimer) {
           clearTimeout(this.parentalGuideTimer);
           this.parentalGuideTimer = null;

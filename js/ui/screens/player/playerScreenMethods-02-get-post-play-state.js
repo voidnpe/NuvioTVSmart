@@ -66,7 +66,7 @@ export function createPlayerScreenMethods02() {
       }
       return Boolean(this.postPlayEpisodeMetadataResolved);
     },
-    async loadPostPlayEpisodeMetadata(mountToken = null) {
+    async loadPostPlayEpisodeMetadata(mountToken = null, attempt = 1) {
       const itemType = normalizeItemType(this.params?.itemType || "movie");
       if (
         !isSeriesItemType(itemType) ||
@@ -86,7 +86,11 @@ export function createPlayerScreenMethods02() {
         // Match Android's player-runtime ownership: resolve the canonical series
         // metadata independently of whatever extras the stream route carried.
         const result = await metaRepository.getMetaFromAllAddons(itemType, itemId);
-        if (!this.isActiveMountToken(mountToken) || Router.getCurrent() !== "player" || result?.status !== "success" || !result?.data) {
+        if (!this.isActiveMountToken(mountToken) || Router.getCurrent() !== "player") {
+          return;
+        }
+        if (result?.status !== "success" || !result?.data) {
+          this.retryPostPlayEpisodeMetadata(mountToken, attempt);
           return;
         }
 
@@ -124,8 +128,24 @@ export function createPlayerScreenMethods02() {
         // behavior or competing with autoplay.
         if (this.isActiveMountToken(mountToken)) {
           console.warn("Player episode metadata load failed", error);
+          this.retryPostPlayEpisodeMetadata(mountToken, attempt);
         }
       }
+    },
+    retryPostPlayEpisodeMetadata(mountToken, attempt) {
+      // The episode list is what finds the next episode; without it the card and the
+      // end prompt never appear. A request that failed once is tried again a few
+      // times during the episode instead of losing the next episode for good.
+      if (attempt >= 3) {
+        return;
+      }
+      clearTimeout(this.postPlayEpisodeMetadataRetryTimer);
+      this.postPlayEpisodeMetadataRetryTimer = setTimeout(() => {
+        this.postPlayEpisodeMetadataRetryTimer = null;
+        if (this.isActiveMountToken(mountToken)) {
+          void this.loadPostPlayEpisodeMetadata(mountToken, attempt + 1);
+        }
+      }, attempt * 20000);
     },
     blocksPostPlayRecommendation() {
       return Boolean(
