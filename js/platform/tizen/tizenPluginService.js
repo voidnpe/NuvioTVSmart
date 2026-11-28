@@ -648,8 +648,13 @@ export const TizenPluginService = {
         timeoutMs,
         signal
       );
-      if (!response.ok || result.returnValue === false)
-        throw new Error(result.errorText || `Tizen plugin service HTTP ${response.status}`);
+      if (!response.ok || result.returnValue === false) {
+        // Callers such as the self-update read the route's own errorCode.
+        throw Object.assign(
+          new Error(result.errorText || `Tizen plugin service HTTP ${response.status}`),
+          { status: response.status, result }
+        );
+      }
       diagnostic("service request success", {
         ...requestDetails,
         httpStatus: response.status,
