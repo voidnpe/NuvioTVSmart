@@ -1,0 +1,74 @@
+name: Fork topic checks
+
+# Fork only. Topic branches are upstream PRs in waiting and do not carry the
+# fork's workflows, so their checks run from here: every topic head gets a
+# "Topic checks" commit status, which its pull request shows.
+
+on:
+  schedule:
+    - cron: "47 5 * * *"
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Fork sync"]
+    types: [completed]
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  topics:
+    runs-on: ubuntu-latest
+    outputs:
+      topics: ${{ steps.list.outputs.topics }}
+    steps:
+      - name: List topic branches
+        id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TOPICS=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate \
+            -q '[.[] | select(.name | test("^(feat|fix|ci)/")) | {name: .name, sha: .commit.sha}]' | jq -cs 'add // []')
+          echo "topics=$TOPICS" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: topics
+    if: needs.topics.outputs.topics != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        topic: ${{ fromJson(needs.topics.outputs.topics) }}
+    steps:
+      - name: Check out ${{ matrix.topic.name }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.topic.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check
+        id: check
+        run: |
+          npm ci
+          npm run format:check
+          npm run lint
+          npm test
+          npm run test:boot-guard
+          npm run package:tizen
+
+      - name: Report the result on the branch head
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ matrix.topic.sha }}
+          OUTCOME: ${{ steps.check.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          STATE=$([ "$OUTCOME" = "success" ] && echo success || echo failure)
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="Topic checks" \
+            -f description="format, lint, tests, packaging" -f target_url="$RUN_URL" >/dev/null
