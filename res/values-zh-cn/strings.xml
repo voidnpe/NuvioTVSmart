@@ -2874,6 +2874,9 @@
     <string name="update_latest_version">您正在使用最新版本。</string>
     <string name="update_error_download_failed">下载失败</string>
     <string name="update_error_apk_missing">下载的文件丢失</string>
+    <string name="update_available">有可用更新</string>
+    <string name="update_downloading_progress">正在下载 %1$d%%</string>
+    <string name="update_preparing_download">正在准备下载</string>
     <string name="subtitle_language_unknown">未知</string>
     <string name="settings_tracking_title">追踪</string>
     <string name="settings_tracking_description">连接追踪提供者，并选择由哪一个为您提供媒体库和继续观看数据。</string>
