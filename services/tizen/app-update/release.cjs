@@ -1,6 +1,6 @@
 "use strict";
 
-// Finds and downloads the Tizen WGT of a NuvioMedia/NuvioTVSmart release.
+// Finds and downloads the Tizen WGT of the release this package names.
 // The repository, the hosts a download may be redirected to and the asset
 // name are fixed here and never come from a caller: the signing identity on
 // the TV must only ever sign Nuvio's own release.
@@ -12,9 +12,29 @@ var urlModule = require("url");
 var shareFile = require("./share-file.cjs");
 var wgtZip = require("./wgt-zip.cjs");
 
-var REPOSITORY = "NuvioMedia/NuvioTVSmart";
+// Names GitHub allows, and never "." or "..", which would change the path.
+var OWNER_PATTERN = /^[A-Za-z0-9-]{1,39}$/;
+var REPO_PATTERN = /^(?!\.+$)[A-Za-z0-9._-]{1,100}$/;
+
+// The repository comes from GITHUB_OWNER/GITHUB_REPO in local.properties,
+// written into update-source.json when the package is built; the copy in
+// the source tree names upstream.
+var REPOSITORY = readRepository();
 var RELEASE_API_URL = "https://api.github.com/repos/" + REPOSITORY + "/releases/tags/";
 var DOWNLOAD_URL = "https://github.com/" + REPOSITORY + "/releases/download/";
+// null without a valid update-source.json: falling back to upstream would
+// install its release over a fork's build, so nothing is updated then.
+function readRepository() {
+  var source = null;
+  try {
+    source = JSON.parse(fs.readFileSync(__dirname + "/update-source.json", "utf8"));
+  } catch (_) {
+    source = null;
+  }
+  var valid =
+    source && OWNER_PATTERN.test(String(source.owner)) && REPO_PATTERN.test(String(source.repo));
+  return valid ? source.owner + "/" + source.repo : null;
+}
 // Three numeric parts at most, as config.xml holds: a fourth would be cut
 // off, and the same version offered again forever.
 var TAG_PATTERN = /^v?\d+(\.\d+){0,2}$/;
@@ -241,6 +261,10 @@ function readJson(response, callback) {
 // { tag, version, asset, verifiedDigest }.
 function resolveRelease(options, callback) {
   var tag = String(options.tag || "").trim();
+  if (!REPOSITORY) {
+    callback(releaseError("NO_UPDATE_SOURCE", "This package does not name its release source"));
+    return;
+  }
   if (!TAG_PATTERN.test(tag)) {
     callback(releaseError("NO_RELEASE", "Not a Nuvio release tag"));
     return;

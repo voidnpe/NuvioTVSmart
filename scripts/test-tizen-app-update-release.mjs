@@ -398,3 +398,98 @@ test("verifyWgt reads config.xml without its comments", async () => {
     "WRONG_PACKAGE"
   );
 });
+
+test("releases come from the repository the package was built for", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-source-"));
+  try {
+    const source = path.join(rootDir, "services", "tizen", "app-update");
+    for (const name of ["release.cjs", "wgt-zip.cjs", "buffers.cjs", "share-file.cjs"]) {
+      writeFileSync(path.join(dir, name), readFileSync(path.join(source, name)));
+    }
+    const load = (updateSource) => {
+      if (updateSource === null) rmSync(path.join(dir, "update-source.json"), { force: true });
+      else writeFileSync(path.join(dir, "update-source.json"), JSON.stringify(updateSource));
+      delete require.cache[path.join(dir, "release.cjs")];
+      return require(path.join(dir, "release.cjs"));
+    };
+    const forked = load({ owner: "voidnpe", repo: "NuvioTVSmart" });
+    const calls = [];
+    const { value } = await new Promise((resolve) =>
+      forked.resolveRelease(
+        {
+          tag: "1.5.100",
+          currentVersion: "1.5.0",
+          known: { size: 9000000 },
+          request: fakeRequest(
+            {
+              "https://api.github.com/repos/voidnpe/NuvioTVSmart/releases/tags/1.5.100": {
+                status: 403
+              }
+            },
+            calls
+          )
+        },
+        (error, result) => resolve({ error, value: result })
+      )
+    );
+    assert.deepEqual(calls, [
+      "https://api.github.com/repos/voidnpe/NuvioTVSmart/releases/tags/1.5.100"
+    ]);
+    assert.equal(
+      value.asset.url,
+      "https://github.com/voidnpe/NuvioTVSmart/releases/download/1.5.100/NuvioTV-Tizen-1.5.100.wgt"
+    );
+
+    // A missing or unusable source refuses the update instead of falling
+    // back to upstream's release, which would replace a fork's build.
+    for (const updateSource of [
+      null,
+      { owner: "../evil", repo: "NuvioTVSmart" },
+      { owner: "voidnpe", repo: ".." },
+      { owner: "voidnpe", repo: "." }
+    ]) {
+      const refusedCalls = [];
+      const error = await new Promise((resolve) =>
+        load(updateSource).resolveRelease(
+          { tag: "1.6.0", currentVersion: "1.5.0", request: fakeRequest({}, refusedCalls) },
+          resolve
+        )
+      );
+      assert.equal(error.code, "NO_UPDATE_SOURCE", JSON.stringify(updateSource));
+      assert.deepEqual(refusedCalls, []);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the package names the repository its own nuvio.env.js names", async () => {
+  const { buildRuntimeEnvScript, updateSourceFromEnvScript } = await import("./envProperties.mjs");
+  assert.deepEqual(
+    updateSourceFromEnvScript(
+      buildRuntimeEnvScript({ GITHUB_OWNER: "voidnpe", GITHUB_REPO: "Fork" })
+    ),
+    { owner: "voidnpe", repo: "Fork" }
+  );
+  // A nuvio.env.js from before these settings, or with them empty: upstream.
+  assert.deepEqual(updateSourceFromEnvScript("window.__NUVIO_ENV__ = { TMDB_API_KEY: 'x' };"), {
+    owner: "NuvioMedia",
+    repo: "NuvioTVSmart"
+  });
+  for (const env of [{ GITHUB_OWNER: "../evil" }, { GITHUB_REPO: ".." }, { GITHUB_REPO: "." }]) {
+    assert.throws(
+      () => updateSourceFromEnvScript(`window.__NUVIO_ENV__ = ${JSON.stringify(env)};`),
+      /not a GitHub repository name/
+    );
+  }
+  // The copy in the source tree names upstream.
+  assert.deepEqual(
+    JSON.parse(
+      readFileSync(
+        path.join(rootDir, "services", "tizen", "app-update", "update-source.json"),
+        "utf8"
+      )
+    ),
+    { owner: "NuvioMedia", repo: "NuvioTVSmart" }
+  );
+});
