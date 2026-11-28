@@ -320,6 +320,7 @@ export function createStreamScreenMethods04() {
         this.streamSearchCompleted = true;
         this.loading = false;
         this.autoResumeUiActive = false;
+        this.bingeGroupReuseUiActive = false;
         this.error = error?.message || "Failed to load streams.";
         this.sourceChips = this.sourceChips.map((chip) => (chip.status === "loading" ? { ...chip, status: "error" } : chip));
         this.requestRender();

@@ -127,9 +127,10 @@ export function createStreamScreenMethods09() {
         body = `<div class="stream-route-empty"><p>${escapeHtml(t("sources_no_streams", {}, "No streams found"))}</p><p>${escapeHtml(t("stream_no_streams_hint"))}</p></div>`;
       }
 
-      const routeContent = this.autoResumeUiActive
-        ? ""
-        : `
+      const routeContent =
+        this.autoResumeUiActive || this.bingeGroupReuseUiActive
+          ? ""
+          : `
             <div class="stream-route-content">
               <section class="stream-route-left">
                 <div class="stream-route-left-inner">
