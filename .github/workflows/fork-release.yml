@@ -1,12 +1,18 @@
 name: Fork release
 
-# Fork only. Every push to the fork branch that is not itself a release
-# publishes the next fork version, so a TV updates itself to it.
+# Fork only. Every push to the fork branch that changes the app and is not
+# itself a release publishes the next fork version, so a TV updates itself
+# to it.
 
 on:
   push:
     branches:
       - fork
+    # Only changes that reach the TV make a release.
+    paths-ignore:
+      - ".github/**"
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
 
 permissions:
