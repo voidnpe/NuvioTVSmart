@@ -3006,6 +3006,9 @@
     <string name="update_installer_required">Използвайте Nuvio TV Installer, за да актуализирате приложението на телевизора си.</string>
     <string name="update_release_notes">Бележки по изданието</string>
     <string name="update_release_notes_unavailable">Няма налично описание на версията.</string>
+    <string name="update_available">Налична е актуализация</string>
+    <string name="update_downloading_progress">Изтегляне на %1$d%%</string>
+    <string name="update_preparing_download">Подготовка за изтегляне</string>
     <string name="player_error_p2p_disabled">P2P стриймингът е деактивиран. Активирайте P2P в „Настройки“, за да възпроизвеждате торент потоци.</string>
     <string name="sub_mode_overlay_canvas_sub">Поддръжка на HDR с рендеринг на платно. Може да блокира нишката на потребителския интерфейс.</string>
     <string name="cd_membership_qr">QR код на страницата за членство</string>

@@ -2922,6 +2922,10 @@
     <string name="update_latest_version">Estás usando la versión más reciente.</string>
     <string name="update_error_download_failed">Error en la descarga</string>
     <string name="update_error_apk_missing">No se encontró el archivo descargado</string>
+    <string name="update_available">Actualización disponible</string>
+    <string name="update_downloading_progress">Descargando %1$d%%</string>
+    <string name="update_preparing_download">Preparando descarga</string>
+    <string name="update_ready_closes_and_reopens">Descarga completa. La app se cerrará mientras se instala la actualización y se abrirá de nuevo automáticamente. Puede tardar un minuto.</string>
     <string name="collections_delete_confirm_title">¿Eliminar colección?</string>
     <string name="subtitle_language_unknown">Desconocido</string>
     <string name="settings_tracking_title">Seguimiento</string>

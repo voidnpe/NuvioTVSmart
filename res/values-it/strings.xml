@@ -2716,6 +2716,9 @@
     <string name="update_error_check_failed">Controllo aggiornamento fallito</string>
     <string name="update_error_download_failed">Download fallito</string>
     <string name="update_error_apk_missing">Il file scaricato è mancante</string>
+    <string name="update_available">Aggiornamento disponibile</string>
+    <string name="update_downloading_progress">Download %1$d%%</string>
+    <string name="update_preparing_download">Preparazione download</string>
     <string name="player_error_p2p_disabled">Lo streaming P2P è disattivato. Attiva P2P nelle impostazioni per riprodurre i flussi torrent.</string>
     <string name="debrid_picker_preferred_resolutions_title">Risoluzioni preferite</string>
     <string name="debrid_picker_preferred_resolutions_subtitle">Ordina prima le risoluzioni selezionate, nell\'ordine predefinito.</string>
