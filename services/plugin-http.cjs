@@ -163,6 +163,8 @@ function createUrl(value, base) {
 
 var MAX_REQUEST_BYTES = 1024 * 1024;
 var MAX_SERVICE_REQUEST_BYTES = Math.ceil(MAX_REQUEST_BYTES / 3) * 4 + 64 * 1024;
+// /app-update carries the app's saved data across a one-time reinstall.
+var APP_UPDATE_MAX_REQUEST_BYTES = 9 * 1024 * 1024;
 var DEFAULT_RESPONSE_BYTES = 1024 * 1024;
 // Keep the service envelope consistent with the modern app policy. Plugin
 // fetches still request the Android 1 MiB cap; this upper bound is for
@@ -1335,15 +1337,16 @@ function createPluginHttpServer(options) {
     }
   }
 
-  function readBody(request, callback) {
+  function readBody(request, callback, maxBytes) {
+    var limit = maxBytes || MAX_SERVICE_REQUEST_BYTES;
     var chunks = [];
     var length = 0;
     request.on("data", function (chunk) {
       length += chunk.length;
-      if (length <= MAX_SERVICE_REQUEST_BYTES) chunks.push(chunk);
+      if (length <= limit) chunks.push(chunk);
     });
     request.on("end", function () {
-      if (length > MAX_SERVICE_REQUEST_BYTES) {
+      if (length > limit) {
         callback(new Error("Plugin service request is too large"));
         return;
       }
@@ -1368,6 +1371,39 @@ function createPluginHttpServer(options) {
         "Access-Control-Allow-Headers": "Content-Type"
       });
       response.end();
+      return;
+    }
+    if (request.url === "/app-update" && request.method === "POST") {
+      // Pages on the web reach 127.0.0.1 from the TV browser too; only Nuvio's
+      // own pages (file:, app or no origin) may drive the self-update.
+      if (/^https?:/i.test(String(request.headers.origin || ""))) {
+        send(response, 403, { returnValue: false, errorText: "App update accepts Nuvio only" });
+        return;
+      }
+      if (!/^application\/json\b/i.test(String(request.headers["content-type"] || ""))) {
+        send(response, 415, { returnValue: false, errorText: "App update takes JSON" });
+        return;
+      }
+      readBody(
+        request,
+        function (bodyError, payload) {
+          if (bodyError) {
+            send(response, 400, { returnValue: false, errorText: bodyError.message });
+            return;
+          }
+          var appUpdate;
+          try {
+            appUpdate = require("./tizen/app-update/app-update.cjs");
+          } catch (_) {
+            send(response, 503, { returnValue: false, errorText: "App update is not packaged" });
+            return;
+          }
+          appUpdate.handleAppUpdate(payload, function (status, body) {
+            send(response, status, body);
+          });
+        },
+        APP_UPDATE_MAX_REQUEST_BYTES
+      );
       return;
     }
     if (request.url === "/poster-config" && request.method === "POST") {
