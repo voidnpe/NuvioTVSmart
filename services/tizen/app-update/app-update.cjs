@@ -9,6 +9,8 @@
 //   install { jobId, strings }      build and start the Nuvio Updater
 //   result-take               the Updater's result, once
 //   carry-put { jobId, data } / carry-take   data kept across a replace
+//   identity-begin { strings, keys } / identity-status / identity-cancel
+//                             create a signing identity after a Samsung sign-in
 //
 // The package id and the running version come from the installed
 // config.xml, never from the caller. Whether an update replaces the install
@@ -25,6 +27,7 @@ var readiness = require("./readiness.cjs");
 var release = require("./release.cjs");
 var sdb = require("./sdb.cjs");
 var shareFile = require("./share-file.cjs");
+var signInModule = require("./sign-in.cjs");
 var wgtSign = require("./wgt-sign.cjs");
 var wgtZip = require("./wgt-zip.cjs");
 
@@ -132,7 +135,7 @@ function knownAsset(value) {
 
 // deps (tests only): { packageDir, stagingDir, shareDir, checkReadiness,
 // resolveRelease, downloadAsset, checkArchive, verifyWgt, findIdentity, signWgt,
-// buildHelperWgt, sdb, updaterResultPath, now }
+// buildHelperWgt, sdb, updaterResultPath, now, signIn }
 function createAppUpdate(deps) {
   var settings = deps || {};
   var packageDir = settings.packageDir || identityModule.defaultPackageDir();
@@ -148,6 +151,7 @@ function createAppUpdate(deps) {
   var buildHelperWgt = settings.buildHelperWgt || helperBuild.buildHelperWgt;
   var sdbClient = settings.sdb || sdb;
   var updaterResultPath = settings.updaterResultPath || UPDATER_RESULT_PATH;
+  var signIn = settings.signIn || signInModule.createSignIn();
   var now =
     settings.now ||
     function () {
@@ -693,7 +697,10 @@ function createAppUpdate(deps) {
     install: install,
     "result-take": resultTake,
     "carry-put": carryPut,
-    "carry-take": carryTake
+    "carry-take": carryTake,
+    "identity-begin": signIn.begin,
+    "identity-status": signIn.status,
+    "identity-cancel": signIn.cancel
   };
 
   // reply(statusCode, body)

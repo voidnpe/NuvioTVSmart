@@ -99,7 +99,12 @@ function setup(overrides = {}) {
       }
     },
     updaterResultPath: path.join(dir, "updater-result.json"),
-    now: () => (overrides.clock ? overrides.clock() : Date.now())
+    now: () => (overrides.clock ? overrides.clock() : Date.now()),
+    signIn: {
+      begin: (payload, reply) => reply(200, { returnValue: true, state: "waiting", payload }),
+      status: (payload, reply) => reply(200, { returnValue: true, state: "idle" }),
+      cancel: (payload, reply) => reply(200, { returnValue: true, state: "cancelled" })
+    }
   };
   const handle = createAppUpdate(deps);
   const call = (payload) =>
@@ -825,4 +830,17 @@ test("every error code the job reports is listed for the app", () => {
   ].map((match) => match[1]);
   assert.ok(reported.length > 5);
   for (const code of reported) assert.ok(ERROR_CODES.includes(code), code);
+});
+
+test("identity actions reach the Samsung sign-in", async () => {
+  const t = setup();
+  try {
+    const begun = await t.call({ action: "identity-begin", strings: { title: "T" } });
+    assert.equal(begun.body.state, "waiting");
+    assert.deepEqual(begun.body.payload.strings, { title: "T" });
+    assert.equal((await t.call({ action: "identity-status" })).body.state, "idle");
+    assert.equal((await t.call({ action: "identity-cancel" })).body.state, "cancelled");
+  } finally {
+    t.cleanup();
+  }
 });
