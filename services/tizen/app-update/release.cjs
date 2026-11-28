@@ -11,9 +11,25 @@ var https = require("https");
 var urlModule = require("url");
 var wgtZip = require("./wgt-zip.cjs");
 
-var REPOSITORY = "NuvioMedia/NuvioTVSmart";
+// The repository comes from GITHUB_OWNER/GITHUB_REPO in local.properties,
+// written into update-source.json when the package is built.
+var REPOSITORY = readRepository();
 var RELEASE_API_URL = "https://api.github.com/repos/" + REPOSITORY + "/releases/tags/";
 var DOWNLOAD_URL = "https://github.com/" + REPOSITORY + "/releases/download/";
+
+function readRepository() {
+  var source = null;
+  try {
+    source = JSON.parse(fs.readFileSync(__dirname + "/update-source.json", "utf8"));
+  } catch (_) {
+    source = null;
+  }
+  var valid =
+    source &&
+    /^[A-Za-z0-9-]{1,39}$/.test(String(source.owner)) &&
+    /^[A-Za-z0-9._-]{1,100}$/.test(String(source.repo));
+  return valid ? source.owner + "/" + source.repo : "NuvioMedia/NuvioTVSmart";
+}
 var TAG_PATTERN = /^v?\d+(\.\d+){0,3}$/;
 var ALLOWED_HOSTS = {
   "api.github.com": true,
