@@ -371,6 +371,7 @@ export function createPlayerScreenMethods19() {
         !this.isDialogOpen() &&
         !this.parentalGuideVisible &&
         !this.moreActionsVisible &&
+        !this.nextEpisodeEndPromptVisible &&
         !this.isNextEpisodeCardVisible()
       );
     }
