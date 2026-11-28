@@ -244,3 +244,60 @@ test("a start refused as not ready goes back to the checks", async () => {
   await tick();
   assert.equal(flow.state.phase, FLOW_PHASES.READY);
 });
+
+test("work without a percentage shows as busy, a download as its percentage", () => {
+  assert.equal(flowView({ phase: FLOW_PHASES.CHECKING }).busy, true);
+  assert.equal(
+    flowView({ phase: FLOW_PHASES.WORKING, step: "resolve", progress: null }).busy,
+    true
+  );
+  assert.equal(flowView({ phase: FLOW_PHASES.WORKING, step: "sign", progress: null }).busy, true);
+  const download = flowView({ phase: FLOW_PHASES.WORKING, step: "download", progress: 0.4 });
+  assert.equal(download.busy, false);
+  assert.equal(download.progress, 0.4);
+  assert.equal(flowView({ phase: FLOW_PHASES.READY }).busy, false);
+  assert.equal(flowView({ phase: FLOW_PHASES.INSTALLING, step: "install" }).busy, true);
+});
+
+async function handedOff({ installError = null, visible = true } = {}) {
+  const clock = manualScheduler();
+  const appUpdate = fakeAppUpdate({ statuses: [{ state: "staged" }], installError });
+  const flow = createAppUpdateFlow({
+    update,
+    appUpdate,
+    schedule: clock.schedule,
+    unschedule: clock.unschedule,
+    isVisible: () => visible
+  });
+  await flow.open();
+  await flow.update();
+  await clock.runNext();
+  await flow.install({});
+  return { flow, clock };
+}
+
+test("after the handoff the dialog says the Nuvio Updater is opening", async () => {
+  const { flow } = await handedOff();
+  const view = flowView(flow.state);
+  assert.equal(flow.state.phase, FLOW_PHASES.INSTALLING);
+  assert.equal(view.statusKey, "update_tizen_opening_updater");
+  assert.equal(view.busy, true);
+});
+
+test("an answer lost to the Updater taking over is no failure", async () => {
+  const { flow, clock } = await handedOff({
+    installError: Object.assign(new Error("lost"), { code: "LOST" }),
+    visible: false
+  });
+  assert.equal(flowView(flow.state).statusKey, "update_tizen_opening_updater");
+  await clock.runNext();
+  assert.equal(flow.state.phase, FLOW_PHASES.INSTALLING);
+});
+
+test("Nuvio still on screen long after the handoff says the Updater did not open", async () => {
+  const { flow, clock } = await handedOff();
+  await clock.runNext();
+  const view = flowView(flow.state);
+  assert.equal(view.statusKey, "update_tizen_error_updater_not_opened");
+  assert.deepEqual(labels(view), ["retry", "later"]);
+});

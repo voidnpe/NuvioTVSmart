@@ -177,8 +177,10 @@ export function showAppUpdateFlow(
     parts.note.textContent = view.noteKey ? t(view.noteKey) : "";
     parts.note.className = `app-update-note${view.noteKey ? " app-update-note-visible" : ""}`;
     const hasProgress = view.progress !== null;
-    parts.progress.className = `app-update-progress${hasProgress ? " app-update-progress-visible" : ""}`;
-    parts.progressFill.style.width = `${Math.round((view.progress || 0) * 100)}%`;
+    parts.progress.className = `app-update-progress${
+      hasProgress || view.busy ? " app-update-progress-visible" : ""
+    }${view.busy ? " app-update-progress-busy" : ""}`;
+    parts.progressFill.style.width = view.busy ? "" : `${Math.round((view.progress || 0) * 100)}%`;
     const keys = view.buttons.map((button) => button.key).join(",");
     if (keys !== buttonKeys) {
       buttonKeys = keys;
@@ -196,7 +198,8 @@ export function showAppUpdateFlow(
   function renderStrip(view) {
     if (!strip) return;
     const percent = view.progress === null ? null : Math.round(view.progress * 100);
-    strip.fill.style.width = `${percent || 0}%`;
+    strip.strip.classList.toggle("app-update-strip-busy", Boolean(view.busy));
+    strip.fill.style.width = view.busy ? "" : `${percent || 0}%`;
     strip.text.textContent =
       percent === null
         ? `${updateVersionLabel(update)} · ${t(view.statusKey, view.statusArgs)}`

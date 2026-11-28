@@ -14,6 +14,9 @@ import { snapshotLocalStorage } from "../../platform/tizen/tizenAppUpdateCarry.j
 
 const POLL_MS = 500;
 
+// How long Nuvio waits on screen for the Nuvio Updater to take over.
+export const HANDOFF_TIMEOUT_MS = 30000;
+
 export const FLOW_PHASES = Object.freeze({
   CHECKING: "checking",
   READY: "ready",
@@ -31,7 +34,8 @@ export function createAppUpdateFlow({
   schedule = (callback, delay) => setTimeout(callback, delay),
   unschedule = (handle) => clearTimeout(handle),
   snapshot = () => snapshotLocalStorage(),
-  onHandOff = () => {}
+  onHandOff = () => {},
+  isVisible = () => globalThis.document?.visibilityState !== "hidden"
 }) {
   const listeners = new Set();
   let pollHandle = null;
@@ -146,15 +150,29 @@ export function createAppUpdateFlow({
     // `strings` are the Nuvio Updater page's texts in the app's language.
     async install(strings) {
       if (state.phase !== FLOW_PHASES.STAGED) return;
-      set({ phase: FLOW_PHASES.INSTALLING });
+      set({ phase: FLOW_PHASES.INSTALLING, step: "install" });
       try {
         // Marked before the snapshot, so the mark also survives a reinstall.
         onHandOff(update.tag);
         if (state.mode === "replace") await appUpdate.putCarry(update.tag, snapshot());
         await appUpdate.install(state.jobId, strings);
       } catch (error) {
-        fail(errorKeyFor(error?.code));
+        // The Updater coming to the front pauses Nuvio and its service, so
+        // the answer to a started handoff can be lost: that is no failure.
+        if (error?.code !== "LOST") {
+          fail(errorKeyFor(error?.code));
+          return;
+        }
       }
+      if (disposed) return;
+      set({ phase: FLOW_PHASES.INSTALLING, step: "handoff" });
+      // Nuvio still on screen well after the handoff: the Updater did not
+      // take over. While it runs, Nuvio is paused and this never fires.
+      schedule(() => {
+        if (!disposed && state.step === "handoff" && isVisible()) {
+          fail("update_tizen_error_updater_not_opened");
+        }
+      }, HANDOFF_TIMEOUT_MS);
     },
 
     dispose() {
@@ -178,6 +196,8 @@ export function flowView(state) {
     noteKey: null,
     tone: "normal",
     progress: null,
+    // Work under way that has no percentage: an indeterminate bar.
+    busy: false,
     buttons: [],
     dismissible: true
   };
@@ -223,6 +243,7 @@ export function flowView(state) {
         view.statusKey = "update_preparing_download";
       }
       view.progress = state.step === "download" ? state.progress : null;
+      view.busy = view.progress === null;
       view.buttons = [
         { key: "hide", labelKey: "update_tizen_hide" },
         { key: "cancel", labelKey: "action_cancel" }
@@ -237,8 +258,9 @@ export function flowView(state) {
       ];
       break;
     case FLOW_PHASES.INSTALLING:
-      view.statusKey = "update_tizen_installing";
-      view.progress = 1;
+      view.statusKey =
+        state.step === "handoff" ? "update_tizen_opening_updater" : "update_tizen_installing";
+      view.busy = true;
       view.dismissible = false;
       break;
     case FLOW_PHASES.ERROR:
@@ -250,6 +272,7 @@ export function flowView(state) {
       ];
       break;
     default:
+      view.busy = state.phase === FLOW_PHASES.CHECKING;
       view.buttons = [{ key: "later", labelKey: "update_close" }];
   }
   return view;

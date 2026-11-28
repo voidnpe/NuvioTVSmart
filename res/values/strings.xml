@@ -2090,6 +2090,8 @@
     <string name="update_tizen_setup">How to set up</string>
     <string name="update_tizen_preparing">Preparing the update for this TV…</string>
     <string name="update_tizen_installing">Installing. Nuvio closes in a moment.</string>
+    <string name="update_tizen_opening_updater">Opening the Nuvio Updater…</string>
+    <string name="update_tizen_error_updater_not_opened">The Nuvio Updater did not open. Try again.</string>
     <string name="update_tizen_updated">Updated to %1$s</string>
     <string name="update_tizen_strip_progress">%1$s · Downloading %2$d%%</string>
     <string name="update_tizen_readiness_title">Updates on this TV</string>

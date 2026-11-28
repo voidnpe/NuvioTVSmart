@@ -99,6 +99,11 @@ function removeFile(filePath) {
   }
 }
 
+// A failure line in what the TV answered, as opposed to an answer cut short.
+function launchFailed(result) {
+  return /launch failed|not installed|error/i.test(String(result.output || ""));
+}
+
 function errorCode(error, fallback) {
   var code = error && error.code;
   return ERROR_CODES.indexOf(code) >= 0 ? code : fallback;
@@ -374,7 +379,14 @@ function createAppUpdate(deps) {
               "0 was_execute " + helperBuild.HELPER_APP_ID,
               { timeoutMs: 30000 },
               function (launchError, launched) {
-                if (!launched || !launched.ok) {
+                // The Updater coming to the front pauses Nuvio and this
+                // service, which can cut the answer to was_execute short.
+                // Once sdbd accepted it, the Updater has the plan: only a
+                // failure the TV reported means it did not start.
+                var started =
+                  Boolean(launched && launched.ok) ||
+                  Boolean(launched && launched.accepted && !launchFailed(launched));
+                if (!started) {
                   removeFile(paths.plan);
                   failInstall((launched && launched.code) || "INSTALL_FAILED");
                   return;

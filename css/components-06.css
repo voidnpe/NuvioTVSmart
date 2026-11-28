@@ -243,6 +243,33 @@
   transition: width 180ms linear;
 }
 
+/* Work with no percentage (checking, preparing, signing, handing over): a
+   short segment glides along the same track, so the wait reads as work. */
+.app-update-progress-busy .app-update-progress-fill,
+.app-update-strip-busy .app-update-strip-fill {
+  width: 32%;
+  transition: none;
+  animation: appUpdateBusy 1400ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes appUpdateBusy {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(312.5%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-update-progress-busy .app-update-progress-fill,
+  .app-update-strip-busy .app-update-strip-fill {
+    width: 100%;
+    animation: none;
+    opacity: 0.35;
+  }
+}
+
 .app-update-strip-text {
   position: relative;
   flex: 1;

@@ -257,6 +257,52 @@ test("an Updater that does not start fails the job and drops the plan", async ()
   }
 });
 
+test("an answer to was_execute cut short still hands the update off", async () => {
+  // The Updater coming to the front pauses Nuvio's service mid-answer.
+  const t = setup({
+    sdbResults: {
+      was_execute: {
+        ok: false,
+        code: "SDB_CLOSED",
+        accepted: true,
+        output: "launch app NuvioUpdtr.Updater\n"
+      }
+    }
+  });
+  try {
+    const started = await t.call({ action: "start", tag: "1.6.0" });
+    await settled(t.call, started.body.jobId, ["staged"]);
+    const { status, body } = await t.call({ action: "install", jobId: started.body.jobId });
+    assert.equal(status, 200);
+    assert.equal(body.state, "handed-off");
+    assert.equal(existsSync(path.join(t.deps.shareDir, "update-plan.json")), true);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("a launch failure the TV reports still fails the job", async () => {
+  const t = setup({
+    sdbResults: {
+      was_execute: {
+        ok: false,
+        code: "INSTALL_FAILED",
+        accepted: true,
+        output: "launch app NuvioUpdtr.Updater\nlaunch failed: error -2\n"
+      }
+    }
+  });
+  try {
+    const started = await t.call({ action: "start", tag: "1.6.0" });
+    await settled(t.call, started.body.jobId, ["staged"]);
+    const { status } = await t.call({ action: "install", jobId: started.body.jobId });
+    assert.equal(status, 500);
+    assert.equal(existsSync(path.join(t.deps.shareDir, "update-plan.json")), false);
+  } finally {
+    t.cleanup();
+  }
+});
+
 test("a refused Updater install fails the job with the TV's reason", async () => {
   const t = setup({
     sdbResults: { vd_appinstall: { ok: false, code: "INSTALL_REFUSED_CERT" } }

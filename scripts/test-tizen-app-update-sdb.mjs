@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { sdbShell } = require(path.join(rootDir, "services", "tizen", "app-update", "sdb.cjs"));
+const sdb = require(path.join(rootDir, "services", "tizen", "app-update", "sdb.cjs"));
+const { sdbShell } = sdb;
 
 const command = (name) => Buffer.from(name).readUInt32LE(0);
 const CNXN = command("CNXN");
@@ -155,6 +156,18 @@ test("connection closed before the command finished", async () => {
   const result = await run("0 getduid", { port });
   server.close();
   assert.equal(result.error.code, "SDB_CLOSED");
+});
+
+test("a package command cut short after sdbd took it says it was accepted", async () => {
+  const sdbd = await fakeSdbd({ chunks: ["launch app NuvioUpdtr.Updater\n"] });
+  const result = await new Promise((resolve) =>
+    sdb.packageCommand("0 was_execute NuvioUpdtr.Updater", { port: sdbd.port }, (error, value) =>
+      resolve(value)
+    )
+  );
+  sdbd.server.close();
+  assert.equal(result.ok, false);
+  assert.equal(result.accepted, true);
 });
 
 test("package command output is read like the installer reads it", () => {

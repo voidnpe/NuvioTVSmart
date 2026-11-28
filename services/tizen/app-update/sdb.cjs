@@ -176,7 +176,7 @@ function sdbShell(command, options, callback) {
         setTimeout(run, RETRY_DELAY_MS);
         return;
       }
-      callback(error, output);
+      callback(error, output, accepted);
     });
   }
   run();
@@ -229,13 +229,20 @@ function packageCommand(command, options, callback) {
     settings[key] = options[key];
   });
   settings.doneMarker = PACKAGE_COMMAND_DONE;
-  sdbShell(command, settings, function (error, output) {
+  sdbShell(command, settings, function (error, output, accepted) {
     if (error) {
-      callback(error, { ok: false, code: error.code, line: error.message, output: output });
+      callback(error, {
+        ok: false,
+        code: error.code,
+        line: error.message,
+        output: output,
+        accepted: Boolean(accepted)
+      });
       return;
     }
     var result = parsePackageOutput(output);
     result.output = output;
+    result.accepted = true;
     callback(null, result);
   });
 }
