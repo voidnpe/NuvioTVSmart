@@ -3299,6 +3299,8 @@
     <string name="library_sort_released_asc">Išleidimo data ↑</string>
     <string name="stream_resume_from_time">Tęsti nuo %1$s</string>
     <string name="stream_resume_from_percent">Tęsti nuo %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s neturi atitinkančio srauto</string>
+    <string name="stream_binge_group_missing_unnamed">Paskutinį kartą naudotas šaltinis neturi atitinkančio srauto</string>
     <string name="settings_player_badges_title">Ženklai grotuve</string>
     <string name="settings_player_badges_description">Rodyti žymes, nurodančias, kad vaizdo įrašas yra paleistas, ir pasirinktą garso takelį.</string>
     <string name="settings_player_badges_pack_title">Grotuvo ženkliukų rinkinys</string>

@@ -3309,6 +3309,8 @@
     <string name="library_servers_empty_message">Изберете кои библиотеки да се показват в „Настройки“, в раздела „Съдържание и търсене“, след това „Медийни сървъри“.</string>
     <string name="mdblist_insufficient_scope">MDBList не е дал разрешение за актуализиране на историята на гледаните предавания. Свържете се отново и разрешете достъп за запис.</string>
     <string name="stream_resume_from_percent">Възобновяване от %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s няма съвпадащ поток</string>
+    <string name="stream_binge_group_missing_unnamed">Източникът, който използвахте последно, няма съвпадащ поток</string>
     <string name="settings_player_badges_title">Значки в плейъра</string>
     <string name="settings_player_badges_description">Показване на значки за възпроизвежданото видео и избраната аудиописта.</string>
     <string name="settings_player_badges_pack_title">Пакет с емблеми за плейъра</string>

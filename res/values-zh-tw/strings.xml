@@ -3308,6 +3308,8 @@
     <string name="library_sort_released_asc">已發布 ↑</string>
     <string name="stream_resume_from_time">從 %1$s 繼續播放</string>
     <string name="stream_resume_from_percent">從 %1$d% 繼續播放</string>
+    <string name="stream_binge_group_missing">%1$s 沒有相符的播放來源</string>
+    <string name="stream_binge_group_missing_unnamed">你上次使用的來源沒有相符的播放來源</string>
     <string name="settings_player_badges_title">播放器中的標章</string>
     <string name="settings_player_badges_description">為正在播放的影片及選取的音軌顯示標籤。</string>
     <string name="settings_player_badges_pack_title">播放器徽章套組</string>

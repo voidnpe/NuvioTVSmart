@@ -3318,6 +3318,8 @@
     <string name="addon_remote_saving">Kaydediliyor…</string>
     <string name="addon_remote_save_changes">Değişiklikleri Kaydet</string>
     <string name="stream_resume_from_percent">%1$d%% konumundan devam et</string>
+    <string name="stream_binge_group_missing">%1$s eşleşen bir akış içermiyor</string>
+    <string name="stream_binge_group_missing_unnamed">Son kullandığınız kaynakta eşleşen bir akış yok</string>
     <string name="settings_player_badges_title">Oynatıcıdaki rozetler</string>
     <string name="settings_player_badges_description">Çalınan video ve seçilen ses parçası için rozetleri göster.</string>
     <string name="settings_player_badges_pack_title">Oynatıcı rozet paketi</string>

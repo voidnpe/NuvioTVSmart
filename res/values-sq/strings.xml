@@ -3603,6 +3603,8 @@
     <string name="library_sort_released_asc">Publikuar</string>
     <string name="stream_resume_from_time">Rishikim nga %1$s</string>
     <string name="stream_resume_from_percent">Rishikim nga %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s nuk ka transmetim që përputhet</string>
+    <string name="stream_binge_group_missing_unnamed">Burimi që përdorët herën e fundit nuk ka transmetim që përputhet</string>
     <string name="settings_player_badges_title">Nishanet në player</string>
     <string name="settings_player_badges_description">Shfaqni badxhe për videon në lojë dhe për pistën audio të zgjedhur.</string>
     <string name="settings_player_badges_pack_title">Paketa e badgjeve të player-it</string>
