@@ -2624,6 +2624,10 @@
     <string name="action_select">اختيار</string>
     <string name="update_error_download_failed">فشل التنزيل</string>
     <string name="update_error_apk_missing">الملف المنزَّل مفقود</string>
+    <string name="update_available">يتوفر تحديث</string>
+    <string name="update_downloading_progress">جارٍ التنزيل %1$d%%</string>
+    <string name="update_preparing_download">جارٍ تجهيز التنزيل</string>
+    <string name="update_ready_closes_and_reopens">اكتمل التنزيل. يُغلق التطبيق أثناء تثبيت التحديث ويُعاد فتحه تلقائيًا، وقد يستغرق ذلك دقيقة.</string>
     <string name="profile_pin_current_required">الملف الشخصي محمي برمز PIN. أدخل الرمز الحالي لتغييره.</string>
     <string name="error_unknown">خطأ غير معروف</string>
     <string name="addon_error_not_found">الإضافة مفقودة</string>

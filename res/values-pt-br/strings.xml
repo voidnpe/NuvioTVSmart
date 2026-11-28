@@ -3085,6 +3085,9 @@
     <string name="genre_superhero">Super-herói</string>
     <string name="genre_suspense">Suspense</string>
     <string name="update_latest_version">Você está usando a versão mais recente.</string>
+    <string name="update_available">Atualização disponível</string>
+    <string name="update_downloading_progress">Baixando %1$d%%</string>
+    <string name="update_preparing_download">Preparando download</string>
     <string name="settings_tracking_title">Rastreamento</string>
     <string name="settings_tracking_description">Conecte provedores de rastreamento e escolha qual deles alimenta sua Biblioteca e o Continuar Assistindo.</string>
     <string name="tracking_simkl_anime_id_imdb">Preferir IMDB</string>

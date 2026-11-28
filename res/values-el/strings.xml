@@ -3022,6 +3022,10 @@
     <string name="update_latest_version">Χρησιμοποιείτε την τελευταία έκδοση.</string>
     <string name="update_error_download_failed">Η λήψη απέτυχε</string>
     <string name="update_error_apk_missing">Το ληφθέν αρχείο λείπει</string>
+    <string name="update_available">Διαθέσιμη ενημέρωση</string>
+    <string name="update_downloading_progress">Λήψη %1$d%%</string>
+    <string name="update_preparing_download">Προετοιμασία λήψης</string>
+    <string name="update_ready_closes_and_reopens">Η λήψη ολοκληρώθηκε. Η εφαρμογή κλείνει κατά την εγκατάσταση της ενημέρωσης και ανοίγει ξανά μόνη της, κάτι που μπορεί να διαρκέσει ένα λεπτό.</string>
     <string name="subtitle_language_unknown">Άγνωστη</string>
     <string name="layout_cw_enabled">Εμφάνιση Συνέχειας παρακολούθησης</string>
     <string name="layout_cw_enabled_sub">Εμφάνιση της σειράς Συνέχεια παρακολούθησης στην αρχική οθόνη.</string>

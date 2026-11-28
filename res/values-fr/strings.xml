@@ -3014,6 +3014,10 @@
     <string name="genre_superhero">Super-héros</string>
     <string name="genre_suspense">Suspense</string>
     <string name="update_latest_version">Vous utilisez la dernière version.</string>
+    <string name="update_available">Mise à jour disponible</string>
+    <string name="update_downloading_progress">Téléchargement&#160;: %1$d&#160;%%</string>
+    <string name="update_preparing_download">Préparation du téléchargement</string>
+    <string name="update_ready_closes_and_reopens">Téléchargement terminé. L’application se ferme pendant l’installation de la mise à jour puis se rouvre d’elle-même, ce qui peut prendre une minute.</string>
     <string name="settings_tracking_title">Suivi</string>
     <string name="settings_tracking_description">Connectez des services de suivi et choisissez celui qui alimente votre bibliothèque et la section Continuer à regarder.</string>
     <string name="tracking_accounts_title">Comptes</string>

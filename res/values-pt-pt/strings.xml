@@ -3032,6 +3032,10 @@
     <string name="server_options_login_with_email">Iniciar sessão com o e-mail</string>
     <string name="plugin_disable">Desativar</string>
     <string name="update_latest_version">Estás a utilizar a versão mais recente.</string>
+    <string name="update_available">Atualização disponível</string>
+    <string name="update_downloading_progress">A transferir %1$d%%</string>
+    <string name="update_preparing_download">A preparar transferência</string>
+    <string name="update_ready_closes_and_reopens">Transferência concluída. A aplicação vai fechar enquanto a atualização é instalada e reabrirá automaticamente, o que pode demorar cerca de um minuto.</string>
     <string name="player_error_p2p_disabled">A transmissão P2P está desativada. Ative o P2P nas Definições para reproduzir transmissões via torrent.</string>
     <string name="cd_membership_qr">Código QR da página de subscrição</string>
     <string name="common.finnish">Finlandês</string>

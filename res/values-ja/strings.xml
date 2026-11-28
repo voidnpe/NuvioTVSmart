@@ -2955,6 +2955,9 @@
     <string name="server_options_login_with_email">メールアドレスでログイン</string>
     <string name="plugin_disable">無効化</string>
     <string name="update_latest_version">最新バージョンを使用しています。</string>
+    <string name="update_available">アップデートが利用可能</string>
+    <string name="update_downloading_progress">ダウンロード中 %1$d%%</string>
+    <string name="update_preparing_download">ダウンロードを準備中</string>
     <string name="player_error_p2p_disabled">P2Pストリーミングは無効になっています。トレントストリームを再生するには、設定でP2Pを有効にしてください。</string>
     <string name="cd_membership_qr">メンバーシップページのQRコード</string>
     <string name="torrent_error_add_failed">トレントの追加に失敗しました</string>

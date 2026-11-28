@@ -2049,6 +2049,10 @@
     <string name="update_error_check_failed">Provjera ažuriranja nije uspjela</string>
     <string name="update_error_download_failed">Preuzimanje nije uspjelo</string>
     <string name="update_error_apk_missing">Preuzeta datoteka nedostaje</string>
+    <string name="update_available">Dostupno ažuriranje</string>
+    <string name="update_downloading_progress">Preuzimanje %1$d%%</string>
+    <string name="update_preparing_download">Priprema preuzimanja</string>
+    <string name="update_ready_closes_and_reopens">Preuzimanje dovršeno. Aplikacija se zatvara dok se ažuriranje instalira i sama se ponovno otvara, što može potrajati minutu.</string>
     <string name="profile_pin_save_error">Nije moguće spremiti PIN. Pokušaj ponovno.</string>
     <string name="profile_pin_locked">Profil je zaključan. Pokušaj ponovno za %1$ds.</string>
     <string name="profile_pin_invalid">Neispravan PIN. Pokušaj ponovno.</string>

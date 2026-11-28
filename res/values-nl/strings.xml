@@ -2374,6 +2374,10 @@
     <string name="update_error_check_failed">Controle op updates mislukt</string>
     <string name="update_error_download_failed">Downloaden mislukt</string>
     <string name="update_error_apk_missing">Het gedownloade bestand ontbreekt</string>
+    <string name="update_available">Update beschikbaar</string>
+    <string name="update_downloading_progress">%1$d%% gedownload</string>
+    <string name="update_preparing_download">Download voorbereiden</string>
+    <string name="update_ready_closes_and_reopens">Download voltooid. De app sluit terwijl de update wordt geïnstalleerd en opent daarna vanzelf weer, wat een minuut kan duren.</string>
     <string name="profile_pin_save_error">Kon de pincode niet opslaan. Probeer het opnieuw.</string>
     <string name="profile_pin_locked">Het profiel is vergrendeld. Probeer het over %1$d s opnieuw.</string>
     <string name="profile_pin_invalid">Ongeldige pincode. Probeer het opnieuw.</string>

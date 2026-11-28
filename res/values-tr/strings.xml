@@ -3193,6 +3193,10 @@
     <string name="update_latest_version">En güncel sürümü kullanıyorsun.</string>
     <string name="update_error_download_failed">İndirme başarısız oldu</string>
     <string name="update_error_apk_missing">İndirilen dosya bulunamadı</string>
+    <string name="update_available">Güncelleme var</string>
+    <string name="update_downloading_progress">İndiriliyor %1$d%%</string>
+    <string name="update_preparing_download">İndirme hazırlanıyor</string>
+    <string name="update_ready_closes_and_reopens">İndirme tamamlandı. Güncelleme yüklenirken uygulama kapanır ve kendiliğinden yeniden açılır; bu yaklaşık bir dakika sürebilir.</string>
     <string name="subtitle_language_unknown">Bilinmiyor</string>
     <string name="layout_cw_card_style_card">Kart</string>
     <string name="layout_cw_card_style_wide">Geniş</string>
