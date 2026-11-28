@@ -1,4 +1,4 @@
-import { chooseStreamToAutoPlay } from "../../../core/streams/bingeGroupReuse.js";
+import { chooseStreamToAutoPlay, rememberedBingeGroup } from "../../../core/streams/bingeGroupReuse.js";
 import { StreamLinkCacheStore, activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
 import { cachedStreamLinkCandidate } from "../../../core/streams/streamLinkReuse.js";
 /* eslint-disable no-unused-vars */
@@ -124,12 +124,14 @@ export function createStreamScreenMethods05() {
           .map((addon) => String(addon?.displayName || addon?.name || "").trim())
           .filter(Boolean)
       );
+      const settings = PlayerSettingsStore.get();
+      const saved = StreamPreferencesStore.getLatestForContent(this.params?.itemId);
       const settled = allLoaded || this.autoPlaySelectionReady;
       const selected = chooseStreamToAutoPlay(
         this.getFilteredStreams().filter((stream) => !stream.partyShared),
         {
-          settings: PlayerSettingsStore.get(),
-          saved: StreamPreferencesStore.getLatestForContent(this.params?.itemId),
+          settings,
+          saved,
           season: this.params?.season,
           episode: this.params?.episode,
           installedAddonNames,
@@ -142,13 +144,17 @@ export function createStreamScreenMethods05() {
         void this.playStream(selected.id, { autoSelected: true });
         return;
       }
+      // Every source answered without the remembered source: say so next to the
+      // list, otherwise the user cannot tell why it did not continue from there.
+      const missingSource = allLoaded && rememberedBingeGroup(settings, saved) ? String(saved?.addonName || "").trim() : "";
       if (allLoaded) {
         this.autoPlayAttempted = true;
       }
       // Nothing of the remembered group, and the normal rules picked nothing:
       // show the list, as Android dismisses its direct auto-play overlay.
-      if (settled && this.bingeGroupReuseUiActive) {
+      if ((settled && this.bingeGroupReuseUiActive) || missingSource) {
         this.bingeGroupReuseUiActive = false;
+        this.bingeGroupMissingSource = missingSource;
         this.requestRender({ delayMs: 0 });
       }
     },

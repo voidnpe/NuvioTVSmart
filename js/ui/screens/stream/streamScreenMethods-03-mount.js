@@ -79,6 +79,7 @@ export function createStreamScreenMethods03() {
         !this.params?.manualSelection &&
         rememberedBingeGroup(playerSettings, StreamPreferencesStore.getLatestForContent(this.params?.itemId))
       );
+      this.bingeGroupMissingSource = "";
       this.autoPlayAttempted = returningFromPlayer;
       this.cancelAutoPlayCountdown();
       this.cancelAutoPlaySelectionWait();

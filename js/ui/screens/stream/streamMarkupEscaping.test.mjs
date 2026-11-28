@@ -97,3 +97,45 @@ test("Stream keeps addon logo and backdrop payloads inside their intended attrib
   assert.equal(logo.attr("onerror"), undefined);
   assert.equal($(".stream-route-backdrop").length, 1);
 });
+
+test("Stream names the remembered source that has no stream for this episode", () => {
+  const container = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  const screen = {
+    ...createStreamScreenMethods09(),
+    container,
+    params: {},
+    focusState: { zone: "filter", index: 0 },
+    listScrollTop: 0,
+    bingeGroupMissingSource: "<b>Addon</b>",
+    cancelScheduledRender() {},
+    getHeaderMeta: () => ({
+      isSeries: true,
+      title: "Demo",
+      subtitle: "",
+      episodeLabel: "S1E3",
+      detailLine: ""
+    }),
+    getBackdropUrl: () => "",
+    buildSourceChipMarkup: () => "",
+    getFilteredStreams: () => [],
+    hasPendingSourceLoads: () => false,
+    shouldUseStreamVirtualization: () => false,
+    renderContinueWatchingResumeOverlay: () => "",
+    renderAutoPlayOverlay: () => "",
+    restoreScrollPosition() {},
+    hydrateVisibleStreamBadges() {},
+    bindAddonLogoFallbacks() {},
+    applyFocus() {},
+    bindListScrollState() {}
+  };
+  screen.render();
+  const $ = cheerio.load(container.innerHTML);
+  assert.equal($("b").length, 0, "the source name is text, not markup");
+  assert.equal(
+    $(".stream-route-left .stream-route-detail-line").text(),
+    "<b>Addon</b> has no stream for this episode"
+  );
+  screen.bingeGroupMissingSource = "";
+  screen.render();
+  assert.equal(cheerio.load(container.innerHTML)(".stream-route-detail-line").length, 0);
+});
