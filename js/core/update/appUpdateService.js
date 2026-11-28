@@ -88,6 +88,15 @@ export function parseLatestRelease(release) {
     title: String(release.name || tag).trim() || tag,
     notes: String(release.body || "").trim(),
     releaseUrl: String(release.html_url || "").trim() || null,
+    // Name, size and GitHub's digest of each package: the prompt shows the
+    // size, and the Tizen self-update checks a download against both.
+    assets: (Array.isArray(release.assets) ? release.assets : [])
+      .map((asset) => ({
+        name: String(asset?.name || ""),
+        size: Number(asset?.size) || null,
+        sha256: (/^sha256:([0-9a-f]{64})$/i.exec(String(asset?.digest || "")) || [])[1] || null
+      }))
+      .filter((asset) => asset.name),
     webosPackage: parseWebosPackage(release, tag)
   };
 }
