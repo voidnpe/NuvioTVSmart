@@ -51,7 +51,7 @@ export const TIZEN_APP_UPDATE_ERROR_KEYS = Object.freeze({
   DIGEST_MISMATCH: DAMAGED,
   NO_SPACE: "update_tizen_error_no_space",
   DAMAGED_PACKAGE: DAMAGED,
-  WRONG_PACKAGE: DAMAGED,
+  WRONG_PACKAGE: "update_tizen_error_wrong_package",
   WRONG_VERSION: DAMAGED,
   MISSING_SERVICES: DAMAGED,
   SIGN_FAILED: INSTALL,
