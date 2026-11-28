@@ -69,6 +69,22 @@ export function createPlayerScreenMethods71() {
         this.consumeBackRequest();
         return;
       }
+      if (this.nextEpisodeEndPromptVisible) {
+        event?.preventDefault?.();
+        event?.stopPropagation?.();
+        event?.stopImmediatePropagation?.();
+        if (keyCode === 37 || keyCode === 39) {
+          this.nextEpisodeEndPromptFocus = this.nextEpisodeEndPromptFocus === "continue" ? "return" : "continue";
+          this.renderNextEpisodeEndPrompt();
+        } else if (isSelectKeyCode(keyCode) && !event?.repeat) {
+          if (this.nextEpisodeEndPromptFocus === "return") {
+            this.onNextEpisodeEndPromptReturn();
+          } else {
+            await this.onNextEpisodeEndPromptContinue();
+          }
+        }
+        return;
+      }
       if (this.isPostPlayVisible()) {
         event?.preventDefault?.();
         event?.stopPropagation?.();
