@@ -43,6 +43,17 @@ jobs:
           git fetch upstream main
           git fetch origin '+refs/heads/*:refs/remotes/origin/*'
 
+      # Upstream's own workflows stay in the tree but must not run on the
+      # fork; GitHub can enable a disabled workflow again, so every sync
+      # disables them anew.
+      - name: Keep upstream workflows disabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for WORKFLOW in pr-template-check.yml release-platform-artifacts.yml; do
+            gh workflow disable "$WORKFLOW" --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          done
+
       - name: Mirror main
         run: git push origin upstream/main:main
 
