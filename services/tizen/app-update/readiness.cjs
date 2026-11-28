@@ -131,5 +131,6 @@ function checkReadiness(deps, callback) {
 module.exports = {
   certificateDeviceIds: certificateDeviceIds,
   checkReadiness: checkReadiness,
-  getDeviceInfo: getDeviceInfo
+  getDeviceInfo: getDeviceInfo,
+  parseDuid: parseDuid
 };

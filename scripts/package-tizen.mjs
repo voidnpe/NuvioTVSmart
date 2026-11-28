@@ -48,6 +48,7 @@ const tizenAppUpdateRequiredFiles = [
   "release.cjs",
   "samsung-cert.cjs",
   "sdb.cjs",
+  "sign-in.cjs",
   "wgt-sign.cjs",
   "wgt-zip.cjs"
 ].map((fileName) => `${tizenAppUpdateRelativeDir}/${fileName}`);
