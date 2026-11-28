@@ -3133,6 +3133,10 @@
     <string name="update_latest_version">Používate najnovšiu verziu.</string>
     <string name="update_error_download_failed">Sťahovanie zlyhalo</string>
     <string name="update_error_apk_missing">Stiahnutý súbor chýba</string>
+    <string name="update_available">K dispozícii je aktualizácia</string>
+    <string name="update_downloading_progress">Sťahuje sa %1$d%%</string>
+    <string name="update_preparing_download">Pripravuje sa sťahovanie</string>
+    <string name="update_ready_closes_and_reopens">Sťahovanie je dokončené. Aplikácia sa počas inštalácie aktualizácie zatvorí a sama sa opäť otvorská, čo môže trvať minútu.</string>
     <string name="subtitle_language_unknown">Neznámy</string>
     <string name="layout_cw_card_style_card">Karta</string>
     <string name="layout_cw_card_style_wide">Široká</string>

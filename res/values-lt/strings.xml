@@ -2255,6 +2255,9 @@
     <string name="update_error_check_failed">Nepavyko patikrinti atnaujinimų</string>
     <string name="update_error_download_failed">Nepavyko atsisiųsti</string>
     <string name="update_error_apk_missing">Atsisiųsto failo nėra</string>
+    <string name="update_available">Yra atnaujinimas</string>
+    <string name="update_downloading_progress">Atsisiunčiama %1$d%%</string>
+    <string name="update_preparing_download">Ruošiamasi atsisiųsti</string>
     <string name="profile_pin_save_error">Nepavyko išsaugoti PIN kodo. Bandykite dar kartą.</string>
     <string name="profile_pin_locked">Profilis užrakintas. Bandykite dar kartą po %1$d s.</string>
     <string name="profile_pin_invalid">Neteisingas PIN kodas. Bandykite dar kartą.</string>

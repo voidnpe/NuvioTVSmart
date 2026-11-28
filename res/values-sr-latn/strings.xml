@@ -2922,6 +2922,9 @@
     <string name="update_installer_required">Koristite instalater TV-aNuvio da biste ažurirali aplikaciju na svom televizoru.</string>
     <string name="update_release_notes">Napomene o izdanju</string>
     <string name="update_release_notes_unavailable">Opis izdanja nije dostupan.</string>
+    <string name="update_available">Dostupno je ažuriranje</string>
+    <string name="update_downloading_progress">Preuzimanje %1$d%%</string>
+    <string name="update_preparing_download">Priprema preuzimanja</string>
     <string name="player_error_p2p_disabled">P2P striming je onemogućen. Uključite P2P u podešavanjima da biste reprodukovali torrent strimove.</string>
     <string name="sub_mode_overlay_canvas_sub">Podrška za HDR sa renderovanjem na platnu. Može blokirati UI nit.</string>
     <string name="cd_membership_qr">QR kod stranice članstva</string>

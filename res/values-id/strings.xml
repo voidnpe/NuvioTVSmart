@@ -2772,6 +2772,9 @@
     <string name="update_error_check_failed">Pemeriksaan pembaruan gagal</string>
     <string name="update_error_download_failed">Unduhan gagal</string>
     <string name="update_error_apk_missing">File yang diunduh tidak ditemukan</string>
+    <string name="update_available">Pembaruan tersedia</string>
+    <string name="update_downloading_progress">Mengunduh %1$d%%</string>
+    <string name="update_preparing_download">Menyiapkan unduhan</string>
     <string name="player_error_p2p_disabled">Streaming P2P dinonaktifkan. Aktifkan P2P di Pengaturan untuk memutar aliran torrent.</string>
     <string name="cd_membership_qr">Kode QR halaman keanggotaan</string>
     <string name="subtitle_language_unknown">Tidak diketahui</string>
