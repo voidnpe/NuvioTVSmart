@@ -1,4 +1,4 @@
-import { expectedEpisodeFilename } from "../../../core/streams/filenameEpisodeMatcher.js";
+import { chooseStreamToAutoPlay, rememberedBingeGroup } from "../../../core/streams/bingeGroupReuse.js";
 import { StreamLinkCacheStore, activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
 import { cachedStreamLinkCandidate } from "../../../core/streams/streamLinkReuse.js";
 /* eslint-disable no-unused-vars */
@@ -13,8 +13,6 @@ export function createStreamScreenMethods05() {
     addonRepository,
     PlayerSettingsStore,
     StreamPreferencesStore,
-    selectAutoPlayStream,
-    isAutoPlayEffectivelyEnabled,
     buildStreamResumeIdentity,
     t,
     clamp,
@@ -117,53 +115,48 @@ export function createStreamScreenMethods05() {
       if (this.autoResumeUiActive || this.autoPlayAttempted || this.autoPlayCountdown) {
         return;
       }
-      // Resume already navigated away, or there is nothing to play.
-      if (Router.getCurrent() !== "stream" || !this.streams.length) {
+      // Resume already navigated away, or the user asked to pick the source.
+      if (Router.getCurrent() !== "stream" || this.params?.manualSelection) {
         return;
       }
-      const settings = PlayerSettingsStore.get();
-      if (this.params?.manualSelection) {
-        return;
-      }
-      const savedPreference =
-        settings.streamAutoPlayPreferBingeGroupForNextEpisode && settings.streamAutoPlayReuseBingeGroup
-          ? StreamPreferencesStore.getLatestForContent(this.params?.itemId)
-          : null;
-      const preferredBingeGroup = String(savedPreference?.bingeGroup || "").trim();
-      // Android may reuse a remembered group before the search timeout, including
-      // MANUAL mode. An explicit manualSelection route above always wins.
-      const autoPlayMode = String(settings.streamAutoPlayMode || "MANUAL").toUpperCase();
-      if ((autoPlayMode === "MANUAL" && !preferredBingeGroup) || !isAutoPlayEffectivelyEnabled(settings)) return;
-      if (!allLoaded && !this.autoPlaySelectionReady && !preferredBingeGroup) return;
       const installedAddonNames = new Set(
         (addonRepository.getCachedInstalledAddons() || [])
           .map((addon) => String(addon?.displayName || addon?.name || "").trim())
           .filter(Boolean)
       );
-      const selected = selectAutoPlayStream(
+      const settings = PlayerSettingsStore.get();
+      const saved = StreamPreferencesStore.getLatestForContent(this.params?.itemId);
+      const settled = allLoaded || this.autoPlaySelectionReady;
+      const selected = chooseStreamToAutoPlay(
         this.getFilteredStreams().filter((stream) => !stream.partyShared),
         {
-          mode: settings.streamAutoPlayMode,
-          source: settings.streamAutoPlaySource,
-          regexPattern: settings.streamAutoPlayRegex,
+          settings,
+          saved,
+          season: this.params?.season,
+          episode: this.params?.episode,
           installedAddonNames,
-          selectedAddons: settings.streamAutoPlaySelectedAddons,
-          selectedPlugins: settings.streamAutoPlaySelectedPlugins,
-          preferredBingeGroup,
-          preferredFilename: expectedEpisodeFilename(savedPreference?.filename, this.params?.season, this.params?.episode ?? 0),
-          preferredInfoHash: savedPreference?.infoHash,
-          preferBingeGroupInSelection: Boolean(preferredBingeGroup)
+          settled
         }
       );
-      if (!selected?.id) {
-        if (allLoaded) {
-          this.autoPlayAttempted = true;
-        }
+      if (selected?.id) {
+        this.autoPlayAttempted = true;
+        this.cancelAutoPlaySelectionWait();
+        void this.playStream(selected.id, { autoSelected: true });
         return;
       }
-      this.autoPlayAttempted = true;
-      this.cancelAutoPlaySelectionWait();
-      void this.playStream(selected.id, { autoSelected: true });
+      // Every source answered without the remembered source: say so next to the
+      // list, otherwise the user cannot tell why it did not continue from there.
+      const missingSource = allLoaded && rememberedBingeGroup(settings, saved) ? String(saved?.addonName || "").trim() : "";
+      if (allLoaded) {
+        this.autoPlayAttempted = true;
+      }
+      // Nothing of the remembered group, and the normal rules picked nothing:
+      // show the list, as Android dismisses its direct auto-play overlay.
+      if ((settled && this.bingeGroupReuseUiActive) || missingSource) {
+        this.bingeGroupReuseUiActive = false;
+        this.bingeGroupMissingSource = missingSource;
+        this.requestRender({ delayMs: 0 });
+      }
     },
     cancelAutoPlaySelectionWait() {
       if (this.autoPlaySelectionWaitTimer) {
@@ -230,7 +223,7 @@ export function createStreamScreenMethods05() {
           </div>`;
     },
     renderContinueWatchingResumeOverlay() {
-      if (!this.autoResumeUiActive) {
+      if (!this.autoResumeUiActive && !this.bingeGroupReuseUiActive) {
         return "";
       }
       const title = String(this.params?.episodeTitle || this.params?.itemTitle || this.params?.playerTitle || "").trim();

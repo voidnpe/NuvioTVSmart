@@ -1,4 +1,5 @@
 import { activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
+import { rememberedBingeGroup } from "../../../core/streams/bingeGroupReuse.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
 
@@ -71,6 +72,14 @@ export function createStreamScreenMethods03() {
         reusableStream?.streamId &&
         (String(this.params?.resumeStreamIdentity || "").trim() || String(this.params?.preferredStreamId || "").trim())
       );
+      // Android plays a stream of the series' remembered binge group straight
+      // away, behind its loading overlay instead of the list (also in Manual mode).
+      this.bingeGroupReuseUiActive = Boolean(
+        !navigationContext?.isBackNavigation &&
+        !this.params?.manualSelection &&
+        rememberedBingeGroup(playerSettings, StreamPreferencesStore.getLatestForContent(this.params?.itemId))
+      );
+      this.bingeGroupMissingSource = "";
       this.autoPlayAttempted = returningFromPlayer;
       this.cancelAutoPlayCountdown();
       this.cancelAutoPlaySelectionWait();

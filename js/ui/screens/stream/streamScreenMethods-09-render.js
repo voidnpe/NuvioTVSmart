@@ -127,9 +127,13 @@ export function createStreamScreenMethods09() {
         body = `<div class="stream-route-empty"><p>${escapeHtml(t("sources_no_streams", {}, "No streams found"))}</p><p>${escapeHtml(t("stream_no_streams_hint"))}</p></div>`;
       }
 
-      const routeContent = this.autoResumeUiActive
-        ? ""
-        : `
+      const missingSourceLine = this.bingeGroupMissingSource
+        ? t("stream_binge_group_missing", [this.bingeGroupMissingSource], `${this.bingeGroupMissingSource} has no stream for this episode`)
+        : "";
+      const routeContent =
+        this.autoResumeUiActive || this.bingeGroupReuseUiActive
+          ? ""
+          : `
             <div class="stream-route-content">
               <section class="stream-route-left">
                 <div class="stream-route-left-inner">
@@ -137,6 +141,7 @@ export function createStreamScreenMethods09() {
                   ${episodeLabel ? `<div class="stream-route-episode-code" dir="${contentTextDirection(episodeLabel)}">${escapeHtml(episodeLabel)}</div>` : ""}
                   ${subtitle ? `<div class="stream-route-subtitle" dir="${contentTextDirection(subtitle)}">${escapeHtml(subtitle)}</div>` : ""}
                   ${detailLine ? `<div class="stream-route-detail-line${isSeries ? "" : " is-info"}" dir="${contentTextDirection(detailLine)}">${escapeHtml(detailLine)}</div>` : !isSeries && subtitle ? `<div class="stream-route-detail-line" dir="${contentTextDirection(subtitle)}">${escapeHtml(subtitle)}</div>` : ""}
+                  ${missingSourceLine ? `<div class="stream-route-detail-line" dir="${contentTextDirection(missingSourceLine)}">${escapeHtml(missingSourceLine)}</div>` : ""}
                 </div>
               </section>
               <section class="stream-route-right">
