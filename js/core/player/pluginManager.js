@@ -2082,6 +2082,7 @@ export const PluginManager = {
     episode = null,
     signal = null,
     onGroup = null,
+    onScraperSettled = null,
     priorityBingeGroup = null,
     preferredPluginOnly = false
   } = {}) {
@@ -2135,6 +2136,18 @@ export const PluginManager = {
         });
       }
     };
+    // Called once a scraper has finished, after its group, also with nothing.
+    const settled = (scraper) => {
+      if (signal?.aborted || typeof onScraperSettled !== "function") return;
+      try {
+        onScraperSettled(scraper);
+      } catch (error) {
+        logPluginDiagnostic("plugin settled callback failed", {
+          scraperId: String(scraper?.id || "").slice(0, 128),
+          error: diagnosticError(error)
+        });
+      }
+    };
     const stats = pluginProviderPlayStats(PluginProviderPlaysStore.get());
     const runPlan = planPluginRun(eligible, {
       id: (scraper) => scraper.id,
@@ -2154,6 +2167,7 @@ export const PluginManager = {
           // callers that consume the final list without the progressive callback.
           completedGroups.push(group);
           emitGroup(group);
+          settled(scraper);
         })
       );
     };
@@ -2171,6 +2185,7 @@ export const PluginManager = {
           emitGroup(group);
           preferredReturnedStreams = true;
         }
+        settled(runPlan.preferred);
       }
     }
     if (!preferredReturnedStreams) {
