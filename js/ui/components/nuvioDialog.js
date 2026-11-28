@@ -60,7 +60,8 @@ export class NuvioDialog {
     onKey = null,
     onKeyUp = null,
     initialFocusIndex = 0,
-    suppressEnterUntilKeyUp = false
+    suppressEnterUntilKeyUp = false,
+    dismissible = true
   }) {
     this.title = title;
     this.subtitle = subtitle;
@@ -76,12 +77,17 @@ export class NuvioDialog {
     this.onKeyUp = onKeyUp;
     this.initialFocusIndex = Math.max(0, Number(initialFocusIndex) || 0);
     this.suppressEnterUntilKeyUp = Boolean(suppressEnterUntilKeyUp);
+    // false while a step must not be interrupted: Back and the backdrop do nothing.
+    this.dismissible = dismissible !== false;
 
     this._focusedIndex = this.initialFocusIndex;
     this._destroyed = false;
     this._backdrop = null;
     this._panel = null;
     this._buttonEls = [];
+    this._titleEl = null;
+    this._subtitleEl = null;
+    this._actionsEl = null;
     this._enterSuppressed = this.suppressEnterUntilKeyUp;
     this._keyHandler = this._onKey.bind(this);
     this._keyUpHandler = this._onKeyUp.bind(this);
@@ -118,7 +124,9 @@ export class NuvioDialog {
   }
 
   mount(container = document.body) {
-    this._ambientHandler = () => this._dismiss("ambient");
+    this._ambientHandler = () => {
+      if (this.dismissible) this._dismiss("ambient");
+    };
     document.addEventListener("nuvio:ambient-shown", this._ambientHandler);
     // Backdrop
     const backdrop = document.createElement("div");
@@ -136,6 +144,7 @@ export class NuvioDialog {
     titleEl.className = "nuvio-dialog-title";
     titleEl.textContent = this.title;
     panel.appendChild(titleEl);
+    this._titleEl = titleEl;
 
     // Optional subtitle
     if (this.subtitle) {
@@ -143,6 +152,7 @@ export class NuvioDialog {
       subtitleEl.className = "nuvio-dialog-subtitle";
       subtitleEl.textContent = this.subtitle;
       panel.appendChild(subtitleEl);
+      this._subtitleEl = subtitleEl;
     }
 
     if (this.error) {
@@ -161,38 +171,7 @@ export class NuvioDialog {
 
     // Buttons
     if (this.buttons.length > 0) {
-      const actions = document.createElement("div");
-      actions.className = `nuvio-dialog-actions${this.actionsClassName ? ` ${this.actionsClassName}` : ""}`;
-
-      this.buttons.forEach((btn, i) => {
-        const el = document.createElement("button");
-        el.className =
-          "nuvio-dialog-button" +
-          (btn.danger ? " nuvio-dialog-button-danger" : "") +
-          (btn.selected ? " selected" : "") +
-          (btn.className ? ` ${btn.className}` : "");
-        if (btn.checkPlacement === "end") {
-          el.dataset.checkPlacement = "end";
-        }
-        const label = document.createElement("span");
-        label.className = "nuvio-dialog-button-label";
-        label.textContent = btn.label;
-        el.appendChild(label);
-        this._setButtonSelected(el, Boolean(btn.selected));
-        el.dataset.key = btn.key || String(i);
-        el.addEventListener("click", (event) => {
-          // A key held since before the menu opened can make the TV browser fire keyboard clicks
-          // (detail 0) on the focused button; they are not a choice (Android waits for a fresh press).
-          if (this._enterSuppressed && event?.detail === 0) return;
-          if (btn.onAction) btn.onAction();
-        });
-        // Magic Remote pointer: move the highlight with the cursor.
-        el.addEventListener("mouseenter", () => this._focusIndex(i));
-        actions.appendChild(el);
-        this._buttonEls.push(el);
-      });
-
-      panel.appendChild(actions);
+      this._renderButtons(panel);
     }
 
     backdrop.appendChild(panel);
@@ -204,7 +183,7 @@ export class NuvioDialog {
 
     // Dismiss on backdrop click (outside panel)
     backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) this._dismiss();
+      if (e.target === backdrop && this.dismissible) this._dismiss();
     });
 
     // Keyboard navigation
@@ -226,6 +205,74 @@ export class NuvioDialog {
     });
 
     return this;
+  }
+
+  _renderButtons(panel) {
+    if (!this._actionsEl) {
+      const actions = document.createElement("div");
+      actions.className = `nuvio-dialog-actions${this.actionsClassName ? ` ${this.actionsClassName}` : ""}`;
+      panel.appendChild(actions);
+      this._actionsEl = actions;
+    }
+    const actions = this._actionsEl;
+    this._buttonEls.forEach((el) => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    this._buttonEls = [];
+
+    this.buttons.forEach((btn, i) => {
+      const el = document.createElement("button");
+      el.className =
+        "nuvio-dialog-button" +
+        (btn.danger ? " nuvio-dialog-button-danger" : "") +
+        (btn.selected ? " selected" : "") +
+        (btn.className ? ` ${btn.className}` : "");
+      if (btn.checkPlacement === "end") {
+        el.dataset.checkPlacement = "end";
+      }
+      const label = document.createElement("span");
+      label.className = "nuvio-dialog-button-label";
+      label.textContent = btn.label;
+      el.appendChild(label);
+      this._setButtonSelected(el, Boolean(btn.selected));
+      el.dataset.key = btn.key || String(i);
+      el.addEventListener("click", (event) => {
+        // A key held since before the menu opened can make the TV browser fire keyboard clicks
+        // (detail 0) on the focused button; they are not a choice (Android waits for a fresh press).
+        if (this._enterSuppressed && event?.detail === 0) return;
+        if (btn.onAction) btn.onAction();
+      });
+      // Magic Remote pointer: move the highlight with the cursor.
+      el.addEventListener("mouseenter", () => this._focusIndex(i));
+      actions.appendChild(el);
+      this._buttonEls.push(el);
+    });
+  }
+
+  // Replaces the subtitle text of a mounted dialog in place.
+  setSubtitle(text) {
+    this.subtitle = text;
+    if (!this._panel) return;
+    if (!this._subtitleEl) {
+      const subtitleEl = document.createElement("div");
+      subtitleEl.className = "nuvio-dialog-subtitle";
+      this._panel.insertBefore(subtitleEl, this._titleEl.nextSibling);
+      this._subtitleEl = subtitleEl;
+    }
+    this._subtitleEl.textContent = text || "";
+  }
+
+  // Replaces the buttons of a mounted dialog in place and focuses one of them,
+  // so a dialog that changes state does not flash or lose focus.
+  setButtons(buttons, { focusIndex = 0 } = {}) {
+    this.buttons = buttons || [];
+    if (!this._panel || this._destroyed) return;
+    this._renderButtons(this._panel);
+    this._focusIndex(focusIndex);
+  }
+
+  setDismissible(dismissible) {
+    this.dismissible = dismissible !== false;
   }
 
   setButtonSelected(key, selected) {
@@ -288,7 +335,7 @@ export class NuvioDialog {
     if (key.isBack) {
       e.preventDefault();
       e.stopPropagation();
-      this._dismiss();
+      if (this.dismissible) this._dismiss();
       return;
     }
 
