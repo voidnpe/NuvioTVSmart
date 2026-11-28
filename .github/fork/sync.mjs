@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// Fork tooling (fork branch only, never part of an upstream PR).
+//
+//   node .github/fork/sync.mjs resolve
+//       After `git merge` stopped: resolves the conflicts a fork expects by
+//       rule and stages them, or exits 1 naming the files it cannot resolve.
+//       package.json: the other side's file, plus every word this side added
+//       to an npm script (test registrations), keeping this side's version.
+//       package-lock.json, appinfo.json: the other side's file with this
+//       side's version.
+//   node .github/fork/sync.mjs next-version <forkVersion> <upstreamVersion>
+//       The next fork release: upstream x.y.z -> x.y.(100 * (z + 1) + n).
+//   node .github/fork/sync.mjs bump <version>
+//       Writes the version into package.json, package-lock.json, appinfo.json.
+
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+export const VERSION_FILES = ["package.json", "package-lock.json", "appinfo.json"];
+
+function parseVersion(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version).trim());
+  if (!match) throw new Error(`Not a version: ${version}`);
+  return match.slice(1).map(Number);
+}
+
+export function nextForkVersion(forkVersion, upstreamVersion) {
+  const [major, minor, patch] = parseVersion(upstreamVersion);
+  const [forkMajor, forkMinor, forkPatch] = parseVersion(forkVersion);
+  const base = 100 * (patch + 1);
+  const sameUpstream =
+    forkMajor === major && forkMinor === minor && forkPatch >= base && forkPatch < base + 100;
+  return `${major}.${minor}.${sameUpstream ? forkPatch + 1 : base}`;
+}
+
+// Words `ours` added to a script since `base`, placed into `theirs` after
+// the closest earlier word of `ours` that `theirs` still has (a test file
+// stays inside its own `node --test` list), or at the start.
+export function mergeScript(base = "", ours = "", theirs = "") {
+  const before = base.split(" ");
+  const mine = ours.split(" ");
+  const result = theirs ? theirs.split(" ") : [];
+  mine.forEach((word, index) => {
+    if (before.includes(word) || result.includes(word)) return;
+    let at = 0;
+    for (let previous = index - 1; previous >= 0; previous -= 1) {
+      if (result.includes(mine[previous])) {
+        at = result.indexOf(mine[previous]) + 1;
+        break;
+      }
+    }
+    result.splice(at, 0, word);
+  });
+  return result.join(" ");
+}
+
+export function mergePackageJson(base, ours, theirs) {
+  const merged = { ...theirs, scripts: { ...theirs.scripts } };
+  Object.entries(ours.scripts || {}).forEach(([name, value]) => {
+    const original = base.scripts?.[name];
+    if (value === original) return;
+    merged.scripts[name] = mergeScript(original, value, theirs.scripts?.[name]);
+  });
+  merged.version = ours.version;
+  return merged;
+}
+
+export function withVersion(file, json, version) {
+  const result = structuredClone(json);
+  result.version = version;
+  if (file === "package-lock.json" && result.packages?.[""]) result.packages[""].version = version;
+  return result;
+}
+
+function git(...args) {
+  return execFileSync("git", args, { encoding: "utf8" });
+}
+
+function stage(file, stageNumber) {
+  return JSON.parse(git("show", `:${stageNumber}:${file}`));
+}
+
+function writeJson(file, json) {
+  writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`);
+}
+
+function resolve() {
+  const conflicted = git("diff", "--name-only", "--diff-filter=U").split("\n").filter(Boolean);
+  const unknown = conflicted.filter((file) => !VERSION_FILES.includes(file));
+  if (unknown.length) {
+    console.error(`Cannot resolve by rule: ${unknown.join(", ")}`);
+    process.exit(1);
+  }
+  conflicted.forEach((file) => {
+    const ours = stage(file, 2);
+    const theirs = stage(file, 3);
+    const merged =
+      file === "package.json"
+        ? mergePackageJson(stage(file, 1), ours, theirs)
+        : withVersion(file, theirs, ours.version);
+    // Not formatted here: dependencies may not be installable before this
+    // runs; the workflow formats the files after npm ci.
+    writeJson(file, merged);
+    git("add", file);
+    console.log(`resolved ${file}`);
+  });
+}
+
+function bump(version) {
+  parseVersion(version);
+  VERSION_FILES.forEach((file) => {
+    writeJson(file, withVersion(file, JSON.parse(readFileSync(file, "utf8")), version));
+    execFileSync("npx", ["prettier", "--write", file], { stdio: "ignore" });
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [command, ...args] = process.argv.slice(2);
+  if (command === "resolve") resolve();
+  else if (command === "next-version") console.log(nextForkVersion(args[0], args[1]));
+  else if (command === "bump") bump(args[0]);
+  else {
+    console.error("usage: sync.mjs resolve | next-version <fork> <upstream> | bump <version>");
+    process.exit(2);
+  }
+}

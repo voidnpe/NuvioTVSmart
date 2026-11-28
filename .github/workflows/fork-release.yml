@@ -1,0 +1,88 @@
+name: Fork release
+
+# Fork only. Every push to the fork branch that is not itself a release
+# publishes the next fork version, so a TV updates itself to it.
+
+on:
+  push:
+    branches:
+      - fork
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: fork
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check
+        run: |
+          npm run format:check
+          npm run lint
+          npm test
+          npm run test:boot-guard
+          node --test .github/fork/sync.test.mjs
+
+      - name: Bump the fork version
+        id: version
+        run: |
+          git fetch --no-tags https://github.com/NuvioMedia/NuvioTVSmart.git main
+          UPSTREAM=$(git show FETCH_HEAD:package.json | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+          CURRENT=$(node -p 'require("./package.json").version')
+          NEXT=$(node .github/fork/sync.mjs next-version "$CURRENT" "$UPSTREAM")
+          node .github/fork/sync.mjs bump "$NEXT"
+          echo "version=$NEXT" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and tag the release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          PREVIOUS=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          git commit -am "chore(release): $VERSION"
+          git tag "$VERSION"
+          git push origin HEAD:fork "$VERSION"
+          {
+            echo "Fork of NuvioTVSmart for Samsung Tizen. Updates itself from this repository."
+            echo
+            echo "## Changes"
+            git log --no-merges --format='- %s' ${PREVIOUS:+$PREVIOUS..}HEAD | grep -v '^- chore(release):' || true
+          } > release-notes.md
+
+      # No backend settings: a TV keeps its own (nuvioRuntimeEnvV1).
+      - name: Package Tizen WGT
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          printf 'GITHUB_OWNER=%s\nGITHUB_REPO=%s\n' "${GITHUB_REPOSITORY%%/*}" "${GITHUB_REPOSITORY##*/}" > local.properties
+          npm run package:tizen
+          mv NuvioTV001_*.wgt "NuvioTV-Tizen-$VERSION.wgt"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "$VERSION" "NuvioTV-Tizen-$VERSION.wgt" --title "$VERSION" --notes-file release-notes.md --target fork
