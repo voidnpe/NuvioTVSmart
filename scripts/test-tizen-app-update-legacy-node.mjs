@@ -68,7 +68,7 @@ test("every self-update module avoids syntax Node 4.4.3 cannot parse", () => {
     assert.doesNotMatch(source, /=>/, `${name} uses an arrow function`);
     assert.doesNotMatch(source, /(^|[^\w.])(let|const|class)\s/m, `${name} uses let/const/class`);
     assert.doesNotMatch(source, /`/, `${name} uses a template literal`);
-    assert.doesNotMatch(source, /\.\.\.[\w(\[]/, `${name} uses spread or rest`);
+    assert.doesNotMatch(source, /\.\.\.[\w([]/, `${name} uses spread or rest`);
     assert.doesNotMatch(source, /\basync\b|\bawait\b/, `${name} uses async/await`);
     assert.doesNotMatch(
       source,

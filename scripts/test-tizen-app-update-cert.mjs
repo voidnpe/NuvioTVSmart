@@ -131,7 +131,6 @@ function pem(der) {
 }
 
 test("requests both certificates with the fields Samsung's tools send", async () => {
-  const leaf = Buffer.from("308201", "hex");
   const author = "https://svdca.samsungqbe.com/apis/v3/authors";
   const distributor = "https://svdca.samsungqbe.com/apis/v3/distributors";
   const samsung = fakeSamsung({
