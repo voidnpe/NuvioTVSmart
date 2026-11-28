@@ -10,5 +10,8 @@ friendlyName: "UserCertificate" })`, the call tizen.js uses for Samsung
 - `author-3des.p12`: node-forge with `{ algorithm: "3des" }`, a format the TV
   side does not read.
 - `identities.json`: the password and each chain (leaf first, base64 DER).
-- `signer/`: a sample widget and the signatures NuvioTVSmart-Installer's
-  `src/vendor/tizen-js/src/packageSigner.js` writes for it with these identities.
+- `signer/unsigned-widget.bin`: a small unsigned widget ZIP (named `.bin`
+  because the repository ignores `*.wgt` and `*.zip`), and the
+  `author-signature.xml` and `signature1.xml` that NuvioTVSmart-Installer's
+  `src/vendor/tizen-js/src/packageSigner.js` writes for it with these
+  identities.
