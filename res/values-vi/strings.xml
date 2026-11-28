@@ -2567,6 +2567,10 @@
     <string name="update_error_check_failed">Không thể kiểm tra cập nhật</string>
     <string name="update_error_download_failed">Tải xuống thất bại</string>
     <string name="update_error_apk_missing">Không tìm thấy tệp đã tải xuống</string>
+    <string name="update_available">Có bản cập nhật mới</string>
+    <string name="update_downloading_progress">Đang tải xuống %1$d%%</string>
+    <string name="update_preparing_download">Đang chuẩn bị tải xuống</string>
+    <string name="update_ready_closes_and_reopens">Tải xuống hoàn tất. Ứng dụng sẽ đóng trong khi cài đặt bản cập nhật và tự mở lại, quá trình này có thể mất một phút.</string>
     <string name="profile_pin_save_error">Không thể lưu mã PIN. Vui lòng thử lại.</string>
     <string name="profile_pin_locked">Hồ sơ đã bị khóa. Vui lòng thử lại sau %1$ds.</string>
     <string name="profile_pin_invalid">Mã PIN không hợp lệ. Vui lòng thử lại.</string>
