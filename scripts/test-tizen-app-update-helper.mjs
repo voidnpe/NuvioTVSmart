@@ -155,6 +155,7 @@ test("update installs, records the result, opens Nuvio and removes itself", () =
     const result = JSON.parse(readFileSync(paths.result, "utf8"));
     assert.equal(result.ok, true);
     assert.equal(result.tag, "1.6.0");
+    assert.equal(result.packageId, "NuvioTV001");
   }));
 
 test("replace uninstalls first", () =>

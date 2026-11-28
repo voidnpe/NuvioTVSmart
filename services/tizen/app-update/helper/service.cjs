@@ -115,12 +115,24 @@ function createUpdater(options) {
 
   function fail(plan, code) {
     running = false;
-    writeOwn("result.json", { tag: plan.tag, ok: false, code: code, at: Date.now() });
+    writeOwn("result.json", {
+      packageId: plan.packageId,
+      tag: plan.tag,
+      ok: false,
+      code: code,
+      at: Date.now()
+    });
     setStep("failed", code);
   }
 
   function finish(plan) {
-    writeOwn("result.json", { tag: plan.tag, ok: true, code: null, at: Date.now() });
+    writeOwn("result.json", {
+      packageId: plan.packageId,
+      tag: plan.tag,
+      ok: true,
+      code: null,
+      at: Date.now()
+    });
     removeFile(paths.dir + "/plan.json");
     removeFile(plan.stagedPath);
     setStep("opening");

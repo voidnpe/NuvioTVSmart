@@ -394,12 +394,20 @@ function createAppUpdate(deps) {
   }
 
   // How the Nuvio Updater's install went, read by the reopened Nuvio. The
-  // plan is done either way.
+  // plan is done either way. The result file outlives the Updater, so only a
+  // recent one about this package counts: another Nuvio package on the same
+  // TV (a test build, say) may have used the Updater too.
   function resultTake(payload, reply) {
     removeFile(paths.plan);
     var result = readJsonFile(updaterResultPath);
     var fresh = result && now() - Number(result.at) < RESULT_MAX_AGE_MS;
-    reply(200, { returnValue: true, result: fresh ? result : null });
+    var ours = false;
+    try {
+      ours = Boolean(result) && result.packageId === readInstalledApp(packageDir).packageId;
+    } catch (_) {
+      ours = false;
+    }
+    reply(200, { returnValue: true, result: fresh && ours ? result : null });
   }
 
   function carryPut(payload, reply) {

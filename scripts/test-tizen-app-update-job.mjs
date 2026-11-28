@@ -274,12 +274,37 @@ test("result-take reads the Updater's result and finishes the plan", async () =>
     writeFileSync(path.join(t.deps.shareDir, "update-plan.json"), "{}");
     writeFileSync(
       t.deps.updaterResultPath,
-      JSON.stringify({ tag: "1.6.0", ok: true, code: null, at: Date.now() - 1000 })
+      JSON.stringify({
+        packageId: "NuvioTV001",
+        tag: "1.6.0",
+        ok: true,
+        code: null,
+        at: Date.now() - 1000
+      })
     );
     const { body } = await t.call({ action: "result-take" });
     assert.equal(body.result.ok, true);
     assert.equal(body.result.tag, "1.6.0");
     assert.equal(existsSync(path.join(t.deps.shareDir, "update-plan.json")), false);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("a result about another package is ignored", async () => {
+  const t = setup();
+  try {
+    writeFileSync(
+      t.deps.updaterResultPath,
+      JSON.stringify({
+        packageId: "NuvioTst01",
+        tag: "1.5.0",
+        ok: true,
+        code: null,
+        at: Date.now()
+      })
+    );
+    assert.equal((await t.call({ action: "result-take" })).body.result, null);
   } finally {
     t.cleanup();
   }
