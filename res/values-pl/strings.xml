@@ -3232,6 +3232,10 @@
     <string name="genre_superhero">Superbohaterski</string>
     <string name="genre_suspense">Suspens</string>
     <string name="update_latest_version">Używasz najnowszej wersji.</string>
+    <string name="update_available">Dostępna aktualizacja</string>
+    <string name="update_downloading_progress">Pobieranie %1$d%%</string>
+    <string name="update_preparing_download">Przygotowywanie pobierania</string>
+    <string name="update_ready_closes_and_reopens">Pobieranie zakończone. Aplikacja zamknie się na czas instalacji aktualizacji i sama uruchomi się ponownie, co może potrwać minutę.</string>
     <string name="layout_cw_card_style_card">Karta</string>
     <string name="layout_cw_card_style_wide">Szeroka</string>
     <string name="layout_cw_card_style_poster">Plakat</string>

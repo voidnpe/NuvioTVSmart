@@ -1,0 +1,473 @@
+"use strict";
+
+// Finds and downloads the Tizen WGT of a NuvioMedia/NuvioTVSmart release.
+// The repository, the hosts a download may be redirected to and the asset
+// name are fixed here and never come from a caller: the signing identity on
+// the TV must only ever sign Nuvio's own release.
+
+var crypto = require("crypto");
+var fs = require("fs");
+var https = require("https");
+var urlModule = require("url");
+var wgtZip = require("./wgt-zip.cjs");
+
+var REPOSITORY = "NuvioMedia/NuvioTVSmart";
+var RELEASE_API_URL = "https://api.github.com/repos/" + REPOSITORY + "/releases/tags/";
+var DOWNLOAD_URL = "https://github.com/" + REPOSITORY + "/releases/download/";
+var TAG_PATTERN = /^v?\d+(\.\d+){0,3}$/;
+var ALLOWED_HOSTS = {
+  "api.github.com": true,
+  "github.com": true,
+  "objects.githubusercontent.com": true,
+  "release-assets.githubusercontent.com": true
+};
+var ASSET_PATTERN = /^NuvioTV-Tizen-.+\.wgt$/;
+var MAX_REDIRECTS = 5;
+var MAX_RELEASE_BYTES = 1024 * 1024;
+var REQUEST_TIMEOUT_MS = 30000;
+var DOWNLOAD_ATTEMPTS = 2;
+
+function releaseError(code, message) {
+  var error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function legacyTrustedCa() {
+  try {
+    return require("../../plugin-http.cjs").legacyTrustedCa();
+  } catch (_) {
+    return null;
+  }
+}
+
+// WHATWG URL where the runtime has it (url.parse is deprecated there), and
+// url.parse on Node 4.4.3, which has no URL class.
+function parseUrl(value) {
+  if (typeof urlModule.URL === "function") {
+    var parsed = new urlModule.URL(value);
+    return {
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port,
+      path: parsed.pathname + parsed.search
+    };
+  }
+  return urlModule.parse(value);
+}
+
+function resolveUrl(base, location) {
+  return typeof urlModule.URL === "function"
+    ? new urlModule.URL(location, base).toString()
+    : urlModule.resolve(base, location);
+}
+
+function defaultRequest(url, headers, callback) {
+  var parsed = parseUrl(url);
+  var done = false;
+  function finish(error, response) {
+    if (done) return;
+    done = true;
+    callback(error, response);
+  }
+  var options = {
+    hostname: parsed.hostname,
+    port: parsed.port || 443,
+    path: parsed.path,
+    method: "GET",
+    headers: headers
+  };
+  var ca = legacyTrustedCa();
+  if (ca) options.ca = ca;
+  var request = https.request(options, function (response) {
+    finish(null, response);
+  });
+  request.setTimeout(REQUEST_TIMEOUT_MS, function () {
+    request.abort();
+    finish(releaseError("DOWNLOAD_FAILED", "GitHub did not answer in time"));
+  });
+  request.on("error", function (error) {
+    finish(error);
+  });
+  request.end();
+}
+
+// Follows redirects, but only within ALLOWED_HOSTS and only over HTTPS.
+function get(url, request, redirectsLeft, callback) {
+  var parsed;
+  try {
+    parsed = parseUrl(url);
+  } catch (_) {
+    callback(releaseError("REDIRECT_BLOCKED", "Refusing to download from an invalid address"));
+    return;
+  }
+  if (parsed.protocol !== "https:" || !ALLOWED_HOSTS[String(parsed.hostname).toLowerCase()]) {
+    callback(releaseError("REDIRECT_BLOCKED", "Refusing to download from " + parsed.hostname));
+    return;
+  }
+  var headers = { "User-Agent": "Nuvio-TV-Tizen", Accept: "application/vnd.github+json" };
+  request(url, headers, function (error, response) {
+    if (error) {
+      callback(error);
+      return;
+    }
+    var status = response.statusCode;
+    if (status >= 300 && status < 400 && response.headers.location) {
+      response.resume();
+      if (redirectsLeft <= 0) {
+        callback(releaseError("DOWNLOAD_FAILED", "Too many redirects"));
+        return;
+      }
+      get(resolveUrl(url, response.headers.location), request, redirectsLeft - 1, callback);
+      return;
+    }
+    callback(null, response);
+  });
+}
+
+function versionParts(value) {
+  var parts = String(value || "")
+    .trim()
+    .replace(/^v/i, "")
+    .split(/[.\-_]/)
+    .map(function (part) {
+      var match = /^\d+/.exec(part);
+      return match ? parseInt(match[0], 10) : NaN;
+    })
+    .filter(function (part) {
+      return !isNaN(part);
+    });
+  return parts.length ? parts : null;
+}
+
+function compareVersions(left, right) {
+  var a = versionParts(left) || [];
+  var b = versionParts(right) || [];
+  for (var i = 0; i < Math.max(a.length, b.length); i += 1) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0) ? 1 : -1;
+  }
+  return 0;
+}
+
+// Same rule as scripts/package-tizen.mjs normalizeVersion(): config.xml holds
+// three numeric parts.
+function normalizeVersion(value) {
+  var parts = String(value || "0.0.0")
+    .replace(/^v/i, "")
+    .split(".")
+    .map(function (part) {
+      return String(parseInt(part, 10) || 0);
+    });
+  while (parts.length < 3) parts.push("0");
+  return parts.slice(0, 3).join(".");
+}
+
+function releaseAsset(release, options) {
+  if (!release || release.draft || release.prerelease) return null;
+  if (normalizeVersion(release.tag_name) !== normalizeVersion(options.tag)) return null;
+  var asset = (release.assets || []).filter(function (item) {
+    return ASSET_PATTERN.test(String(item && item.name));
+  })[0];
+  if (!asset) {
+    throw releaseError("NO_TIZEN_ASSET", "Release " + release.tag_name + " has no Tizen package");
+  }
+  var digest = /^sha256:([0-9a-f]{64})$/i.exec(String(asset.digest || ""));
+  return {
+    name: asset.name,
+    url: asset.browser_download_url,
+    size: Number(asset.size) || null,
+    sha256: digest ? digest[1].toLowerCase() : null
+  };
+}
+
+// The release's own download address, used when the GitHub API cannot be
+// asked (60 unauthenticated requests per hour, shared by the household).
+// The file still comes over HTTPS from GitHub and is checked by verifyWgt().
+function directAsset(tag) {
+  var name = "NuvioTV-Tizen-" + tag + ".wgt";
+  return {
+    name: name,
+    url: DOWNLOAD_URL + encodeURIComponent(tag) + "/" + encodeURIComponent(name),
+    size: null,
+    sha256: null
+  };
+}
+
+function readJson(response, callback) {
+  var chunks = [];
+  var received = 0;
+  var failed = false;
+  response.on("data", function (chunk) {
+    received += chunk.length;
+    if (received > MAX_RELEASE_BYTES && !failed) {
+      failed = true;
+      if (typeof response.destroy === "function") response.destroy();
+      callback(releaseError("RELEASE_CHECK_FAILED", "The release description is too large"));
+      return;
+    }
+    chunks.push(chunk);
+  });
+  response.on("error", function (streamError) {
+    if (failed) return;
+    failed = true;
+    callback(releaseError("RELEASE_CHECK_FAILED", String(streamError.message || streamError)));
+  });
+  response.on("end", function () {
+    if (failed) return;
+    try {
+      callback(null, JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    } catch (_) {
+      callback(releaseError("RELEASE_CHECK_FAILED", "GitHub sent an unreadable release"));
+    }
+  });
+}
+
+// options: { tag, currentVersion, request }. Calls back with
+// { tag, version, asset, verifiedDigest }.
+function resolveRelease(options, callback) {
+  var tag = String(options.tag || "").trim();
+  if (!TAG_PATTERN.test(tag)) {
+    callback(releaseError("NO_RELEASE", "Not a Nuvio release tag"));
+    return;
+  }
+  if (compareVersions(tag, options.currentVersion) <= 0) {
+    callback(releaseError("NOT_NEWER", "Release " + tag + " is not newer than this app"));
+    return;
+  }
+  var request = options.request || defaultRequest;
+  function result(asset) {
+    return {
+      tag: tag,
+      version: normalizeVersion(tag),
+      asset: asset,
+      verifiedDigest: Boolean(asset.sha256)
+    };
+  }
+  get(
+    RELEASE_API_URL + encodeURIComponent(tag),
+    request,
+    MAX_REDIRECTS,
+    function (error, response) {
+      if (error) {
+        callback(null, result(directAsset(tag)));
+        return;
+      }
+      if (response.statusCode === 404) {
+        response.resume();
+        callback(releaseError("NO_RELEASE", "GitHub has no release " + tag));
+        return;
+      }
+      if (response.statusCode !== 200) {
+        response.resume();
+        callback(null, result(directAsset(tag)));
+        return;
+      }
+      readJson(response, function (jsonError, release) {
+        if (jsonError) {
+          callback(null, result(directAsset(tag)));
+          return;
+        }
+        var asset;
+        try {
+          asset = releaseAsset(release, { tag: tag });
+        } catch (assetError) {
+          callback(assetError);
+          return;
+        }
+        if (!asset) {
+          callback(
+            releaseError("NO_RELEASE", "Release " + tag + " is not a published stable release")
+          );
+          return;
+        }
+        callback(null, result(asset));
+      });
+    }
+  );
+}
+
+function removeQuietly(filePath) {
+  try {
+    fs.unlinkSync(filePath);
+  } catch (_) {
+    // Nothing to remove.
+  }
+}
+
+// options: { request, onProgress(received, total), signal: { aborted, onabort } }.
+// The file is written to destPath + ".part" and renamed only once it is
+// complete and matches the asset size and digest.
+function downloadAsset(asset, destPath, options, callback) {
+  var settings = options || {};
+  var request = settings.request || defaultRequest;
+  var signal = settings.signal || {};
+  var partPath = destPath + ".part";
+  var done = false;
+
+  function finish(error) {
+    if (done) return;
+    done = true;
+    signal.onabort = null;
+    if (error) {
+      removeQuietly(partPath);
+      removeQuietly(destPath);
+    }
+    callback(error || null);
+  }
+
+  function attempt(number) {
+    if (signal.aborted) {
+      finish(releaseError("CANCELLED", "The download was cancelled"));
+      return;
+    }
+    function retryOrFail(error) {
+      if (done) return;
+      if (signal.aborted) {
+        finish(releaseError("CANCELLED", "The download was cancelled"));
+      } else if (number < DOWNLOAD_ATTEMPTS && !(error && error.final)) {
+        removeQuietly(partPath);
+        attempt(number + 1);
+      } else {
+        finish(
+          error && error.code && error.final
+            ? error
+            : releaseError("DOWNLOAD_FAILED", String((error && error.message) || error))
+        );
+      }
+    }
+
+    get(asset.url, request, MAX_REDIRECTS, function (error, response) {
+      if (error) {
+        if (error.code === "REDIRECT_BLOCKED") finish(error);
+        else retryOrFail(error);
+        return;
+      }
+      if (response.statusCode !== 200) {
+        response.resume();
+        var httpError = releaseError(
+          "DOWNLOAD_FAILED",
+          "GitHub answered HTTP " + response.statusCode
+        );
+        httpError.final = response.statusCode < 500;
+        retryOrFail(httpError);
+        return;
+      }
+      var total = asset.size || Number(response.headers["content-length"]) || null;
+      var hash = crypto.createHash("sha256");
+      var received = 0;
+      var ended = false;
+      var failed = false;
+      var file = fs.createWriteStream(partPath);
+
+      function fail(failure) {
+        if (failed) return;
+        failed = true;
+        if (typeof response.destroy === "function") response.destroy();
+        file.on("close", function () {
+          retryOrFail(failure);
+        });
+        file.end();
+      }
+
+      signal.onabort = function () {
+        fail(releaseError("CANCELLED", "The download was cancelled"));
+      };
+      file.on("error", function (fileError) {
+        var noSpace = fileError && fileError.code === "ENOSPC";
+        var failure = releaseError(
+          noSpace ? "NO_SPACE" : "DOWNLOAD_FAILED",
+          noSpace ? "Not enough free space on the TV" : String(fileError.message)
+        );
+        failure.final = true;
+        failed = true;
+        retryOrFail(failure);
+      });
+      response.on("data", function (chunk) {
+        if (failed) return;
+        received += chunk.length;
+        if (asset.size && received > asset.size) {
+          var tooLarge = releaseError("DOWNLOAD_FAILED", "The download is larger than the release");
+          tooLarge.final = true;
+          fail(tooLarge);
+          return;
+        }
+        hash.update(chunk);
+        file.write(chunk);
+        if (typeof settings.onProgress === "function") settings.onProgress(received, total);
+      });
+      response.on("error", function (streamError) {
+        fail(streamError);
+      });
+      response.on("aborted", function () {
+        fail(releaseError("DOWNLOAD_FAILED", "The connection to GitHub was lost"));
+      });
+      response.on("end", function () {
+        if (failed) return;
+        ended = true;
+        file.end();
+      });
+      file.on("finish", function () {
+        if (failed || !ended) return;
+        if (asset.size && received !== asset.size) {
+          fail(releaseError("DOWNLOAD_FAILED", "The download is incomplete"));
+          return;
+        }
+        if (asset.sha256 && hash.digest("hex") !== asset.sha256) {
+          var mismatch = releaseError("DIGEST_MISMATCH", "The download does not match the release");
+          mismatch.final = true;
+          failed = true;
+          retryOrFail(mismatch);
+          return;
+        }
+        try {
+          fs.renameSync(partPath, destPath);
+        } catch (renameError) {
+          finish(releaseError("DOWNLOAD_FAILED", String(renameError.message)));
+          return;
+        }
+        finish(null);
+      });
+    });
+  }
+
+  attempt(1);
+}
+
+function attribute(xml, elementPattern, name) {
+  var element = elementPattern.exec(xml);
+  if (!element) return null;
+  var match = new RegExp("\\s" + name + '="([^"]*)"').exec(element[0]);
+  return match ? match[1] : null;
+}
+
+function verifyWgt(zipBuffer, options) {
+  var config;
+  try {
+    var entry = wgtZip.readZip(zipBuffer).filter(function (item) {
+      return item.name === "config.xml";
+    })[0];
+    if (!entry) return { ok: false, code: "DAMAGED_PACKAGE" };
+    config = wgtZip.inflateEntry(entry).toString("utf8");
+  } catch (_) {
+    return { ok: false, code: "DAMAGED_PACKAGE" };
+  }
+  if (attribute(config, /<tizen:application\b[^>]*>/, "package") !== options.packageId) {
+    return { ok: false, code: "WRONG_PACKAGE" };
+  }
+  if (attribute(config, /<widget\b[^>]*>/, "version") !== normalizeVersion(options.tag)) {
+    return { ok: false, code: "WRONG_VERSION" };
+  }
+  var hasServices = [".EngineFsService", ".PluginService"].every(function (suffix) {
+    return config.indexOf('<tizen:service id="' + options.packageId + suffix + '"') >= 0;
+  });
+  if (!hasServices) return { ok: false, code: "MISSING_SERVICES" };
+  return { ok: true, code: null };
+}
+
+module.exports = {
+  compareVersions: compareVersions,
+  downloadAsset: downloadAsset,
+  normalizeVersion: normalizeVersion,
+  resolveRelease: resolveRelease,
+  verifyWgt: verifyWgt
+};

@@ -2759,6 +2759,9 @@
     <string name="genre_superhero">Супергерои</string>
     <string name="genre_suspense">Саспенс</string>
     <string name="update_latest_version">У вас установлена последняя версия.</string>
+    <string name="update_available">Доступно обновление</string>
+    <string name="update_downloading_progress">Загрузка %1$d%%</string>
+    <string name="update_preparing_download">Подготовка загрузки</string>
     <string name="playback_section_buffer_network">Буфер и сеть</string>
     <string name="playback_section_buffer_network_desc">Сколько контента хранить в памяти и как загружать потоки.</string>
     <string name="playback_buffer_custom">Пользовательские буферы воспроизведения</string>
