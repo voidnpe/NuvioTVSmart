@@ -84,7 +84,14 @@ export class StreamSearchSessionCache {
 
   observe(
     key,
-    { forceRefresh = false, signal = null, onAddon = null, onChunk = null, producer } = {}
+    {
+      forceRefresh = false,
+      signal = null,
+      onAddon = null,
+      onChunk = null,
+      onSourceSettled = null,
+      producer
+    } = {}
   ) {
     if (signal?.aborted) {
       return Promise.resolve(EMPTY_RESULT);
@@ -95,7 +102,7 @@ export class StreamSearchSessionCache {
 
     const normalizedKey = normalizeKey(key);
     const selected = this.acquire(normalizedKey, Boolean(forceRefresh), producer);
-    const subscriber = { onAddon, onChunk };
+    const subscriber = { onAddon, onChunk, onSourceSettled };
 
     if (selected.completed) {
       this.replayCompleted(selected, subscriber);
@@ -157,6 +164,7 @@ export class StreamSearchSessionCache {
       subscribers: new Set(),
       addons: [],
       chunks: [],
+      settledSources: [],
       completed: false,
       invalidated: false,
       result: null,
@@ -176,6 +184,7 @@ export class StreamSearchSessionCache {
           signal: controller?.signal || null,
           emitAddon: (addon) => this.emitAddon(session, addon),
           emitChunk: (chunk) => this.emitChunk(session, chunk),
+          emitSourceSettled: (source) => this.emitSourceSettled(session, source),
           emitResult: (result) => this.rememberResult(session, result)
         })
       )
@@ -207,6 +216,17 @@ export class StreamSearchSessionCache {
     );
   }
 
+  // A source finished answering, also with nothing or an error. Replayed after
+  // the chunks, as each source reports only after its own chunk.
+  emitSourceSettled(session, source) {
+    if (session.invalidated || !source) return;
+    session.settledSources.push(source);
+    if (session.settledSources.length > 512) session.settledSources.shift();
+    session.subscribers.forEach((subscriber) =>
+      safeNotify(subscriber.onSourceSettled, source, "Stream source settled callback failed")
+    );
+  }
+
   rememberResult(session, result) {
     const normalized = normalizeResult(result);
     if (!hasSuccessfulData(normalized)) return;
@@ -222,6 +242,9 @@ export class StreamSearchSessionCache {
     );
     session.chunks.forEach((chunk) =>
       safeNotify(subscriber.onChunk, chunk, "Stream chunk callback failed")
+    );
+    session.settledSources.forEach((source) =>
+      safeNotify(subscriber.onSourceSettled, source, "Stream source settled callback failed")
     );
   }
 
