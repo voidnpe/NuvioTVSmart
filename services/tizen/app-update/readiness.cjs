@@ -206,5 +206,6 @@ module.exports = {
   certificateDeviceIds: certificateDeviceIds,
   certificateNotAfter: certificateNotAfter,
   checkReadiness: checkReadiness,
-  getDeviceInfo: getDeviceInfo
+  getDeviceInfo: getDeviceInfo,
+  parseDuid: parseDuid
 };
