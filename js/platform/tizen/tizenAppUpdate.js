@@ -41,6 +41,8 @@ export const TIZEN_APP_UPDATE_ERROR_KEYS = Object.freeze({
   NOT_READY: "update_tizen_check_service",
   REPLACE_NOT_CONFIRMED: "update_tizen_check_identity_mismatch",
   NO_RELEASE: DOWNLOAD,
+  // The package does not name the repository it updates from.
+  NO_UPDATE_SOURCE: "update_installer_required",
   NOT_NEWER: "update_latest_version",
   // The release has no Tizen package: retrying cannot help.
   NO_TIZEN_ASSET: "update_installer_required",

@@ -7,7 +7,7 @@ import { build as esbuildBuild, transform as esbuildTransform } from "esbuild";
 import JSZip from "jszip";
 import { readAppMetadata, syncVersionFiles } from "./appMetadata.mjs";
 import { compatibilityPolicy } from "./compatibilityPolicy.mjs";
-import { writeRuntimeEnvScriptFile } from "./envProperties.mjs";
+import { updateSourceFromEnvScript, writeRuntimeEnvScriptFile } from "./envProperties.mjs";
 import { pruneCssFileForPlatform } from "./pruneCssForPlatform.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -50,6 +50,7 @@ const tizenAppUpdateRequiredFiles = [
   "sdb.cjs",
   "share-file.cjs",
   "sign-in.cjs",
+  "update-source.json",
   "wgt-sign.cjs",
   "wgt-zip.cjs"
 ].map((fileName) => `${tizenAppUpdateRelativeDir}/${fileName}`);
@@ -350,6 +351,23 @@ async function stageTizenEngineFsService() {
   );
 }
 
+// The self-update downloads releases of GITHUB_OWNER/GITHUB_REPO only; the
+// service reads them from the package, never from a caller. They are read
+// from the nuvio.env.js this package carries, so the app's update check and
+// the TV service always name the same repository. A name the service would
+// not accept (release.cjs readRepository) fails the build instead of leaving
+// the TV without an update source.
+async function writeTizenUpdateSource() {
+  const source = updateSourceFromEnvScript(
+    await readFile(path.join(stagingDir, "nuvio.env.js"), "utf8")
+  );
+  await writeFile(
+    path.join(stagingDir, tizenAppUpdateRelativeDir, "update-source.json"),
+    `${JSON.stringify(source)}\n`,
+    "utf8"
+  );
+}
+
 async function stageTizenPluginService({ includeSelfUpdate = false } = {}) {
   await mkdir(path.join(stagingDir, "services"), { recursive: true });
   await Promise.all([
@@ -457,6 +475,7 @@ async function stagePackage({
   } else {
     await cp(path.join(distDir, "nuvio.env.js"), path.join(stagingDir, "nuvio.env.js"));
   }
+  if (includePluginService && includeSelfUpdate) await writeTizenUpdateSource();
 
   if (await pathExists(path.join(distDir, "app.bundle.js.map"))) {
     await cp(path.join(distDir, "app.bundle.js.map"), path.join(stagingDir, "app.bundle.js.map"));
