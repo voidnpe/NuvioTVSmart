@@ -614,6 +614,26 @@ function performFetch(payload, callback, redirects, trace, networkState) {
       .filter(function (address, index, list) {
         return address && list.indexOf(address) === index;
       });
+    var targetPort = Number(parsed.port) || (parsed.protocol === "https:" ? 443 : 80);
+    var ownPort = networkState && networkState.servicePort ? networkState.servicePort() : 0;
+    if (
+      ownPort &&
+      targetPort === ownPort &&
+      resolvedAddresses.some(function (address) {
+        return isLoopbackAddress(address);
+      })
+    ) {
+      // Plugin code must not drive this service's own routes, such as
+      // /app-update, through the fetch proxy.
+      var localServiceError = new Error("Plugins cannot reach Nuvio's local service");
+      emitTrace(
+        trace,
+        "fetch validation failed",
+        Object.assign({}, requestTrace, { error: traceError(localServiceError) })
+      );
+      finish(localServiceError);
+      return;
+    }
     resolvedAddresses = orderResolvedAddresses(networkState, parsed, resolvedAddresses);
     if (!resolvedAddresses.length) {
       var missingAddressError = new Error("DNS lookup returned no address");
@@ -1095,7 +1115,15 @@ function createPluginHttpServer(options) {
   var port = serverOptions.port === undefined ? 2711 : serverOptions.port;
   var logger = serverOptions.logger === undefined ? console : serverOptions.logger;
   var trace = serverOptions.trace;
-  var networkState = { failedRoutes: new Map(), agents: new Map() };
+  var networkState = {
+    failedRoutes: new Map(),
+    agents: new Map(),
+    // The port this service listens on, so plugin fetches cannot reach it.
+    servicePort: function () {
+      var address = server && typeof server.address === "function" ? server.address() : null;
+      return Number((address && address.port) || port) || 0;
+    }
+  };
   var activeRequests = {};
   var inFlightRequests = {};
   var queuedRequests = [];
