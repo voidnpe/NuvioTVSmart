@@ -3298,6 +3298,8 @@
     <string name="library_sort_released_asc">Veröffentlicht</string>
     <string name="stream_resume_from_time">Weiter von %1$s</string>
     <string name="stream_resume_from_percent">Weiter von %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s hat keinen passenden Stream</string>
+    <string name="stream_binge_group_missing_unnamed">Die zuletzt verwendete Quelle hat keinen passenden Stream</string>
     <string name="settings_player_badges_title">Badges im Player</string>
     <string name="settings_player_badges_description">Anzeige von Badges für das gerade abgespielte Video und die ausgewählte Audiospur.</string>
     <string name="settings_player_badges_pack_title">Player-Badge-Paket</string>

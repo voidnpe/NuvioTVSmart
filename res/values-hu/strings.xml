@@ -3336,6 +3336,8 @@ Próbálj meg egy másik forrást. [%1$s]</string>
     <string name="addon_remote_saving">Mentés...</string>
     <string name="addon_remote_save_changes">Változtatások mentése</string>
     <string name="stream_resume_from_percent">Folytatás innen: %1$d%%</string>
+    <string name="stream_binge_group_missing">A(z) %1$s forrásnak nincs megfelelő streamje</string>
+    <string name="stream_binge_group_missing_unnamed">A legutóbb használt forrásnak nincs megfelelő streamje</string>
     <string name="settings_player_badges_title">Jelvények a lejátszóban</string>
     <string name="settings_player_badges_description">Jelvények megjelenítése a lejátszott videóhoz és a kiválasztott hangsávhoz.</string>
     <string name="settings_player_badges_pack_title">Lejátszó jelvénycsomag</string>

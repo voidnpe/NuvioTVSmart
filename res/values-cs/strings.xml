@@ -3298,6 +3298,8 @@
     <string name="library_sort_released_asc">Vydáno</string>
     <string name="stream_resume_from_time">Pokračovat od %1$s</string>
     <string name="stream_resume_from_percent">Pokračovat od %1$d %</string>
+    <string name="stream_binge_group_missing">%1$s nemá žádný odpovídající stream</string>
+    <string name="stream_binge_group_missing_unnamed">Zdroj, který jste použili naposledy, nemá žádný odpovídající stream</string>
     <string name="settings_player_badges_title">Odznaky v přehrávači</string>
     <string name="settings_player_badges_description">Zobrazit označení pro přehrávané video a vybranou zvukovou stopu.</string>
     <string name="settings_player_badges_pack_title">Sada ikon přehrávače</string>

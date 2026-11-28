@@ -3300,6 +3300,8 @@
     <string name="library_sort_released_asc">Випущено ↑</string>
     <string name="stream_resume_from_time">Продовжити з %1$s</string>
     <string name="stream_resume_from_percent">Продовжити з %1$d%</string>
+    <string name="stream_binge_group_missing">У %1$s немає відповідного потоку</string>
+    <string name="stream_binge_group_missing_unnamed">У джерела, яке ви використали минулого разу, немає відповідного потоку</string>
     <string name="settings_player_badges_title">Значки у програвачі</string>
     <string name="settings_player_badges_description">Відображати позначки для відео, що відтворюється, та вибраної аудіодоріжки.</string>
     <string name="settings_player_badges_pack_title">Набір значків для програвача</string>

@@ -3343,6 +3343,8 @@
     <string name="addon_remote_saving">Đang lưu…</string>
     <string name="addon_remote_save_changes">Lưu thay đổi</string>
     <string name="stream_resume_from_percent">Xem tiếp từ %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s không có luồng phù hợp</string>
+    <string name="stream_binge_group_missing_unnamed">Nguồn bạn dùng lần trước không có luồng phù hợp</string>
     <string name="settings_player_badges_title">Biểu tượng trên trình phát</string>
     <string name="settings_player_badges_description">Hiển thị biểu tượng cho video đang phát và bản âm thanh đã chọn.</string>
     <string name="settings_player_badges_pack_title">Bộ biểu tượng trình phát</string>

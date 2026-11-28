@@ -3302,6 +3302,8 @@
     <string name="library_sort_released_asc">公開日 ↑</string>
     <string name="stream_resume_from_time">%1$s から再開</string>
     <string name="stream_resume_from_percent">%1$d%% から再開</string>
+    <string name="stream_binge_group_missing">%1$s には一致するストリームがありません</string>
+    <string name="stream_binge_group_missing_unnamed">前回使ったソースには一致するストリームがありません</string>
     <string name="settings_player_badges_title">プレイヤー内のバッジ</string>
     <string name="settings_player_badges_description">再生中の動画および選択されたオーディオトラックにバッジを表示する。</string>
     <string name="settings_player_badges_pack_title">プレーヤー用バッジパック</string>

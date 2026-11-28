@@ -3321,6 +3321,8 @@
     <string name="library_sort_released_asc">Uitgebracht ↑</string>
     <string name="stream_resume_from_time">Hervatten vanaf %1$s</string>
     <string name="stream_resume_from_percent">Hervatten vanaf %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s heeft geen overeenkomende stream</string>
+    <string name="stream_binge_group_missing_unnamed">De bron die je het laatst gebruikte heeft geen overeenkomende stream</string>
     <string name="settings_player_badges_title">Badges in de speler</string>
     <string name="settings_player_badges_description">Toon badges voor de video die wordt afgespeeld en de geselecteerde audiotrack.</string>
     <string name="settings_player_badges_pack_title">Badgepakket voor de speler</string>

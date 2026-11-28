@@ -3301,6 +3301,8 @@
     <string name="library_sort_released_asc">Objavljeno ↑</string>
     <string name="stream_resume_from_time">Nastavak iz %1$s</string>
     <string name="stream_resume_from_percent">Nastavi od %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s nema odgovarajući strim</string>
+    <string name="stream_binge_group_missing_unnamed">Izvor koji ste poslednji koristili nema odgovarajući strim</string>
     <string name="settings_player_badges_title">Badži u plejeru</string>
     <string name="settings_player_badges_description">Prikaži značke za video koji se reprodukuje i izabranu audio stazu.</string>
     <string name="settings_player_badges_pack_title">Pakovanje znački za pleer</string>
