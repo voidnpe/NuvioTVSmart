@@ -2,6 +2,11 @@
 import * as internals from "./streamScreen.js";
 import { bindCachedBadgeImages } from "../../../core/media/cachedBadgeImages.js";
 
+// Stand-ins for the two parts of the route that a late source changes. The
+// generated text around them is escaped, so it cannot contain a comment.
+const CHIPS_SLOT = "<!--stream-chips-->";
+const LIST_SLOT = "<!--stream-list-->";
+
 export function createStreamScreenMethods09() {
   const {
     Router,
@@ -153,17 +158,17 @@ export function createStreamScreenMethods09() {
                   <div class="stream-route-panel-header">
                     ${resumeLabel ? `<div class="stream-route-resume-label">${escapeHtml(resumeLabel)}</div>` : ""}
                     <div class="stream-route-chip-wrap">
-                      <div class="stream-route-chip-track">${chips}</div>
+                      <div class="stream-route-chip-track">${CHIPS_SLOT}</div>
                     </div>
                   </div>
                   <div class="stream-route-panel">
-                    <div class="stream-route-list">${body}</div>
+                    <div class="stream-route-list">${LIST_SLOT}</div>
                   </div>
                 </div>
               </section>
             </div>`;
 
-      const nextMarkup = `
+      const shellMarkup = `
           <div class="stream-route-shell${shellStableClass}${hasPendingForAllSources ? " is-loading" : ""}">
             <div class="stream-route-backdrop"${safeBackdrop ? ` style="background-image:url('${safeBackdrop}')"` : ""}></div>
             <div class="stream-route-backdrop-dim"></div>
@@ -182,15 +187,45 @@ export function createStreamScreenMethods09() {
       // Keep the exact generated markup. Fixed-width hashes are not sufficient
       // here because stream/addon text is part of the string and collisions could
       // otherwise cause a genuinely changed list to retain stale DOM.
+      const nextMarkup = shellMarkup.replace(CHIPS_SLOT, () => chips).replace(LIST_SLOT, () => body);
       const shellMounted = Boolean(this.container.querySelector(".stream-route-shell"));
       const markupUnchanged = shellMounted && this.renderedMarkup === nextMarkup;
+      // Each settling source renders again, and the difference is almost always
+      // the list, sometimes the source chips. Writing the whole route rebuilt
+      // the backdrop, header and panel too, about 1 s on a 407-source list.
+      // When everything around those two parts is the shell already mounted,
+      // only the changed part is written. Any other difference (the loading
+      // class, the header), or a mounted DOM that other code changed
+      // (renderedMarkup reset), is written whole as before.
+      const previousParts =
+        shellMounted && this.renderedMarkup && this.renderedStreamParts?.markup === this.renderedMarkup ? this.renderedStreamParts : null;
+      const chipTrack = previousParts ? this.container.querySelector(".stream-route-chip-track") : null;
+      const list = previousParts ? this.container.querySelector(".stream-route-list") : null;
+      const patchesInPlace = Boolean(
+        previousParts && previousParts.shellMarkup === shellMarkup && (!shellMarkup.includes(CHIPS_SLOT) || (chipTrack && list))
+      );
 
       if (!markupUnchanged) {
-        this.container.innerHTML = nextMarkup;
+        if (patchesInPlace) {
+          if (previousParts.chips !== chips) {
+            chipTrack.innerHTML = chips;
+          }
+          // A full write gave a fresh chip row scrolled to its start, which
+          // applyFocus then scrolls to a focused chip; keep that behaviour.
+          if (chipTrack && chipTrack.scrollLeft) {
+            chipTrack.scrollLeft = 0;
+          }
+          if (previousParts.body !== body) {
+            list.innerHTML = body;
+          }
+        } else {
+          this.container.innerHTML = nextMarkup;
+        }
         this.renderedMarkup = nextMarkup;
         this.streamFocusDomCache = null;
         this.focusedElement = null;
       }
+      this.renderedStreamParts = { markup: nextMarkup, shellMarkup, chips, body };
 
       this.renderedStreamFocusStreams = filtered;
       this.renderedStreamListStable = stableStreamList;
