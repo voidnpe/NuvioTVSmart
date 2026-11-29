@@ -46,8 +46,10 @@ jobs:
           for WORKFLOW in pr-template-check.yml release-platform-artifacts.yml; do
             gh workflow disable "$WORKFLOW" || true
           done
-          gh run list --status action_required --limit 100 --json databaseId -q '.[].databaseId' |
-            while read -r RUN; do gh run delete "$RUN" || true; done
+          {
+            gh run list --status action_required --limit 100 --json databaseId -q '.[].databaseId'
+            gh run list --workflow pr-template-check.yml --limit 100 --json databaseId -q '.[].databaseId'
+          } | sort -u | while read -r RUN; do gh run delete "$RUN" || true; done
 
   check:
     needs: topics

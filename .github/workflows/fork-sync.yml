@@ -121,6 +121,11 @@ jobs:
                 continue 2
               fi
             done
+            # Already on top of upstream: a rebase would only rewrite dates
+            # and start every check again.
+            if git merge-base --is-ancestor upstream/main "origin/$TOPIC"; then
+              continue
+            fi
             git checkout -q -B "$TOPIC" "origin/$TOPIC"
             for OTHER in $TOPICS; do
               [ "$OTHER" != "$TOPIC" ] && git merge-base --is-ancestor "origin/$OTHER" "$TOPIC" && git branch -f "$OTHER" "origin/$OTHER"
