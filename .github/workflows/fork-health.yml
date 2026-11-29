@@ -25,7 +25,8 @@ env:
 
 concurrency:
   group: fork-health
-  cancel-in-progress: true
+  # A later check waits instead of cancelling this one, so no run ends grey.
+  cancel-in-progress: false
 
 jobs:
   health:

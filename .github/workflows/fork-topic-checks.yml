@@ -2,15 +2,22 @@ name: Fork topic checks
 
 # Fork only. Topic branches are upstream PRs in waiting and do not carry the
 # fork's workflows, so their checks run from here: every topic head gets a
-# "Topic checks" commit status, which its pull request shows.
+# "Topic checks" commit status, which its pull request shows. A push to a
+# topic's pull request checks that topic; the sync and the daily run check
+# them all. Upstream's own pull request workflows are switched off whenever
+# they come back, and their runs removed.
 
 on:
   schedule:
     - cron: "47 5 * * *"
   workflow_dispatch:
   workflow_run:
-    workflows: ["Fork sync"]
+    workflows: ["Fork sync", "PR Template Check", "Release TV Artifacts"]
     types: [completed]
+  # Runs the fork branch's copy of this file; only pull requests from this
+  # repository's own branches are checked (see the job condition).
+  pull_request_target:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -23,6 +30,7 @@ env:
 
 jobs:
   topics:
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     outputs:
       topics: ${{ steps.list.outputs.topics }}
@@ -31,7 +39,23 @@ jobs:
         id: list
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_NAME: ${{ github.event.workflow_run.name }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request_target" ]; then
+            if [[ "$PR_BRANCH" =~ ^(feat|fix|perf|ci)/ ]]; then
+              jq -cn --arg name "$PR_BRANCH" --arg sha "$PR_SHA" '"topics=" + ([{name: $name, sha: $sha}] | tojson)' -r >> "$GITHUB_OUTPUT"
+            else
+              echo "topics=[]" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+          # An upstream workflow that ran again only needs to be quietened.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ] && [ "$RUN_NAME" != "Fork sync" ]; then
+            echo "topics=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           TOPICS=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate \
             -q '[.[] | select(.name | test("^(feat|fix|perf|ci)/")) | {name: .name, sha: .commit.sha}]' | jq -cs 'add // []')
           echo "topics=$TOPICS" >> "$GITHUB_OUTPUT"
@@ -49,6 +73,7 @@ jobs:
           {
             gh run list --status action_required --limit 100 --json databaseId -q '.[].databaseId'
             gh run list --workflow pr-template-check.yml --limit 100 --json databaseId -q '.[].databaseId'
+            gh run list --workflow release-platform-artifacts.yml --limit 100 --json databaseId -q '.[].databaseId'
           } | sort -u | while read -r RUN; do gh run delete "$RUN" || true; done
 
   check:
