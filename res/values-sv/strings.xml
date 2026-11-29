@@ -906,6 +906,10 @@
     <string name="update_installer_required">Använd Nuvio TV Installer för att uppdatera appen på TV:n.</string>
     <string name="update_release_notes">Nyheter</string>
     <string name="update_release_notes_unavailable">Ingen versionsbeskrivning är tillgänglig.</string>
+    <string name="update_release_notes_changes">Ändringar</string>
+    <string name="update_release_notes_upstream">Från NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">Och %1$d ändring till</string>
+    <string name="update_release_notes_more_other">Och %1$d ändringar till</string>
     <string name="update_downloading">Laddar ner uppdatering</string>
     <string name="update_download">Ladda ner</string>
     <string name="update_downloading_ellipsis">Laddar ner…</string>
