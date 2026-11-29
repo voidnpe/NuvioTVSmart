@@ -226,7 +226,11 @@ class WatchedTitleStateRepository {
         return;
       }
       seenCatalogKeys.add(key);
-      catalogSeries.push({ ...item, id: contentId });
+      // Only read from here on: copied (every property, through the bundle's
+      // spread helper on older TV engines) only when the id needs trimming.
+      // Copying each catalog item took most of a second on a QN90C per Home
+      // load.
+      catalogSeries.push(item.id === contentId ? item : { ...item, id: contentId });
     });
     if (!catalogSeries.length) {
       return base;
