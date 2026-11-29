@@ -105,6 +105,7 @@ function buildConfigXml({
   version,
   includeEngineFsService,
   includePluginService,
+  includeSelfUpdate = false,
   serviceMetadataXml = ""
 }) {
   const engineFsServiceId = `${packageId}.EngineFsService`;
@@ -115,6 +116,11 @@ function buildConfigXml({
     : "";
   const applicationLaunchPrivilege = hasLocalService
     ? '  <tizen:privilege name="http://tizen.org/privilege/application.launch"/>\n'
+    : "";
+  // The self-update reads the Plugin Service's secret from the app's
+  // private folder (tizen.filesystem "wgt-private", tizenAppUpdate.js).
+  const filesystemReadPrivilege = includeSelfUpdate
+    ? '  <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>\n'
     : "";
   const serviceMetadata = serviceMetadataXml ? `\n    ${serviceMetadataXml}` : "";
   const engineFsService = includeEngineFsService
@@ -148,7 +154,7 @@ ${serviceFeature}  <icon src="icon.png"/>
   <name>${appName}</name>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
   <tizen:privilege name="http://tizen.org/privilege/unlimitedstorage"/>
-${applicationLaunchPrivilege}  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+${applicationLaunchPrivilege}${filesystemReadPrivilege}  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
 ${engineFsService}${pluginService}  <tizen:profile name="tv-samsung"/>
   <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto"/>
@@ -419,6 +425,7 @@ async function stagePackage({
         version,
         includeEngineFsService,
         includePluginService,
+        includeSelfUpdate,
         serviceMetadataXml
       }),
       "utf8"
