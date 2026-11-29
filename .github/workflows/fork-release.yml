@@ -75,20 +75,21 @@ jobs:
           git push origin HEAD:fork "$VERSION"
           # One line per topic merged since the last fork release (its pull
           # request's title), the TV shows these notes in its update dialog.
+          # A topic counts when its pull request's head is new in this
+          # release, so stacked topics merged through another one count too.
           {
             echo "## Changes"
-            git log --first-parent --merges --format='%s' ${PREVIOUS:+$PREVIOUS..}HEAD | while read -r SUBJECT; do
-              BRANCH=$(printf '%s' "$SUBJECT" | sed -n "s/^Merge branch '\([^']*\)'.*/\1/p")
-              if [ -n "$BRANCH" ]; then
-                TITLE=$(gh pr list --head "$BRANCH" --state all --json title -q '.[0].title' 2>/dev/null)
-                # Written for the person at the TV: no commit type, a capital
-                # letter, and no characters Markdown would take as markup.
-                TITLE=$(printf '%s' "${TITLE:-$BRANCH}" | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/[_*`]/ /g' | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }')
-                echo "- $TITLE"
-              else
-                echo "- Changes from NuvioTVSmart upstream"
-              fi
+            gh pr list --state all --limit 500 --json headRefOid,title -q '.[] | "\(.headRefOid) \(.title)"' | while read -r SHA TITLE; do
+              git merge-base --is-ancestor "$SHA" HEAD 2>/dev/null || continue
+              if [ -n "$PREVIOUS" ] && git merge-base --is-ancestor "$SHA" "$PREVIOUS"; then continue; fi
+              # Written for the person at the TV: no commit type, a capital
+              # letter, and no characters Markdown would take as markup.
+              printf '%s' "$TITLE" | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/[_*`]/ /g' | awk '{ print "- " toupper(substr($0, 1, 1)) substr($0, 2) }'
             done | sort -u
+            UPSTREAM_MERGED=$(git merge-base HEAD origin/main)
+            if [ -z "$PREVIOUS" ] || ! git merge-base --is-ancestor "$UPSTREAM_MERGED" "$PREVIOUS"; then
+              echo "- Changes from NuvioTVSmart upstream"
+            fi
           } > release-notes.md
 
       # No backend settings: a TV keeps its own (nuvioRuntimeEnvV1).
