@@ -1,0 +1,107 @@
+name: Fork health
+
+# Fork only. Watches the whole chain, upstream -> fork -> release -> TV, and
+# keeps one issue open while anything is behind or broken: upstream not
+# merged, app changes no release carries, a release without its package, a
+# topic not on upstream or failing its checks, a fork workflow that failed.
+# The issue closes itself once everything is healthy again.
+
+on:
+  schedule:
+    - cron: "37 */6 * * *"
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Fork sync", "Fork release", "Fork topic checks"]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+  statuses: read
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+concurrency:
+  group: fork-health
+  cancel-in-progress: true
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: fork
+          fetch-depth: 0
+
+      - name: Check the chain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : > "$RUNNER_TEMP/problems"
+          problem() { echo "- $1" >> "$RUNNER_TEMP/problems"; }
+          NOW=$(date +%s)
+          age() { echo $(( NOW - $(git log -1 --format=%ct "$1") )); }
+
+          # Upstream: merged within twelve hours (the sync runs every three).
+          git fetch --no-tags https://github.com/NuvioMedia/NuvioTVSmart.git main
+          UPSTREAM=$(git rev-parse FETCH_HEAD)
+          if ! git merge-base --is-ancestor "$UPSTREAM" origin/fork && [ "$(age "$UPSTREAM")" -gt 43200 ]; then
+            problem "Upstream main $(git rev-parse --short "$UPSTREAM") is not merged into fork after $(( $(age "$UPSTREAM") / 3600 )) h."
+          fi
+
+          # Release: every app change on fork is in one (an hour of grace
+          # for a release still building), and the release has its package.
+          LATEST=$(git tag --merged origin/fork --sort=-creatordate --list '[0-9]*.[0-9]*.[0-9]*' | head -1)
+          if [ -z "$LATEST" ]; then
+            problem "No fork release yet."
+          else
+            if ! git diff --quiet "$LATEST" origin/fork -- . ':(exclude).github' ':(exclude)docs' ':(exclude)*.md' &&
+              [ "$(age origin/fork)" -gt 3600 ]; then
+              problem "fork has app changes that release $LATEST does not carry."
+            fi
+            gh release view "$LATEST" --json assets -q '.assets[].name' | grep -q '\.wgt$' ||
+              problem "Release $LATEST has no .wgt package."
+          fi
+
+          # Topics: on upstream's main and passing their checks (three hours
+          # of grace after a push, while the checks run).
+          for TOPIC in $(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/feat/*' 'refs/remotes/origin/fix/*' 'refs/remotes/origin/perf/*' 'refs/remotes/origin/ci/*'); do
+            git merge-base --is-ancestor origin/main "origin/$TOPIC" || problem "Topic $TOPIC is not on upstream's main."
+            [ "$(age "origin/$TOPIC")" -lt 10800 ] && continue
+            STATE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(git rev-parse "origin/$TOPIC")/status" \
+              -q '[.statuses[] | select(.context == "Topic checks")][0].state // "missing"')
+            [ "$STATE" = "success" ] || problem "Topic $TOPIC: Topic checks $STATE."
+          done
+
+          # The fork's own workflows: their latest finished run.
+          for WORKFLOW in fork-sync.yml fork-release.yml fork-topic-checks.yml; do
+            RESULT=$(gh run list --workflow "$WORKFLOW" --status completed --limit 1 --json conclusion,url -q '.[0] | "\(.conclusion) \(.url)"')
+            case "$RESULT" in
+              success* | skipped* | cancelled* | "") ;;
+              *) problem "Last $WORKFLOW run: $RESULT" ;;
+            esac
+          done
+          cat "$RUNNER_TEMP/problems"
+
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Fork health needs a hand"
+          NUMBER=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number -q '.[0].number')
+          if [ -s "$RUNNER_TEMP/problems" ]; then
+            BODY=$(printf 'Checked %s:\n\n%s\n\nRun: %s\n' "$(date -u '+%F %H:%M UTC')" "$(cat "$RUNNER_TEMP/problems")" "$RUN_URL")
+            if [ -n "$NUMBER" ]; then
+              gh issue edit "$NUMBER" --body "$BODY"
+            else
+              gh issue create --title "$TITLE" --body "$BODY"
+            fi
+            exit 1
+          elif [ -n "$NUMBER" ]; then
+            gh issue close "$NUMBER" --comment "Healthy again: $RUN_URL"
+          fi

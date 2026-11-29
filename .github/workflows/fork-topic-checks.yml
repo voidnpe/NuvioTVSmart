@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TOPICS=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate \
-            -q '[.[] | select(.name | test("^(feat|fix|ci)/")) | {name: .name, sha: .commit.sha}]' | jq -cs 'add // []')
+            -q '[.[] | select(.name | test("^(feat|fix|perf|ci)/")) | {name: .name, sha: .commit.sha}]' | jq -cs 'add // []')
           echo "topics=$TOPICS" >> "$GITHUB_OUTPUT"
 
       # The sync's topic pushes enable upstream's workflows again and leave

@@ -6,7 +6,8 @@ name: Fork sync
 
 on:
   schedule:
-    - cron: "17 5 * * *"
+    # Every three hours: a merged upstream change reaches the TV the same day.
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -113,7 +114,7 @@ jobs:
             done
             return 1
           }
-          TOPICS=$(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/feat/*' 'refs/remotes/origin/fix/*' 'refs/remotes/origin/ci/*')
+          TOPICS=$(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/feat/*' 'refs/remotes/origin/fix/*' 'refs/remotes/origin/perf/*' 'refs/remotes/origin/ci/*')
           for TOPIC in $TOPICS; do
             # A topic stacked on another one moves with it (--update-refs).
             for OTHER in $TOPICS; do
