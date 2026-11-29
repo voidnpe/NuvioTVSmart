@@ -540,3 +540,39 @@ test("Try again starts a service that never answered again, Close tells a runnin
   assert.ok(page.requests.includes("POST http://127.0.0.1:2713/close?token="));
   assert.equal(page.starts.at(-1), "exit");
 });
+
+test("a plan that already succeeded is not run again", () =>
+  withPlan(basePlan, async (paths, plan) => {
+    mkdirSync(path.dirname(paths.result), { recursive: true });
+    writeFileSync(
+      paths.result,
+      JSON.stringify({ packageId: "NuvioTV001", planId: plan.planId, ok: true, at: Date.now() })
+    );
+    // The staged package is gone after a successful install.
+    rmSync(plan.stagedPath, { force: true });
+    const sdb = fakeSdb();
+    const updater = makeUpdater({ sdb, paths, setTimeout: () => {} });
+    updater.run();
+    await settle(updater, "done");
+    assert.deepEqual(sdb.commands, []);
+    assert.equal(JSON.parse(readFileSync(paths.result, "utf8")).ok, true, "the result is kept");
+  }));
+
+test("a second instance of the Updater service, without the port, runs nothing", async () => {
+  const http = await import("node:http");
+  const { createRequire } = await import("node:module");
+  const require = createRequire(import.meta.url);
+  const holder = http.createServer(() => {});
+  await new Promise((resolve) => holder.listen(0, resolve));
+  const port = holder.address().port;
+  const service = require("../services/tizen/app-update/helper/service.cjs");
+  let runs = 0;
+  try {
+    service.start({ updater: { run: () => (runs += 1), handle: () => {} }, port });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(runs, 0, "the port belongs to the instance that runs the plan");
+  } finally {
+    service.onStop?.();
+    holder.close();
+  }
+});
