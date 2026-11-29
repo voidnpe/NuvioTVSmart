@@ -72,5 +72,10 @@ export async function takeSelfUpdateOutcome({
   // The snapshot was taken after the mark, so a restore brings it back.
   store.remove(UPDATE_PENDING_TAG_KEY);
   store.set(UPDATE_INSTALL_SEEN_KEY, true);
+  // Without the mark this start did not follow an update it handed off: a
+  // fresh install (after an earlier update of this package failed, say)
+  // must not report that failure as its own. A success is still told, as
+  // after a replace whose data did not come back.
+  if (!pending && result && !result.ok) return null;
   return result;
 }
