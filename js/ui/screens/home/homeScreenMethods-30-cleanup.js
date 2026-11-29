@@ -165,6 +165,8 @@ export function createHomeScreenMethods30() {
       this.homeLazyImageHydrationNeedsFullScan = false;
       this.homeLazyImageHydrationNeedsIndexRefresh = false;
       this.homeLazyImageHydrationIndex = null;
+      this.homeLazyImageEntriesByRow = null;
+      this.homeLazyImageEntriesIndexRef = null;
       this.lastHomeLazyImageHydrationAnchorRow = null;
       this.lastDirectionalKeyAtByDirection = {};
       this.homeTruncationScope = null;
@@ -219,6 +221,7 @@ export function createHomeScreenMethods30() {
         // Without a retained DOM the cards are about to be discarded: hand the
         // painted urls back, then drop the workers and every blob they produced.
         this.releaseAllHomeLazyImages();
+        this.hydratedHomeLazyRows = null;
         resetHomeArtworkRescaler();
         resetHeroLogoRescaleCache();
         this.homeDomPreserved = false;
