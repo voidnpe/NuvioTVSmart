@@ -44,6 +44,7 @@ const tizenAppUpdateRequiredFiles = [
   "helper/service.cjs",
   "identity.cjs",
   "pkcs12.cjs",
+  "private-data.cjs",
   "readiness.cjs",
   "release.cjs",
   "samsung-cert.cjs",
