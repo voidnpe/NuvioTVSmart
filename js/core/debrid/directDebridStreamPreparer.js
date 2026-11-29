@@ -85,7 +85,8 @@ export function prioritizeDirectDebridCandidates(
     season = null,
     episode = null,
     playerSettings = {},
-    installedAddonNames = new Set()
+    installedAddonNames = new Set(),
+    settings = undefined
   } = {}
 ) {
   const normalizedLimit = Math.max(0, Math.trunc(Number(limit || 0)));
@@ -93,7 +94,9 @@ export function prioritizeDirectDebridCandidates(
   const seen = new Set();
   const candidates = (Array.isArray(streams) ? streams : [])
     .filter((stream) => !playableStreamUrl(stream))
-    .filter((stream) => DirectDebridResolver.canResolveStream(stream, { season, episode }))
+    .filter((stream) =>
+      DirectDebridResolver.canResolveStream(stream, { season, episode, settings })
+    )
     .filter((stream) => {
       const key = directDebridPreparationKey(stream);
       if (seen.has(key)) return false;
@@ -173,6 +176,7 @@ export const DirectDebridStreamPreparer = {
       return;
     }
     const candidates = prioritizeDirectDebridCandidates(streams, {
+      settings,
       limit,
       season,
       episode,

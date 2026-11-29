@@ -388,8 +388,12 @@ function withResolvedUrl(stream = {}, result) {
 }
 
 export const DirectDebridResolver = {
-  canResolveStream(stream = {}, { season = null, episode = null } = {}) {
-    const settings = DebridSettingsStore.get();
+  // Callers checking a whole list pass the settings they read once: each read
+  // clones the profile's settings from storage.
+  canResolveStream(
+    stream = {},
+    { season = null, episode = null, settings = DebridSettingsStore.get() } = {}
+  ) {
     if (!settings.enabled) {
       return false;
     }
@@ -417,8 +421,10 @@ export const DirectDebridResolver = {
     return Boolean(DebridProviders.apiKeyFor(settings, provider.id));
   },
 
-  shouldListStream(stream = {}) {
-    return Boolean(getStreamUrl(stream) || stream.ytId || this.canResolveStream(stream));
+  shouldListStream(stream = {}, settings = undefined) {
+    return Boolean(
+      getStreamUrl(stream) || stream.ytId || this.canResolveStream(stream, { settings })
+    );
   },
 
   cachedPlayableStream(stream = {}, { season = null, episode = null } = {}) {
