@@ -322,6 +322,15 @@ export function createHomeScreenMethods23() {
           incremental: canUpdateInPlace,
           focusedNode: liveFocusedNode
         });
+        if (!updatedInPlace) {
+          // Every card was replaced; the focused one may have been drawn expanded.
+          this.expandedPosterCards?.clear();
+          if (expandFocusedPoster) {
+            this.container
+              .querySelectorAll(".home-main .home-poster-card.is-expanded")
+              .forEach((card) => this.trackExpandedPosterCard(card));
+          }
+        }
         if (updatedInPlace && legacyRowsPayload && this.homeRowWindow) {
           // A parked row rewritten in place keeps its old pinned height (a Grid
           // section can change its number of lines): measure it again, the window
