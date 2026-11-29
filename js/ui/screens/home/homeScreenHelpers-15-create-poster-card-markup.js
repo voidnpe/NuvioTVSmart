@@ -195,6 +195,7 @@ import { buildLazyImageAttributes } from "./homeScreenHelpers-14-get-home-grid-c
 import { normalizeCatalogItem } from "./homeScreenHelpers-08-partition-continue-watching-rows.js";
 import {
   normalizeTmdbBackdropUrl,
+  normalizeTmdbCardBackdropUrl,
   normalizeTmdbPosterUrl,
   preferredTmdbCardPosterSize,
   TMDB_CARD_POSTER_SIZE
@@ -330,7 +331,11 @@ export function createPosterCardMarkup(
     ? landscapeVisualSrc
     : firstNonEmpty(normalized.poster, normalized.thumbnail, preferredLandscapePosterSrc, normalized.backdrop, normalized.backdropUrl);
   const backdropSrc = normalizeTmdbBackdropUrl(rawBackdropSrc);
-  const posterSrc = useLandscapePoster ? backdropSrc : normalizeTmdbPosterUrl(rawPosterSrc, cardPosterSize);
+  // The card itself takes a card-sized backdrop; data-backdrop-src and the
+  // expanded art keep the hero size.
+  const posterSrc = useLandscapePoster
+    ? normalizeTmdbCardBackdropUrl(rawBackdropSrc)
+    : normalizeTmdbPosterUrl(rawPosterSrc, cardPosterSize);
   const expandedVisualSrc = firstNonEmpty(backdropSrc, posterSrc);
   const expandedClass = isExpanded ? " is-expanded" : "";
   const landscapeClass = useLandscapePoster ? " is-landscape" : "";
@@ -375,7 +380,7 @@ export function createPosterCardMarkup(
       <div class="home-poster-frame">
         ${
           !isLoading && posterSrc
-            ? `<img class="content-poster" ${buildLazyImageAttributes(posterSrc, { defer: deferPosterImages })} alt="" data-original-poster="${escapeAttribute((useLandscapePoster ? normalized.rawLandscapePosterUrl : normalized.rawPosterUrl) || "")}" />`
+            ? `<img class="content-poster" ${buildLazyImageAttributes(posterSrc, { defer: deferPosterImages })} alt="" data-original-poster="${escapeAttribute((useLandscapePoster ? normalized.rawLandscapePosterUrl || (posterSrc !== backdropSrc ? backdropSrc : "") : normalized.rawPosterUrl) || "")}" />`
             : '<div class="content-poster placeholder"></div>'
         }
         ${

@@ -50,6 +50,25 @@ export function normalizeTmdbBackdropUrl(value) {
   return normalized.replace(/(\/t\/p\/)(?:original|w780)\//i, "$1w1280/");
 }
 
+// Landscape and Continue Watching cards paint their backdrop at most 558x315
+// (the widest card setting). At one device pixel per CSS pixel TMDB's w780
+// and TheTVDB's 640x360 background thumbnail cover that for a third of
+// w1280's pixels. The hero, detail and expanded poster keep w1280.
+const THETVDB_BACKGROUND_PATH_PATTERN = /\/(?:fanart|backgrounds)\//i;
+
+export function normalizeTmdbCardBackdropUrl(value) {
+  const normalized = normalizeTmdbBackdropUrl(value);
+  if (preferredTmdbCardPosterSize() !== TMDB_SMALL_CARD_POSTER_SIZE) {
+    return normalized;
+  }
+  if (TMDB_IMAGE_HOST_PATTERN.test(normalized)) {
+    return normalized.replace(/(\/t\/p\/)w1280\//i, "$1w780/");
+  }
+  return THETVDB_BACKGROUND_PATH_PATTERN.test(normalized)
+    ? thetvdbThumbnailUrl(normalized)
+    : normalized;
+}
+
 // Addon metas (AIOMetadata, ...) hand the hero logo over as the TMDB original,
 // which is often a multi-megapixel PNG: the TV decodes all of it to paint a
 // 440x200 box. w500 is TMDB's largest logo size and what Android TV's Coil
