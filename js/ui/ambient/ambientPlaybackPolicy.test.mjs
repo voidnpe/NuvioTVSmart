@@ -27,3 +27,26 @@ test("a trailer that has looped no longer counts as playing", () => {
     false
   );
 });
+
+test("each screen's trailer lists are looked up once and stay live", () => {
+  const videos = [];
+  const frames = [];
+  let lookups = 0;
+  const container = {
+    // Live lists, as the DOM's: the same arrays change as trailers come and go.
+    getElementsByClassName: (name) => {
+      lookups += 1;
+      return name === "home-inline-trailer-video" ? videos : frames;
+    },
+    querySelectorAll: () => assert.fail("no selector query on every tick")
+  };
+  const screen = { container };
+  assert.equal(isAmbientTrailerPlaying(screen), false);
+  videos.push(video());
+  assert.equal(isAmbientTrailerPlaying(screen), true);
+  videos.length = 0;
+  frames.push(frame({ ambientTrailerPlaying: "true" }));
+  assert.equal(isAmbientTrailerPlaying(screen), true);
+  for (let tick = 0; tick < 10; tick += 1) isAmbientTrailerPlaying(screen);
+  assert.equal(lookups, 2);
+});
