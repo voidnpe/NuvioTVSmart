@@ -102,6 +102,26 @@
   margin: 8px 0 4px;
 }
 
+/* Several pending releases: each one's lines under its version, set like the
+   dialog's own version label, then the count of older lines left out. */
+.app-update-notes-version {
+  color: #b3b3b3;
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 2px;
+  opacity: 0.8;
+  margin: 28px 0 6px;
+}
+
+.app-update-notes-version:first-child {
+  margin-top: 0;
+}
+
+.app-update-notes-more {
+  margin-top: 20px;
+}
+
 .app-update-notes-paragraph + .app-update-notes-paragraph,
 .app-update-notes-bullet + .app-update-notes-paragraph,
 .app-update-notes-heading + .app-update-notes-paragraph {

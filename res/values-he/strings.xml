@@ -1996,6 +1996,11 @@
     <string name="update_installer_required">יש להשתמש ב-Nuvio TV Installer כדי לעדכן את האפליקציה בטלוויזיה.</string>
     <string name="update_release_notes">הערות גרסה</string>
     <string name="update_release_notes_unavailable">אין תיאור גרסה זמין.</string>
+    <string name="update_release_notes_changes">שינויים</string>
+    <string name="update_release_notes_upstream">מ-NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">ועוד שינוי אחד</string>
+    <string name="update_release_notes_more_two">ועוד שני שינויים</string>
+    <string name="update_release_notes_more_other">ועוד %1$d שינויים</string>
     <string name="update_downloading">מוריד עדכון</string>
     <string name="update_download">הורדה</string>
     <string name="update_downloading_ellipsis">מוריד…</string>

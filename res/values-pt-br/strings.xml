@@ -1736,6 +1736,11 @@
     <string name="update_installer_required">Use o Nuvio TV Installer para atualizar o app na TV.</string>
     <string name="update_release_notes">Notas de versão</string>
     <string name="update_release_notes_unavailable">Nenhuma descrição da versão está disponível.</string>
+    <string name="update_release_notes_changes">Alterações</string>
+    <string name="update_release_notes_upstream">Do NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">E mais %1$d alteração</string>
+    <string name="update_release_notes_more_many">E mais %1$d alterações</string>
+    <string name="update_release_notes_more_other">E mais %1$d alterações</string>
     <string name="update_downloading">Baixando atualização</string>
     <string name="update_download">Baixar</string>
     <string name="update_downloading_ellipsis">Baixando…</string>

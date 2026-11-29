@@ -1604,6 +1604,10 @@
     <string name="update_installer_required">TV’nizdeki uygulamayı güncellemek için Nuvio TV Installer’ı kullanın.</string>
     <string name="update_release_notes">Sürüm notları</string>
     <string name="update_release_notes_unavailable">Sürüm açıklaması mevcut değil.</string>
+    <string name="update_release_notes_changes">Değişiklikler</string>
+    <string name="update_release_notes_upstream">NuvioTVSmart\'tan</string>
+    <string name="update_release_notes_more_one">Ve %1$d değişiklik daha</string>
+    <string name="update_release_notes_more_other">Ve %1$d değişiklik daha</string>
     <string name="update_downloading">İndiriliyor</string>
     <string name="update_download">İndir</string>
     <string name="update_downloading_ellipsis">İndiriliyor…</string>

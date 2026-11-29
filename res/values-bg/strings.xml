@@ -3008,6 +3008,10 @@
     <string name="update_installer_required">Използвайте Nuvio TV Installer, за да актуализирате приложението на телевизора си.</string>
     <string name="update_release_notes">Бележки по изданието</string>
     <string name="update_release_notes_unavailable">Няма налично описание на версията.</string>
+    <string name="update_release_notes_changes">Промени</string>
+    <string name="update_release_notes_upstream">От NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">И още %1$d промяна</string>
+    <string name="update_release_notes_more_other">И още %1$d промени</string>
     <string name="update_available">Налична е актуализация</string>
     <string name="update_downloading_progress">Изтегляне на %1$d%%</string>
     <string name="update_preparing_download">Подготовка за изтегляне</string>

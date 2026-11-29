@@ -1561,6 +1561,9 @@
     <string name="update_installer_required">请使用 Nuvio TV Installer 更新电视上的应用。</string>
     <string name="update_release_notes">发行说明</string>
     <string name="update_release_notes_unavailable">暂无版本说明。</string>
+    <string name="update_release_notes_changes">更改</string>
+    <string name="update_release_notes_upstream">来自 NuvioTVSmart</string>
+    <string name="update_release_notes_more_other">以及另外 %1$d 项更改</string>
     <string name="update_downloading">正在下载更新</string>
     <string name="update_download">下载</string>
     <string name="update_downloading_ellipsis">下载中…</string>

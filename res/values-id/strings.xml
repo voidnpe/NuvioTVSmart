@@ -1644,6 +1644,9 @@
     <string name="update_installer_required">Gunakan Nuvio TV Installer untuk memperbarui aplikasi di TV Anda.</string>
     <string name="update_release_notes">Catatan rilis</string>
     <string name="update_release_notes_unavailable">Deskripsi rilis tidak tersedia.</string>
+    <string name="update_release_notes_changes">Perubahan</string>
+    <string name="update_release_notes_upstream">Dari NuvioTVSmart</string>
+    <string name="update_release_notes_more_other">Dan %1$d perubahan lainnya</string>
     <string name="update_downloading">Mengunduh pembaruan</string>
     <string name="update_download">Unduh</string>
     <string name="update_downloading_ellipsis">Mengunduh…</string>

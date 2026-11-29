@@ -752,6 +752,9 @@
     <string name="update_installer_required">Dùng Nuvio TV Installer để cập nhật ứng dụng trên TV.</string>
     <string name="update_release_notes">Ghi chú phát hành</string>
     <string name="update_release_notes_unavailable">Không có mô tả bản phát hành.</string>
+    <string name="update_release_notes_changes">Thay đổi</string>
+    <string name="update_release_notes_upstream">Từ NuvioTVSmart</string>
+    <string name="update_release_notes_more_other">Và %1$d thay đổi khác</string>
     <string name="update_downloading">Đang tải xuống bản cập nhật</string>
     <string name="update_unknown_sources">Cho phép cài đặt từ nguồn không xác định để tiếp tục.</string>
     <string name="account_title">Tài khoản</string>

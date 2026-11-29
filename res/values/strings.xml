@@ -2036,6 +2036,10 @@
     <string name="update_installing_ellipsis">Installing…</string>
     <string name="update_release_notes">Release notes</string>
     <string name="update_release_notes_unavailable">No release description is available.</string>
+    <string name="update_release_notes_changes">Changes</string>
+    <string name="update_release_notes_upstream">From NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">And %1$d more change</string>
+    <string name="update_release_notes_more_other">And %1$d more changes</string>
     <string name="update_downloading">Downloading update</string>
     <string name="update_download">Download</string>
     <string name="update_downloading_ellipsis">Downloading…</string>

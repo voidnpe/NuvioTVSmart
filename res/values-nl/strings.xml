@@ -728,6 +728,10 @@
 <string name="update_installer_required">Gebruik Nuvio TV Installer om de app op je tv bij te werken.</string>
 <string name="update_release_notes">Releaseopmerkingen</string>
 <string name="update_release_notes_unavailable">Er is geen releasebeschrijving beschikbaar.</string>
+<string name="update_release_notes_changes">Wijzigingen</string>
+<string name="update_release_notes_upstream">Van NuvioTVSmart</string>
+<string name="update_release_notes_more_one">En nog %1$d wijziging</string>
+<string name="update_release_notes_more_other">En nog %1$d wijzigingen</string>
     <string name="update_downloading">Update downloaden</string>
     <string name="update_unknown_sources">Sta installaties van onbekende bronnen toe om door te gaan.</string>
     <string name="account_title">Account</string>

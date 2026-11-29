@@ -1996,6 +1996,11 @@
     <string name="update_installer_required">Koristite instalacijski program za TVNuvioza ažuriranje aplikacije na vašem televizoru.</string>
     <string name="update_release_notes">Bilješke o izdanju</string>
     <string name="update_release_notes_unavailable">Opis izdanja nije dostupan.</string>
+    <string name="update_release_notes_changes">Promjene</string>
+    <string name="update_release_notes_upstream">Iz NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">I još %1$d promjena</string>
+    <string name="update_release_notes_more_few">I još %1$d promjene</string>
+    <string name="update_release_notes_more_other">I još %1$d promjena</string>
     <string name="update_downloading">Preuzimanje ažuriranja</string>
     <string name="update_download">Preuzmi</string>
     <string name="update_downloading_ellipsis">Preuzimanje…</string>

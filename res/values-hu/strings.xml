@@ -1982,6 +1982,10 @@
     <string name="update_installer_required">A TV-n lévő alkalmazás frissítéséhez használd a Nuvio TV Installert.</string>
     <string name="update_release_notes">Kiadási jegyzetek</string>
     <string name="update_release_notes_unavailable">Nem érhető el kiadási leírás.</string>
+    <string name="update_release_notes_changes">Változások</string>
+    <string name="update_release_notes_upstream">A NuvioTVSmartból</string>
+    <string name="update_release_notes_more_one">És még %1$d változás</string>
+    <string name="update_release_notes_more_other">És még %1$d változás</string>
     <string name="update_downloading">Frissítés letöltése</string>
     <string name="update_download">Letöltés</string>
     <string name="update_downloading_ellipsis">Letöltés\u2026</string>

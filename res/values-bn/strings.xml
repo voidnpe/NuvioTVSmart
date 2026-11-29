@@ -2006,6 +2006,10 @@
     <string name="update_installer_required">Nuvio TV ইনস্টলার ব্যবহার করে আপনার টিভিতে অ্যাপটি আপডেট করুন।</string>
     <string name="update_release_notes">রিলিজ নোট</string>
     <string name="update_release_notes_unavailable">কোনো রিলিজ বিবরণ উপলব্ধ নেই।</string>
+    <string name="update_release_notes_changes">পরিবর্তন</string>
+    <string name="update_release_notes_upstream">NuvioTVSmart থেকে</string>
+    <string name="update_release_notes_more_one">এবং আরও %1$dটি পরিবর্তন</string>
+    <string name="update_release_notes_more_other">এবং আরও %1$dটি পরিবর্তন</string>
     <string name="update_downloading">আপডেট ডাউনলোড হচ্ছে</string>
     <string name="update_download">ডাউনলোড</string>
     <string name="update_downloading_ellipsis">ডাউনলোড হচ্ছে…</string>
