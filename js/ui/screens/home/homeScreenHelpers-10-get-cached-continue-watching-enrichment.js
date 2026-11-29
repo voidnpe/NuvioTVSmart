@@ -499,17 +499,28 @@ export function buildSidebarProfileSignature(profile = null) {
   ].join("|");
 }
 
+// Hero scheduling compares the same hero objects several times per focus move;
+// each identity used to normalize (copy) the whole item again. Items are
+// replaced, not edited, when their data changes, so an object keeps its identity.
+const heroIdentities = new WeakMap();
+
 export function buildHeroIdentity(item = null) {
-  const normalized = isCollectionFolderItem(item) ? normalizeCollectionFolderItem(item) : normalizeCatalogItem(item || null, "movie");
-  if (!normalized) {
-    return "";
+  if (item && typeof item === "object" && heroIdentities.has(item)) {
+    return heroIdentities.get(item);
   }
-  return [
-    normalized.id || normalized.videoId || normalized.contentId || normalized.title || normalized.name || "",
-    normalized.type || normalized.apiType || "",
-    normalized.season ?? "",
-    normalized.episode ?? ""
-  ].join("|");
+  const normalized = isCollectionFolderItem(item) ? normalizeCollectionFolderItem(item) : normalizeCatalogItem(item || null, "movie");
+  const identity = normalized
+    ? [
+        normalized.id || normalized.videoId || normalized.contentId || normalized.title || normalized.name || "",
+        normalized.type || normalized.apiType || "",
+        normalized.season ?? "",
+        normalized.episode ?? ""
+      ].join("|")
+    : "";
+  if (item && typeof item === "object") {
+    heroIdentities.set(item, identity);
+  }
+  return identity;
 }
 
 export function hideHomeHeroRatings() {
