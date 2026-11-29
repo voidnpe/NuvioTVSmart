@@ -471,3 +471,78 @@ test("lazy hydration completes all rescaler geometry reads before mutating image
     "all rect and fit reads must precede DOM attribute mutations"
   );
 });
+
+test("with an observer on the row scroller, eviction releases far rows without measuring any", () => {
+  const context = buildHome();
+  const observers = [];
+  context.IntersectionObserver = class {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = new Set();
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe(target) {
+      this.observed.add(target);
+    }
+    disconnect() {
+      this.disconnected = true;
+    }
+    report(target, isIntersecting) {
+      this.callback([{ target, isIntersecting }]);
+    }
+  };
+  const near = makeRow(context, { top: 100 });
+  const far = makeRow(context, { top: 9000 });
+  const unseen = makeRow(context, { top: 9000 });
+  const focused = makeRow(context, { top: 9000 });
+  let measured = 0;
+  [near, far, unseen, focused].forEach((row) => {
+    row.getBoundingClientRect = () => {
+      measured += 1;
+      return { top: row.top, bottom: row.top + 338, left: 0, right: 1920 };
+    };
+  });
+  const images = [near, far, unseen, focused].map((row, index) =>
+    makeImage(context, { row, src: `https://art/${index}.jpg` })
+  );
+  const screen = makeScreen(context, { rows: [near, far, unseen, focused], images });
+  screen.homeRowWindowRoot = {
+    id: "rows-viewport",
+    getBoundingClientRect: () => ({ top: 400, bottom: 1080, left: 0, right: 1920 })
+  };
+  screen.hydrateHomeLazyImages(null, { forceFullScan: true, refreshIndex: true });
+  // Every row's artwork is on screen before the viewer moves away.
+  images.forEach((image, index) => (image.src = image.src || `https://art/${index}.jpg`));
+
+  measured = 0;
+  assert.equal(screen.evictDistantHomeLazyImages(null), 0, "nothing reported yet: keep all");
+  const [observer] = observers;
+  assert.equal(observer.options.root, screen.homeRowWindowRoot);
+  // Counted from the screen's top, not the scroller's (400 px lower).
+  const [top, , bottom] = observer.options.rootMargin.split(" ").map(parseFloat);
+  assert.equal(bottom - top, 400);
+  assert.equal(observer.observed.size, 4);
+
+  observer.report(near, true);
+  observer.report(far, false);
+  observer.report(focused, false);
+  const focusedCard = { closest: (selector) => (selector === ROW_SELECTOR ? focused : null) };
+  assert.equal(screen.evictDistantHomeLazyImages(focusedCard), 1, "only the far row");
+  assert.equal(images[1].getAttribute("src"), null);
+  assert.equal(images[1].dataset.src, "https://art/1.jpg");
+  assert.notEqual(images[0].getAttribute("src"), null, "a near row keeps its artwork");
+  assert.notEqual(images[2].getAttribute("src"), null, "an unreported row keeps its artwork");
+  assert.notEqual(images[3].getAttribute("src"), null, "the focused row keeps its artwork");
+  assert.equal(measured, 0, "no row was measured");
+
+  // A new scroller (a rebuilt Home) gets a new observer.
+  screen.homeRowWindowRoot = {
+    id: "rebuilt",
+    getBoundingClientRect: () => ({ top: 0, bottom: 1080 })
+  };
+  screen.evictDistantHomeLazyImages(null);
+  assert.equal(observers.length, 2);
+  assert.equal(observer.disconnected, true);
+});
