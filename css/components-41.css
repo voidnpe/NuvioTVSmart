@@ -185,6 +185,19 @@
   display: none;
 }
 
+/* Tizen rasterizes in software. Faded without a layer of their own, these
+   full-screen elements get a compositor layer for each fade and lose it
+   afterwards, and every focus move between the hero and the content then
+   redraws the whole screen several times; the content scroller paints into
+   the page and redraws it on every scroll step. Kept as layers for as long
+   as Details is open, a fade or a scroll only recomposites them. */
+.tizen-tv .series-detail-backdrop,
+.tizen-tv .series-detail-vignette,
+.tizen-tv .detail-trailer-layer,
+.tizen-tv .series-detail-content {
+  will-change: opacity;
+}
+
 .detail-hero-section {
   min-height: clamp(620px, 60vh, 780px);
   display: flex;
