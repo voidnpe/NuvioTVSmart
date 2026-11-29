@@ -10,6 +10,8 @@ export function createHomeScreenMethods30() {
       this.homeRowWindow?.destroy();
       this.homeRowWindow = null;
       this.homeRowWindowRoot = null;
+      this.homeRowDistance?.observer.disconnect();
+      this.homeRowDistance = null;
       if (this.homeLazyImageEvictTimer) {
         clearTimeout(this.homeLazyImageEvictTimer);
         this.homeLazyImageEvictTimer = null;
