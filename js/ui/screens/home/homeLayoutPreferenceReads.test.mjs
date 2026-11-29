@@ -35,6 +35,7 @@ function cardStubs(onRead) {
     buildPosterSubtitle: () => "",
     normalizeTmdbBackdropUrl: (value) => value,
     normalizeTmdbPosterUrl: (value) => value,
+    normalizeTmdbCardPosterUrl: (value) => value,
     isTitleItemWatched: () => false,
     renderTitleWatchedBadge: () => "",
     escapeHtml: String,
