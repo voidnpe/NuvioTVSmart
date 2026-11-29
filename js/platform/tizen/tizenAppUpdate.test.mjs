@@ -13,6 +13,18 @@ globalThis.window = {
   removeEventListener() {},
   navigator: { language: "en-US", languages: ["en-US"] }
 };
+// The Plugin Service's secret in the app's private folder (wgt-private).
+let tokenText = "TOKEN-1";
+const tokenReads = [];
+globalThis.tizen = {
+  filesystem: {
+    openFile(file, mode) {
+      tokenReads.push(`${file} ${mode}`);
+      if (tokenText === null) throw new Error("NotFoundError");
+      return { readString: () => tokenText, close() {} };
+    }
+  }
+};
 
 const { Platform } = await import("../index.js");
 const { TizenCapabilities } = await import("./tizenCapabilities.js");
@@ -23,11 +35,16 @@ const {
   firstFailedCheck,
   knownTizenAsset,
   makeSigningKeys,
+  readServiceToken,
   TIZEN_APP_UPDATE_ERROR_KEYS
 } = await import("./tizenAppUpdate.js");
 
 const calls = [];
 let answer = () => ({ returnValue: true });
+TizenPluginService.ensureStarted = async () => {
+  tokenReads.push("service started");
+  return true;
+};
 TizenPluginService.request = async (method, payload, options) => {
   calls.push({ method, payload, options });
   return answer(payload);
@@ -70,6 +87,77 @@ test("readiness reports a service that cannot be reached as its own failed check
   const ready = await TizenAppUpdate.readiness();
   assert.equal(ready.mode, "replace");
   assert.equal(calls.at(-1).payload.action, "readiness");
+});
+
+test("calls carry the service's secret, read again once after a 401", async () => {
+  calls.length = 0;
+  answer = () => ({ returnValue: true, state: "running" });
+  await TizenAppUpdate.status("job-1");
+  // The first call (the test above) started the service before reading
+  // its secret: the service writes a new one when it starts.
+  assert.deepEqual(tokenReads.slice(0, 2), ["service started", "wgt-private/app-update-token r"]);
+  tokenReads.length = 0;
+  await TizenAppUpdate.status("job-1");
+  assert.deepEqual(tokenReads, [], "read once, then kept");
+  assert.deepEqual(calls[1].options.headers, { "X-Nuvio-Service-Token": "TOKEN-1" });
+
+  // The service started again and made a new secret.
+  tokenText = "TOKEN-2";
+  let refused = 0;
+  answer = () => {
+    if (calls.at(-1).options.headers["X-Nuvio-Service-Token"] !== "TOKEN-2") {
+      refused += 1;
+      throw Object.assign(new Error("HTTP 401"), {
+        status: 401,
+        result: { returnValue: false, errorCode: "TOKEN_REJECTED" }
+      });
+    }
+    return { returnValue: true, jobId: "j", state: "running" };
+  };
+  assert.equal((await TizenAppUpdate.start("1.6.0")).jobId, "j");
+  assert.equal(refused, 1);
+  assert.deepEqual(tokenReads, ["wgt-private/app-update-token r"]);
+
+  // Still refused after the fresh read: no third attempt.
+  calls.length = 0;
+  tokenText = "TOKEN-3";
+  answer = () => {
+    throw Object.assign(new Error("HTTP 401"), {
+      status: 401,
+      result: { returnValue: false, errorCode: "TOKEN_REJECTED" }
+    });
+  };
+  await assert.rejects(TizenAppUpdate.start("1.6.0"), { code: "TOKEN_REJECTED" });
+  assert.equal(calls.length, 2);
+  assert.equal(errorKeyFor("TOKEN_REJECTED"), "update_tizen_check_service");
+});
+
+test("a TV where the page cannot read the secret is told it cannot update by itself", async () => {
+  tokenText = null;
+  answer = () => {
+    throw Object.assign(new Error("HTTP 401"), {
+      status: 401,
+      result: { returnValue: false, errorCode: "TOKEN_REJECTED" }
+    });
+  };
+  assert.deepEqual((await TizenAppUpdate.readiness()).checks, [{ id: "service", ok: false }]);
+  await assert.rejects(TizenAppUpdate.start("1.6.0"), { code: "TOKEN_UNREADABLE" });
+  assert.equal(errorKeyFor("TOKEN_UNREADABLE"), "update_tizen_check_service");
+  tokenText = "TOKEN-1";
+});
+
+test("the secret is read with the older File API where openFile is missing", async () => {
+  const legacy = {
+    resolve(file, ok, fail, mode) {
+      assert.equal(file, "wgt-private/app-update-token");
+      assert.equal(mode, "r");
+      ok({ readAsText: (done) => done("LEGACY-TOKEN\n") });
+    }
+  };
+  assert.equal(await readServiceToken(legacy), "LEGACY-TOKEN");
+  const missing = { resolve: (file, ok, fail) => fail(new Error("NotFoundError")) };
+  assert.equal(await readServiceToken(missing), null);
+  assert.equal(await readServiceToken(null), null);
 });
 
 test("status maps progress", async () => {

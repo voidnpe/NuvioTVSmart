@@ -625,7 +625,7 @@ export const TizenPluginService = {
     return requestJson(`${started.baseUrl}/diagnostics`, {}, PROBE_TIMEOUT_MS);
   },
 
-  async request(method, payload = {}, { timeoutMs = 30000, signal } = {}) {
+  async request(method, payload = {}, { timeoutMs = 30000, signal, headers = null } = {}) {
     const started = await this.ensureStarted();
     if (started.status !== "success")
       throw new Error(started.detail || "Tizen plugin service unavailable");
@@ -641,7 +641,7 @@ export const TizenPluginService = {
         `${baseUrl}/${method}`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { ...headers, "Content-Type": "application/json" },
           body: JSON.stringify(payload),
           cache: "no-store"
         },
