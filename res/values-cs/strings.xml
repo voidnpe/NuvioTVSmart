@@ -1376,6 +1376,12 @@
     <string name="update_installer_required">K aktualizaci aplikace v televizoru použijte Nuvio TV Installer.</string>
     <string name="update_release_notes">Co je nového</string>
     <string name="update_release_notes_unavailable">Popis vydání není k dispozici.</string>
+    <string name="update_release_notes_changes">Změny</string>
+    <string name="update_release_notes_upstream">Z NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">A ještě %1$d změna</string>
+    <string name="update_release_notes_more_few">A ještě %1$d změny</string>
+    <string name="update_release_notes_more_many">A ještě %1$d změny</string>
+    <string name="update_release_notes_more_other">A ještě %1$d změn</string>
     <string name="update_downloading">Stahování aktualizace</string>
     <string name="update_download">Stáhnout</string>
     <string name="update_downloading_ellipsis">Stahování…</string>

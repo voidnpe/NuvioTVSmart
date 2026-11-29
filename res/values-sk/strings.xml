@@ -1661,6 +1661,12 @@
     <string name="update_installer_required">Na aktualizáciu aplikácie v televízore použite Nuvio TV Installer.</string>
     <string name="update_release_notes">Poznámky k vydaniu</string>
     <string name="update_release_notes_unavailable">Popis vydania nie je k dispozícii.</string>
+    <string name="update_release_notes_changes">Zmeny</string>
+    <string name="update_release_notes_upstream">Z NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">A ešte %1$d zmena</string>
+    <string name="update_release_notes_more_few">A ešte %1$d zmeny</string>
+    <string name="update_release_notes_more_many">A ešte %1$d zmeny</string>
+    <string name="update_release_notes_more_other">A ešte %1$d zmien</string>
     <string name="update_downloading">Sťahuje sa aktualizácia</string>
     <string name="update_download">Stiahnuť</string>
     <string name="update_downloading_ellipsis">Sťahuje sa…</string>
