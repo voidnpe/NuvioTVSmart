@@ -527,7 +527,9 @@ function createAppUpdate(deps) {
       appId: current.installed.appId,
       stagedPath: current.stagedPath,
       stagedSha256: current.stagedSha256,
-      strings: strings
+      strings: strings,
+      // Built into the Updater's page too: only that page may retry or close.
+      token: crypto.randomBytes(16).toString("hex")
     };
     try {
       shareFile.writeFile(

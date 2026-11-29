@@ -124,3 +124,32 @@ test("the service secret is made and written on the legacy runtime", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the Updater refuses Retry without its token on the legacy runtime", () => {
+  const load = legacyLoader();
+  const { createUpdater } = load(path.join(appUpdateDir, "helper", "service.cjs"));
+  const missing = path.join(os.tmpdir(), "nuvio-legacy-no-plan");
+  const updater = createUpdater({
+    sdb: { packageCommand() {} },
+    shareFile: load(path.join(appUpdateDir, "share-file.cjs")),
+    paths: {
+      plan: path.join(missing, "plan.json"),
+      dir: missing,
+      result: path.join(missing, "result.json"),
+      share: missing,
+      staging: missing
+    }
+  });
+  updater.run();
+  let status = 0;
+  updater.handle(
+    { url: "/retry?token=x", method: "POST", headers: {}, socket: { remoteAddress: "127.0.0.1" } },
+    {
+      writeHead(code) {
+        status = code;
+      },
+      end() {}
+    }
+  );
+  assert.equal(status, 403);
+});
