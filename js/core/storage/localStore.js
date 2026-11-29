@@ -69,11 +69,24 @@ export const LocalStore = {
     }
   },
 
+  // True when the value is stored (written now or already identical), false
+  // when the write failed (quota, storage unavailable).
   set(key, value) {
     try {
-      this.setRaw(key, JSON.stringify(value));
+      const rawValue = JSON.stringify(value);
+      // Rewriting the stored string changes nothing for a reader, but costs a
+      // disk commit that Chromium throttles by bytes per hour (a later, real
+      // write can then be lost on a kill), drops every memoized read of the
+      // key and queues a backup write. The backup is seeded from localStorage
+      // after first Home paint, so it cannot miss a key skipped here.
+      if (typeof rawValue === "string" && localStorage.getItem(key) === rawValue) {
+        return true;
+      }
+      this.setRaw(key, rawValue);
+      return true;
     } catch (e) {
       console.error("LocalStore set error:", e);
+      return false;
     }
   },
 
