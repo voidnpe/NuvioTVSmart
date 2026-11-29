@@ -126,3 +126,17 @@ test("legacy webOS webkitvisibilitychange also resets a held key", () => {
   dispatch("keyup", keyEvent());
   assert.equal(lastKeyUp?.keyDownDurationMs, 0);
 });
+
+test("a screen's keydown carries the event's time", () => {
+  FocusEngine.resetActiveKeys();
+  let seen = null;
+  const getCurrentScreen = Router.getCurrentScreen;
+  Router.getCurrentScreen = () => ({ onKeyDown: (event) => (seen = event), onKeyUp() {} });
+  try {
+    dispatch("keydown", keyEvent());
+  } finally {
+    Router.getCurrentScreen = getCurrentScreen;
+  }
+  // Home tells a key that waited behind a blocked frame from a fresh one by it.
+  assert.equal(seen?.timeStamp, 1000);
+});

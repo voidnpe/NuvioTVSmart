@@ -28,6 +28,7 @@ function buildNormalizedEvent(event) {
     which: normalizedCode,
     originalKeyCode: Number(normalizedKey.originalKeyCode || event?.keyCode || 0),
     keyDownDurationMs: 0,
+    timeStamp: keyEventTime(event),
     preventDefault: () => {
       if (typeof event?.preventDefault === "function") {
         event.preventDefault();
