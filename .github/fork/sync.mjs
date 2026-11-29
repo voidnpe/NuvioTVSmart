@@ -17,9 +17,15 @@
 //       The next fork release: upstream x.y.z -> x.y.(100 * (z + 1) + n).
 //   node .github/fork/sync.mjs bump <version>
 //       Writes the version into package.json, package-lock.json, appinfo.json.
+//   node .github/fork/sync.mjs release-note <title> <translations file> < body
+//       A pull request's line in the release notes: the English line of its
+//       body's "## Release note" section, else its title. The section's
+//       "- it: ..." lines go to the translations file, one JSON per line.
+//   node .github/fork/sync.mjs release-note-translations <translations file>
+//       The HTML comment the app reads those translations from.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const VERSION_FILES = ["package.json", "package-lock.json", "appinfo.json"];
@@ -86,6 +92,51 @@ export function withVersion(file, json, version) {
   return result;
 }
 
+// What the release notes do to a line: no Markdown emphasis, a capital
+// first letter. Translations are keyed by the English line as printed.
+function noteText(line) {
+  const text = String(line || "")
+    .replace(/[_*`]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text && text[0].toUpperCase() + text.slice(1);
+}
+
+// A pull request body's "## Release note" section: one plain English line,
+// and optional translations as "- it: ..." lines.
+export function releaseNote(title, body) {
+  const lines = String(body || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n");
+  const start = lines.findIndex((line) => /^#{2,3}\s+release note\s*$/i.test(line.trim()));
+  if (start < 0) return { line: title, translations: {} };
+  let english = "";
+  const translations = {};
+  for (const raw of lines.slice(start + 1)) {
+    const line = raw.trim();
+    if (/^#{1,6}\s/.test(line)) break;
+    if (!line || /^<!--.*-->$/.test(line)) continue;
+    const translation = /^[-*]\s+([a-z]{2,3}(?:-[a-z0-9]+)?):\s*(.+)$/i.exec(line);
+    if (translation) translations[translation[1].toLowerCase()] = noteText(translation[2]);
+    else if (!english) english = noteText(line.replace(/^[-*]\s+/, ""));
+  }
+  return english ? { line: english, translations } : { line: title, translations: {} };
+}
+
+// {"it":{"English line":"Riga italiana"}} as the comment the app reads.
+export function releaseNoteTranslations(entries) {
+  const byLanguage = {};
+  entries.forEach(({ line, translations }) => {
+    Object.entries(translations).forEach(([language, text]) => {
+      byLanguage[language] = { ...byLanguage[language], [line]: text };
+    });
+  });
+  if (!Object.keys(byLanguage).length) return "";
+  // "-->" would end the comment early.
+  const json = JSON.stringify(byLanguage).replace(/-->/g, "--\\u003e");
+  return `<!-- release-note-translations ${json} -->`;
+}
+
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" });
 }
@@ -147,9 +198,24 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (command === "resolve") resolve({ rebase: args[0] === "--rebase" });
   else if (command === "next-version") console.log(nextForkVersion(args[0], args[1]));
   else if (command === "bump") bump(args[0]);
-  else {
+  else if (command === "release-note") {
+    const note = releaseNote(args[0], readFileSync(0, "utf8"));
+    if (Object.keys(note.translations).length) {
+      appendFileSync(args[1], `${JSON.stringify(note)}\n`);
+    }
+    console.log(note.line);
+  } else if (command === "release-note-translations") {
+    const entries = existsSync(args[0])
+      ? readFileSync(args[0], "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
+      : [];
+    const comment = releaseNoteTranslations(entries);
+    if (comment) console.log(comment);
+  } else {
     console.error(
-      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version>"
+      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version> | release-note <title> <file> | release-note-translations <file>"
     );
     process.exit(2);
   }

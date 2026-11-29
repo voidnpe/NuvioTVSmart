@@ -92,10 +92,12 @@ jobs:
           RELEASED=""
           [ -n "$PREVIOUS" ] && RELEASED=$(git tag -l --format='%(contents)' "$PREVIOUS" | sed -n 's/^topic //p')
           : > "$RUNNER_TEMP/topics"
+          : > "$RUNNER_TEMP/translations"
           # The fork's own changes: one line per topic in this release whose
           # changes the previous release did not have. Stacked topics merged
-          # through another one count too.
-          FORK_LINES=$(gh pr list --state all --limit 500 --json number,headRefOid,title -q '.[] | "\(.number) \(.headRefOid) \(.title)"' | while read -r NUMBER SHA TITLE; do
+          # through another one count too. The line is the "## Release note"
+          # of the pull request's body, else its title (sync.mjs release-note).
+          FORK_LINES=$(gh pr list --state all --limit 500 --json number,headRefOid,title,body -q '.[] | "\(.number) \(.headRefOid) \((.body // "") + " " | @base64) \(.title)"' | while read -r NUMBER SHA BODY TITLE; do
             git merge-base --is-ancestor "$SHA" HEAD 2>/dev/null || continue
             FINGERPRINT=$(fingerprint "$SHA")
             echo "topic $NUMBER $FINGERPRINT" >> "$RUNNER_TEMP/topics"
@@ -104,7 +106,7 @@ jobs:
             elif [ -n "$PREVIOUS" ] && git merge-base --is-ancestor "$SHA" "$PREVIOUS"; then
               continue
             fi
-            printf '%s\n' "$TITLE"
+            printf '%s' "$BODY" | base64 -d | node .github/fork/sync.mjs release-note "$TITLE" "$RUNNER_TEMP/translations"
           done | user_lines | sort -u)
           # Upstream's changes merged since the last fork release: the title
           # of each pull request merged into upstream main (or the subject of
@@ -132,6 +134,8 @@ jobs:
               [ -n "$FORK_LINES" ] || echo "## Changes"
               echo "- Changes from NuvioTVSmart upstream"
             fi
+            # The lines in other languages, hidden on GitHub, read by the app.
+            node .github/fork/sync.mjs release-note-translations "$RUNNER_TEMP/translations"
           } > "$RUNNER_TEMP/release-notes.md"
           git commit -am "chore(release): $VERSION"
           # The tag records each topic's fingerprint for the next release.
