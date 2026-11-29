@@ -594,6 +594,38 @@ export function createHomeScreenMethods24() {
         );
       }
     },
+    // Which rows are far from the rows viewport, kept up to date by an
+    // IntersectionObserver on the scroller the row window uses. It works out
+    // the rows' places while the engine renders anyway; measuring every row
+    // at eviction time forced a layout of the whole Home instead (about a
+    // quarter of a second over a minute of D-pad use on a QN90C).
+    // Null where there is no scroller or no observer.
+    homeRowDistanceObserver(margin) {
+      const root = this.homeRowWindowRoot || null;
+      const Observer = globalThis.IntersectionObserver;
+      if (!root || typeof Observer !== "function") {
+        return null;
+      }
+      const current = this.homeRowDistance;
+      if (current && current.root === root && current.margin === margin) {
+        return current;
+      }
+      current?.observer.disconnect();
+      // The margin counts from the screen's edges, as the measured sweep
+      // below does; the scroller starts lower (below the hero) and may end
+      // above the bottom. Read once per scroller.
+      const rootRect = root.getBoundingClientRect();
+      const screenBottom = Number(globalThis.innerHeight) || 1080;
+      const top = Math.max(0, margin - Math.max(0, Number(rootRect.top) || 0));
+      const bottom = Math.max(0, margin - Math.max(0, screenBottom - (Number(rootRect.bottom) || screenBottom)));
+      const far = new WeakMap();
+      const observer = new Observer((entries) => entries.forEach((entry) => far.set(entry.target, !entry.isIntersecting)), {
+        root,
+        rootMargin: `${top}px 0px ${bottom}px 0px`
+      });
+      this.homeRowDistance = { root, margin, observer, far };
+      return this.homeRowDistance;
+    },
     evictDistantHomeLazyImages(anchorNode = null) {
       if (!this.container || !Array.isArray(this.homeLazyImageHydrationIndex)) {
         return 0;
@@ -610,6 +642,9 @@ export function createHomeScreenMethods24() {
         right: Number(globalThis.innerWidth || doc?.clientWidth || 0) || 1920
       };
       const margin = getArtworkEvictMarginPx(getTvRuntimePerformanceProfile(), getDeviceMemoryGb());
+      // Where the row scroller has an observer, it says which rows are far
+      // (homeRowDistanceObserver) and no row is measured.
+      const distance = this.homeRowDistanceObserver(margin);
       const anchorRow = anchorNode?.closest?.(HOME_LAZY_IMAGE_ROW_SELECTOR) || null;
       let released = 0;
       // Measure only rows known to hold >= 1 hydrated image (falling back to a
@@ -665,16 +700,26 @@ export function createHomeScreenMethods24() {
         if (!(row instanceof HTMLElement) || !row.isConnected || row === anchorRow) {
           return;
         }
-        const rowRect = row.getBoundingClientRect();
-        const gap =
-          rowRect.bottom < viewportRect.top
-            ? viewportRect.top - rowRect.bottom
-            : rowRect.top > viewportRect.bottom
-              ? rowRect.top - viewportRect.bottom
-              : 0;
-        if (gap > margin) {
-          distantEntries.push(entry);
+        if (distance) {
+          // Observing a row twice is a no-op; a row seen for the first time
+          // is reported later and kept until then.
+          distance.observer.observe(row);
+          if (distance.far.get(row) !== true) {
+            return;
+          }
+        } else {
+          const rowRect = row.getBoundingClientRect();
+          const gap =
+            rowRect.bottom < viewportRect.top
+              ? viewportRect.top - rowRect.bottom
+              : rowRect.top > viewportRect.bottom
+                ? rowRect.top - viewportRect.bottom
+                : 0;
+          if (gap <= margin) {
+            return;
+          }
         }
+        distantEntries.push(entry);
       });
       // Read every row rect before releasing any artwork. Releasing mutates
       // image attributes, so interleaving it with getBoundingClientRect()
