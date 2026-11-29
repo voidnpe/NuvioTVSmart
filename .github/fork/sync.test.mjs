@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergePackageJson, mergeScript, nextForkVersion, withVersion } from "./sync.mjs";
+import {
+  mergePackageJson,
+  mergeScript,
+  nextForkVersion,
+  rebasePackageJson,
+  withVersion
+} from "./sync.mjs";
 
 test("fork versions count up from upstream's patch times 100", () => {
   assert.equal(nextForkVersion("1.5.103", "1.5.0"), "1.5.104");
@@ -56,4 +62,17 @@ test("the lock file and appinfo take the version in every place", () => {
     version: "2",
     id: "x"
   });
+});
+
+test("a rebased topic commit keeps upstream's package.json and adds its test files", () => {
+  const base = { version: "1.5.0", scripts: { test: "node --test a.mjs b.mjs" }, x: 1 };
+  const upstream = { version: "1.5.1", scripts: { test: "node --test a.mjs up.mjs b.mjs" }, x: 2 };
+  const commit = { version: "1.5.0", scripts: { test: "node --test a.mjs b.mjs topic.mjs" }, x: 1 };
+  assert.deepEqual(rebasePackageJson(base, upstream, commit), {
+    version: "1.5.1",
+    scripts: { test: "node --test a.mjs up.mjs b.mjs topic.mjs" },
+    x: 2
+  });
+  // A commit that also changed a dependency needs a person.
+  assert.equal(rebasePackageJson(base, upstream, { ...commit, x: 3 }), null);
 });

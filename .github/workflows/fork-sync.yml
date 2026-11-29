@@ -101,6 +101,18 @@ jobs:
         id: topics
         run: |
           FAILED=""
+          # The topics' trees do not carry the fork tooling.
+          cp .github/fork/sync.mjs "$RUNNER_TEMP/sync.mjs"
+          # Test registrations in package.json conflict with upstream's own
+          # edits there; those are resolved by rule, anything else stops.
+          rebase_onto_upstream() {
+            git rebase --update-refs upstream/main && return 0
+            while [ -d "$(git rev-parse --git-path rebase-merge)" ]; do
+              node "$RUNNER_TEMP/sync.mjs" resolve --rebase || return 1
+              GIT_EDITOR=true git rebase --continue && return 0
+            done
+            return 1
+          }
           TOPICS=$(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/feat/*' 'refs/remotes/origin/fix/*' 'refs/remotes/origin/ci/*')
           for TOPIC in $TOPICS; do
             # A topic stacked on another one moves with it (--update-refs).
@@ -113,14 +125,14 @@ jobs:
             for OTHER in $TOPICS; do
               [ "$OTHER" != "$TOPIC" ] && git merge-base --is-ancestor "origin/$OTHER" "$TOPIC" && git branch -f "$OTHER" "origin/$OTHER"
             done
-            if git rebase --update-refs upstream/main; then
+            if rebase_onto_upstream; then
               for OTHER in $TOPICS; do
                 if git show-ref -q "refs/heads/$OTHER"; then
                   git push --force-with-lease="$OTHER:origin/$OTHER" origin "$OTHER:$OTHER"
                 fi
               done
             else
-              git rebase --abort
+              git rebase --abort || true
               FAILED="$FAILED $TOPIC"
             fi
             git checkout -q --detach

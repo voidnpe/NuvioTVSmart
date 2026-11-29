@@ -8,6 +8,11 @@
 //       to an npm script (test registrations), keeping this side's version.
 //       package-lock.json, appinfo.json: the other side's file with this
 //       side's version.
+//   node .github/fork/sync.mjs resolve --rebase
+//       The same while a topic branch is rebased onto upstream (where git's
+//       "ours" is upstream and "theirs" the topic's commit): upstream's file
+//       plus the test registrations the commit added. A commit that changed
+//       anything else in package.json is left for a person.
 //   node .github/fork/sync.mjs next-version <forkVersion> <upstreamVersion>
 //       The next fork release: upstream x.y.z -> x.y.(100 * (z + 1) + n).
 //   node .github/fork/sync.mjs bump <version>
@@ -66,6 +71,14 @@ export function mergePackageJson(base, ours, theirs) {
   return merged;
 }
 
+// package.json during a rebase: upstream's file with the script words the
+// topic commit added. Null when the commit also changed other fields.
+export function rebasePackageJson(base, upstream, commit) {
+  const withoutScripts = ({ scripts, ...rest }) => JSON.stringify(rest);
+  if (withoutScripts(commit) !== withoutScripts(base)) return null;
+  return { ...mergePackageJson(base, commit, upstream), version: upstream.version };
+}
+
 export function withVersion(file, json, version) {
   const result = structuredClone(json);
   result.version = version;
@@ -85,8 +98,13 @@ function writeJson(file, json) {
   writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`);
 }
 
-function resolve() {
+function resolve({ rebase = false } = {}) {
   const conflicted = git("diff", "--name-only", "--diff-filter=U").split("\n").filter(Boolean);
+  // A rebase that stopped without a conflict stopped for another reason.
+  if (rebase && !conflicted.length) {
+    console.error("Nothing to resolve: the rebase stopped for another reason");
+    process.exit(1);
+  }
   const unknown = conflicted.filter((file) => !VERSION_FILES.includes(file));
   if (unknown.length) {
     console.error(`Cannot resolve by rule: ${unknown.join(", ")}`);
@@ -95,10 +113,19 @@ function resolve() {
   conflicted.forEach((file) => {
     const ours = stage(file, 2);
     const theirs = stage(file, 3);
-    const merged =
-      file === "package.json"
-        ? mergePackageJson(stage(file, 1), ours, theirs)
-        : withVersion(file, theirs, ours.version);
+    let merged;
+    if (rebase) {
+      merged = file === "package.json" ? rebasePackageJson(stage(file, 1), ours, theirs) : ours;
+      if (!merged) {
+        console.error(`Cannot resolve by rule: ${file} changes more than test registrations`);
+        process.exit(1);
+      }
+    } else {
+      merged =
+        file === "package.json"
+          ? mergePackageJson(stage(file, 1), ours, theirs)
+          : withVersion(file, theirs, ours.version);
+    }
     // Not formatted here: dependencies may not be installable before this
     // runs; the workflow formats the files after npm ci.
     writeJson(file, merged);
@@ -117,11 +144,13 @@ function bump(version) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...args] = process.argv.slice(2);
-  if (command === "resolve") resolve();
+  if (command === "resolve") resolve({ rebase: args[0] === "--rebase" });
   else if (command === "next-version") console.log(nextForkVersion(args[0], args[1]));
   else if (command === "bump") bump(args[0]);
   else {
-    console.error("usage: sync.mjs resolve | next-version <fork> <upstream> | bump <version>");
+    console.error(
+      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version>"
+    );
     process.exit(2);
   }
 }
