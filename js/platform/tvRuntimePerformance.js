@@ -181,10 +181,6 @@ export function getTvRuntimePerformanceProfile({ forceRefresh = false } = {}) {
   return cachedProfile;
 }
 
-export function resetTvRuntimePerformanceProfile() {
-  cachedProfile = null;
-}
-
 /**
  * Device pixels per CSS pixel for the panel actually being painted.
  *

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 import { createFramePaceMonitor, TV_FRAME_PACE_POLICY } from "./tvAdaptiveTier.js";
 
 test("createFramePaceMonitor skips key samples and in-flight slow frames when shouldSample returns false", () => {
@@ -147,4 +148,45 @@ test("createFramePaceMonitor consecutiveSlowWindows hysteresis resets on a smoot
   runWindow(true);
   assert.equal(slowCalls.length, 1);
   assert.equal(monitor.getStats().slowWindowStreak, 2);
+});
+
+test("a slow verdict during a session is stored and applied from the next launch only", async () => {
+  const { storeMeasuredTvTier, readMeasuredTvTier } = await import("./tvAdaptiveTier.js");
+  const values = new Map();
+  const storage = {
+    getItem: (key) => (values.has(key) ? values.get(key) : null),
+    setItem: (key, value) => values.set(key, String(value))
+  };
+  // tvRuntimePerformance as one launch of the app sees it, reading this storage.
+  const launch = () => {
+    const source = readFileSync(new URL("./tvRuntimePerformance.js", import.meta.url), "utf8")
+      .replace(/^import[\s\S]*?;\r?\n/gm, "")
+      .replace(/^export /gm, "");
+    return vm.runInNewContext(`${source}\n;({ getTvRuntimePerformanceProfile })`, {
+      Platform: { isWebOS: () => false, isTizen: () => true, getName: () => "tizen" },
+      TizenCapabilities: { get: () => ({ tizenVersion: "9.0", chromiumMajorVersion: 120 }) },
+      navigator: { userAgent: "Mozilla/5.0 Chrome/120.0.0.0 Safari/537.36" },
+      isLowMemoryDevice: () => false,
+      getDeviceMemoryGb: () => 2,
+      readMeasuredTvTier: (version) => readMeasuredTvTier(version, storage),
+      readForcedTvTier: () => null
+    }).getTvRuntimePerformanceProfile;
+  };
+
+  const session = launch();
+  assert.equal(session().isPerformanceConstrained, false);
+  // What watchTvFramePace's onSlow does with the verdict.
+  storeMeasuredTvTier({ tier: "constrained", appVersion: "0.0.0", lostMs: 120 }, storage);
+  assert.equal(readMeasuredTvTier("0.0.0", storage), "constrained", "the verdict is kept");
+  assert.equal(session().isPerformanceConstrained, false, "the running session keeps its tier");
+  assert.equal(launch()().isPerformanceConstrained, true, "the next launch starts constrained");
+
+  // And onSlow itself neither drops the cached profile nor re-applies the mode.
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const onSlow = app.slice(
+    app.indexOf("onSlow: (lostMs) => {"),
+    app.indexOf("globalThis.__NUVIO_FRAME_PACE__")
+  );
+  assert.match(onSlow, /storeMeasuredTvTier\(/);
+  assert.doesNotMatch(onSlow, /resetTvRuntimePerformanceProfile|applyPerformanceMode/);
 });
