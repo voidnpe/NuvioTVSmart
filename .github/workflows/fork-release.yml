@@ -70,9 +70,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           PREVIOUS=$(git tag --merged HEAD --sort=-creatordate --list '[0-9]*.[0-9]*.[0-9]*' | while read -r TAG; do
             PATCH=${TAG##*.}; [ "$PATCH" -ge 100 ] && { echo "$TAG"; break; }; done)
-          git commit -am "chore(release): $VERSION"
-          git tag "$VERSION"
-          git push origin HEAD:fork "$VERSION"
           # Written for the person at the TV, who sees these notes in the
           # update dialog: only changes they can notice (no tests, CI or
           # chores), no commit type, a capital letter, and no characters
@@ -82,12 +79,29 @@ jobs:
               sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/[_*`]/ /g' |
               awk 'NF { print "- " toupper(substr($0, 1, 1)) substr($0, 2) }'
           }
-          # The fork's own changes: one line per topic whose pull request's
-          # head is new in this release, so stacked topics merged through
-          # another one count too.
-          FORK_LINES=$(gh pr list --state all --limit 500 --json headRefOid,title -q '.[] | "\(.headRefOid) \(.title)"' | while read -r SHA TITLE; do
+          # A topic's changes, whatever commits carry them: a topic rebased
+          # onto upstream keeps its fingerprint. package.json is left out, as
+          # its test registrations move with upstream's own edits there.
+          fingerprint() {
+            git diff "$(git merge-base origin/main "$1")" "$1" -- . ':(exclude)package.json' ':(exclude)package-lock.json' |
+              git patch-id --stable | cut -d' ' -f1
+          }
+          # The fingerprints the previous release recorded in its tag.
+          RELEASED=""
+          [ -n "$PREVIOUS" ] && RELEASED=$(git tag -l --format='%(contents)' "$PREVIOUS" | sed -n 's/^topic //p')
+          : > "$RUNNER_TEMP/topics"
+          # The fork's own changes: one line per topic in this release whose
+          # changes the previous release did not have. Stacked topics merged
+          # through another one count too.
+          FORK_LINES=$(gh pr list --state all --limit 500 --json number,headRefOid,title -q '.[] | "\(.number) \(.headRefOid) \(.title)"' | while read -r NUMBER SHA TITLE; do
             git merge-base --is-ancestor "$SHA" HEAD 2>/dev/null || continue
-            if [ -n "$PREVIOUS" ] && git merge-base --is-ancestor "$SHA" "$PREVIOUS"; then continue; fi
+            FINGERPRINT=$(fingerprint "$SHA")
+            echo "topic $NUMBER $FINGERPRINT" >> "$RUNNER_TEMP/topics"
+            if [ -n "$RELEASED" ]; then
+              printf '%s\n' "$RELEASED" | grep -qx "$NUMBER $FINGERPRINT" && continue
+            elif [ -n "$PREVIOUS" ] && git merge-base --is-ancestor "$SHA" "$PREVIOUS"; then
+              continue
+            fi
             printf '%s\n' "$TITLE"
           done | user_lines | sort -u)
           # Upstream's changes merged since the last fork release: the title
@@ -117,6 +131,11 @@ jobs:
               echo "- Changes from NuvioTVSmart upstream"
             fi
           } > release-notes.md
+          git commit -am "chore(release): $VERSION"
+          # The tag records each topic's fingerprint for the next release.
+          { echo "Fork release $VERSION"; echo; sort "$RUNNER_TEMP/topics"; } > "$RUNNER_TEMP/tag-message"
+          git tag -a "$VERSION" -F "$RUNNER_TEMP/tag-message"
+          git push origin HEAD:fork "$VERSION"
 
       # No backend settings: a TV keeps its own (nuvioRuntimeEnvV1).
       - name: Package Tizen WGT
