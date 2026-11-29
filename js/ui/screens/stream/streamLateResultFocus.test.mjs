@@ -144,3 +144,82 @@ test("eager Stream list leaves filter focus alone when late results arrive", () 
 
   assert.deepEqual(screen.focusState, { zone: "filter", index: 1 });
 });
+
+// A container that keeps the route's shell, chip track and list as nodes, so
+// a test can see which of them a render writes.
+function mountedContainer() {
+  const writes = [];
+  const node = (name) => {
+    let html = "";
+    return {
+      scrollLeft: 0,
+      get innerHTML() {
+        return html;
+      },
+      set innerHTML(value) {
+        writes.push(name);
+        html = value;
+      }
+    };
+  };
+  const shell = {};
+  const chipTrack = node("chips");
+  const list = node("list");
+  let routeHtml = "";
+  return {
+    writes,
+    chipTrack,
+    list,
+    get innerHTML() {
+      return routeHtml;
+    },
+    set innerHTML(value) {
+      writes.push("route");
+      routeHtml = value;
+    },
+    querySelector(selector) {
+      if (!routeHtml) return null;
+      if (selector === ".stream-route-shell") return shell;
+      if (selector === ".stream-route-chip-track") return chipTrack;
+      if (selector === ".stream-route-list") return list;
+      return null;
+    },
+    querySelectorAll: () => []
+  };
+}
+
+test("a late source rewrites the list, not the whole route", () => {
+  const [a, b, c] = ["A", "B", "C"].map(stream);
+  const screen = createScreen({ zone: "card", row: 1, action: "play" });
+  const container = mountedContainer();
+  screen.container = container;
+  let chips = '<button class="stream-route-chip">All</button>';
+  screen.buildSourceChipMarkup = () => chips;
+  renderWith(screen, [a, b]);
+  // The second render marks the shell stable (no entrance animation): whole.
+  renderWith(screen, [a, b]);
+  assert.deepEqual(container.writes, ["route", "route"]);
+  container.writes.length = 0;
+
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, ["list"], "the backdrop and header stay");
+  assert.match(container.list.innerHTML, /data-stream-row="0">C</);
+  assert.equal(screen.focusState.row, 2, "focus still follows source B");
+
+  chips += '<button class="stream-route-chip">C</button>';
+  container.chipTrack.scrollLeft = 120;
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, ["list", "chips"]);
+  assert.equal(container.chipTrack.scrollLeft, 0, "as fresh as a full write left it");
+
+  renderWith(screen, [c, a, b]);
+  assert.equal(container.writes.length, 2, "unchanged markup writes nothing");
+
+  screen.renderedMarkup = null;
+  renderWith(screen, [a, c, b]);
+  assert.equal(container.writes.at(-1), "route", "a reset render is written whole");
+
+  screen.hasPendingSourceLoads = () => true;
+  renderWith(screen, [a, c, b, stream("D")]);
+  assert.equal(container.writes.at(-1), "route", "a change outside the list is written whole");
+});
