@@ -193,7 +193,7 @@ import { isCollectionFolderItem, normalizeCollectionPosterShape } from "./homeSc
 import { buildPosterSubtitle } from "./homeScreenHelpers-12-build-hero-indicators.js";
 import { buildLazyImageAttributes } from "./homeScreenHelpers-14-get-home-grid-column-count.js";
 import { normalizeCatalogItem } from "./homeScreenHelpers-08-partition-continue-watching-rows.js";
-import { normalizeTmdbBackdropUrl, normalizeTmdbPosterUrl } from "../../../core/tmdb/tmdbImageUrl.js";
+import { normalizeTmdbBackdropUrl, normalizeTmdbCardPosterUrl, normalizeTmdbPosterUrl } from "../../../core/tmdb/tmdbImageUrl.js";
 
 export function createPosterCardMarkup(
   item,
@@ -319,7 +319,13 @@ export function createPosterCardMarkup(
     ? landscapeVisualSrc
     : firstNonEmpty(normalized.poster, normalized.thumbnail, preferredLandscapePosterSrc, normalized.backdrop, normalized.backdropUrl);
   const backdropSrc = normalizeTmdbBackdropUrl(rawBackdropSrc);
-  const posterSrc = useLandscapePoster ? backdropSrc : normalizeTmdbPosterUrl(rawPosterSrc);
+  // Only a poster drawn in this portrait card takes the card size; a backdrop
+  // standing in for a missing poster is cropped to the card's height.
+  const posterSrc = useLandscapePoster
+    ? backdropSrc
+    : rawPosterSrc === normalized.poster
+      ? normalizeTmdbCardPosterUrl(rawPosterSrc)
+      : normalizeTmdbPosterUrl(rawPosterSrc);
   const expandedVisualSrc = firstNonEmpty(backdropSrc, posterSrc);
   const expandedClass = isExpanded ? " is-expanded" : "";
   const landscapeClass = useLandscapePoster ? " is-landscape" : "";

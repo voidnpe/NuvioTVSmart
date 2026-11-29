@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const { Platform } = await import("../js/platform/index.js");
 const {
   normalizeTmdbBackdropUrl,
+  normalizeTmdbCardPosterUrl,
   normalizeTmdbPosterUrl,
   preferredTmdbCardPosterSize,
   resetPreferredTmdbCardPosterSizeForTests
@@ -210,4 +211,37 @@ test("the card poster size is computed once until reset", () => {
     resetPreferredTmdbCardPosterSizeForTests();
     assert.equal(preferredTmdbCardPosterSize(), "w500");
   });
+});
+
+test("portrait poster cards on a 1080p TV trade add-on sizes down to the card size", () => {
+  const bestv2 = "https://image.tmdb.org/t/p/w600_and_h900_bestv2/poster.jpg";
+  const w780 = "https://image.tmdb.org/t/p/w780/poster.jpg";
+  for (const [offscreenCanvas, size] of [
+    [false, "w342"],
+    [true, "w500"]
+  ]) {
+    withRuntime({ platform: "tizen", offscreenCanvas }, () => {
+      for (const url of [bestv2, w780]) {
+        assert.equal(
+          normalizeTmdbCardPosterUrl(url),
+          `https://image.tmdb.org/t/p/${size}/poster.jpg`
+        );
+        assert.equal(normalizeTmdbPosterUrl(url), url, "other shapes keep the add-on's size");
+      }
+      assert.equal(
+        normalizeTmdbCardPosterUrl(ORIGINAL_POSTER),
+        normalizeTmdbPosterUrl(ORIGINAL_POSTER)
+      );
+      assert.equal(normalizeTmdbCardPosterUrl(ADDON_W500_LOOKALIKE), ADDON_W500_LOOKALIKE);
+    });
+  }
+  for (const runtime of [
+    { platform: null, offscreenCanvas: true },
+    { platform: "webos", offscreenCanvas: true, screenWidth: 3840, devicePixelRatio: 2 }
+  ]) {
+    withRuntime(runtime, () => {
+      assert.equal(normalizeTmdbCardPosterUrl(bestv2), bestv2);
+      assert.equal(normalizeTmdbCardPosterUrl(w780), w780);
+    });
+  }
 });

@@ -73,3 +73,23 @@ export function normalizeTmdbPosterUrl(value) {
     size === TMDB_CARD_POSTER_SIZE ? /(\/t\/p\/)original\//i : /(\/t\/p\/)(?:original|w500)\//i;
   return normalized.replace(oversized, `$1${size}/`);
 }
+
+// Add-on catalogs send portrait posters as w600_and_h900_bestv2 (600x900) or
+// w780. A TV decodes the whole source (in tvPosterRescaler or the <img> tag)
+// to draw a Home poster card of at most 305 px, and on a QN90C such files
+// were a large part of 6.5 s of decoding in 20 Home key presses. On a TV that
+// paints one device pixel per CSS pixel they become the card size. Only for
+// portrait poster cards: anything drawn in another shape keeps
+// normalizeTmdbPosterUrl. Checked on every call, so a call made before the
+// viewport settles cannot pin a 4K panel to the smaller size.
+export function normalizeTmdbCardPosterUrl(value) {
+  const normalized = normalizeTmdbPosterUrl(value);
+  const isTv = Boolean(Platform.isTizen?.() || Platform.isWebOS?.());
+  if (!isTv || getTvArtworkPixelRatio() !== 1 || !TMDB_IMAGE_HOST_PATTERN.test(normalized)) {
+    return normalized;
+  }
+  return normalized.replace(
+    /(\/t\/p\/)(?:w780|w600_and_h900_bestv2)\//i,
+    `$1${preferredTmdbCardPosterSize()}/`
+  );
+}
