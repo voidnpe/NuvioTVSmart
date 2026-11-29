@@ -287,6 +287,26 @@
   overflow: hidden;
 }
 
+/* The profile colour gradient: painted once per profile on one of these two
+   permanent layers and cross-faded by the compositor
+   (profileSelectionScreenMethods-04 updateBackground). */
+.profile-screen-tint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.profile-screen-tint-top {
+  opacity: 0;
+  transition: opacity 520ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
 .profile-screen-background {
   position: absolute;
   top: 0;
