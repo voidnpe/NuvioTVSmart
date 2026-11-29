@@ -212,6 +212,8 @@ export function initializePlayerMountState(params, initialStreamUrl) {
   this.nextEpisodeEndPromptFocus = "continue";
   this.nextEpisodeEndPromptAccepted = false;
   this.playerBackNavigationInProgress = false;
+  this.playerFallbackNavigationInFlight = false;
+  this.playerHiddenExitPending = false;
   this.nextEpisodeCardDismissed = false;
   this.nextEpisodeBackExitArmed = false;
   this.postPlayPlaybackEnded = false;
