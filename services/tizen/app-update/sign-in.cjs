@@ -22,7 +22,6 @@ var crypto = require("crypto");
 var buffers = require("./buffers.cjs");
 var http = require("http");
 var os = require("os");
-var path = require("path");
 var querystring = require("querystring");
 var identity = require("./identity.cjs");
 var readiness = require("./readiness.cjs");
@@ -183,7 +182,7 @@ function createSignIn(deps) {
       return typeof crypto.generateKeyPairSync === "function";
     };
   var requestIdentity = settings.requestIdentity || samsungCert.requestIdentity;
-  var identityPath = settings.identityPath || identity.DEFAULT_FILES.nuvio;
+  var identityPath = settings.identityPath || null;
   var schedule = settings.setTimeout || setTimeout;
   var now =
     settings.now ||
@@ -251,11 +250,13 @@ function createSignIn(deps) {
     close(current);
   }
 
-  // Written as a new private file and renamed into place, so a failed write
-  // never leaves half an identity and a link left there is not followed.
+  // Written into Nuvio's private data folder (identity.cjs) as a new file
+  // renamed into place, so a failed write never leaves half an identity.
+  // Without that folder the identity is not kept at all.
   function saveIdentity(value) {
-    shareFile.ensureDir(path.dirname(identityPath));
-    shareFile.writeFile(identityPath, JSON.stringify(value), PRIVATE_FILE_MODE);
+    var target = identityPath || identity.nuvioIdentityPath();
+    if (!target) throw new Error("Nuvio's private data folder cannot be written");
+    shareFile.writeFile(target, JSON.stringify(value), PRIVATE_FILE_MODE);
   }
 
   function create(current, access) {

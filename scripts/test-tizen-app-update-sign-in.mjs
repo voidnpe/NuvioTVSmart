@@ -32,6 +32,8 @@ const ANSWER = JSON.stringify({
 // The sign-in page on a free loopback port instead of 0.0.0.0:2712.
 function setup(overrides = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-sign-in-"));
+  // Nuvio's private data folder, which the TV makes at install.
+  mkdirSync(path.join(dir, "data"));
   const servers = [];
   const timers = [];
   const requests = [];
@@ -51,7 +53,7 @@ function setup(overrides = {}) {
       requests.push(options);
       setImmediate(() => callback(null, { version: 1, duid: options.duid }));
     },
-    identityPath: path.join(dir, "nuvio", "tizen-signing-identity.json"),
+    identityPath: path.join(dir, "data", "tizen-signing-identity.json"),
     setTimeout: (fn) => {
       timers.push(fn);
       return timers.length;
@@ -384,6 +386,19 @@ test("a phone holding an idle connection does not keep the page open", async () 
     await t.call("cancel");
     await once(idle, "close");
     assert.equal(server.listening, false);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("without Nuvio's private folder the identity is not kept anywhere", async () => {
+  // The source tree has no installed config.xml, so no private folder.
+  const t = setup({ identityPath: undefined });
+  try {
+    await t.call("begin");
+    await t.post("/nuvio-sign-in/c0de", ANSWER);
+    const body = await t.settle("failed");
+    assert.equal(body.errorCode, "CERT_SAVE_FAILED");
   } finally {
     t.cleanup();
   }
