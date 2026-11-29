@@ -1,0 +1,10 @@
+/* Material Icons, packaged: the font fonts.googleapis.com serves (the same
+   glyphs to every TV engine), so the icons need no network at start. Its
+   class rule is in base.css. The text fonts: assets/fonts/tizen-fonts.css. */
+
+@font-face {
+  font-family: "Material Icons";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../assets/fonts/MaterialIcons-Regular.ttf") format("truetype");
+}
