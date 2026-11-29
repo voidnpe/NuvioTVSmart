@@ -34,13 +34,16 @@ export function createMetaDetailsScreenMethods11() {
       if (cards.length !== visibleEpisodes.length) {
         return false;
       }
+      // Each read goes to storage and clones the profile settings; they cannot
+      // change during this synchronous pass.
+      const layoutPreferences = LayoutPreferences.get();
       for (const [offset, episode] of visibleEpisodes.entries()) {
         const card = cards[offset];
         const absoluteIndex = currentWindow.virtualized ? currentWindow.start + offset : offset;
         if (
           String(card?.dataset?.videoId || "") !== String(episode?.id || "") ||
           Number(card?.dataset?.episodeIndex || -1) !== absoluteIndex ||
-          !this.syncEpisodeCardDom(card, episode, absoluteIndex)
+          !this.syncEpisodeCardDom(card, episode, absoluteIndex, layoutPreferences)
         ) {
           return false;
         }

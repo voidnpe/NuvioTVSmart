@@ -240,7 +240,8 @@ export function createMetaDetailsScreenMethods10() {
       focusedTitle.classList.add("is-marquee-active");
       this.episodeMarqueeTitle = focusedTitle;
     },
-    syncEpisodeCardDom(card, episode, absoluteIndex) {
+    // The track sync passes the layout preferences it read once for the pass.
+    syncEpisodeCardDom(card, episode, absoluteIndex, layoutPreferences = null) {
       if (!(card instanceof HTMLElement) || !episode) {
         return false;
       }
@@ -261,7 +262,7 @@ export function createMetaDetailsScreenMethods10() {
         return false;
       }
 
-      const presentation = this.getEpisodeCardPresentation(episode);
+      const presentation = this.getEpisodeCardPresentation(episode, layoutPreferences);
       const videoId = String(episode.id || "");
       card.dataset.videoId = videoId;
       card.dataset.episodeIndex = String(absoluteIndex);
@@ -323,7 +324,7 @@ export function createMetaDetailsScreenMethods10() {
         meta.remove();
       }
 
-      this.syncEpisodeCardWatchedDom(episode);
+      this.syncEpisodeCardWatchedDom(episode, layoutPreferences);
       return true;
     }
   };
