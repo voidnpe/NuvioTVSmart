@@ -3,7 +3,8 @@ import { CUSTOM_POSTER_SCREENS } from "./customPosterScreens.js";
 import {
   normalizeTmdbBackdropUrl,
   normalizeTmdbPosterUrl,
-  preferredTmdbCardPosterSize
+  preferredTmdbCardPosterSize,
+  TMDB_CARD_POSTER_SIZE
 } from "../tmdb/tmdbImageUrl.js";
 import { Platform } from "../../platform/index.js";
 export { CUSTOM_POSTER_SCREENS } from "./customPosterScreens.js";
@@ -132,25 +133,30 @@ export function resolveCustomPoster(pattern, ids, type, shape = "poster") {
 // at 342 px). Services that resize on request are asked for the card's width,
 // the same width the TV takes from TMDB. Other hosts stay untouched.
 const WIDTH_PARAM_BY_HOST = { "easyposters.realbestia.com": "w" };
-function tvCardSizedPoster(url) {
+function tvCardSizedPoster(url, size = preferredTmdbCardPosterSize()) {
   if (!url || !(Platform.isTizen() || Platform.isWebOS())) return url;
   const param = WIDTH_PARAM_BY_HOST[/^https?:\/\/([^/?#]+)/i.exec(url)?.[1]?.toLowerCase()];
   if (!param || new RegExp(`[?&]${param}=`).test(url)) return url;
-  const width = preferredTmdbCardPosterSize().slice(1);
+  const width = size.slice(1);
   return `${url}${url.includes("?") ? "&" : "?"}${param}=${width}`;
 }
 export function customPosterForItem(
   item,
   screen,
   shape = "poster",
-  settings = LayoutPreferences.get()
+  settings = LayoutPreferences.get(),
+  // A landscape card only shows the poster when it has no backdrop, at its own
+  // 415 px width, so it keeps the full card size rather than the poster card's.
+  // A caller painting a poster-shaped image into a wider box passes
+  // TMDB_CARD_POSTER_SIZE.
+  posterSize = shape === "poster" ? preferredTmdbCardPosterSize() : TMDB_CARD_POSTER_SIZE
 ) {
   if (!item) return item;
   // Keep every screen on the same source sizes as Home. The helpers are
   // idempotent and leave artwork from any other host byte-for-byte unchanged.
   const normalizedItem = {
     ...item,
-    poster: tvCardSizedPoster(normalizeTmdbPosterUrl(item.poster)),
+    poster: tvCardSizedPoster(normalizeTmdbPosterUrl(item.poster, posterSize), posterSize),
     backdrop: normalizeTmdbBackdropUrl(item.backdrop),
     background: normalizeTmdbBackdropUrl(item.background),
     landscapePoster: normalizeTmdbBackdropUrl(item.landscapePoster),
@@ -165,7 +171,7 @@ export function customPosterForItem(
   const type = item.apiType || item.type || item.contentType || "movie";
   const poster =
     shape === "poster"
-      ? tvCardSizedPoster(resolveCustomPoster(pattern, ids, type, shape))
+      ? tvCardSizedPoster(resolveCustomPoster(pattern, ids, type, shape), posterSize)
       : resolveCustomPoster(pattern, ids, type, shape);
   const landscape = supportsShape ? resolveCustomPoster(pattern, ids, type, "landscape") : null;
   if (!poster && !landscape) return item;
