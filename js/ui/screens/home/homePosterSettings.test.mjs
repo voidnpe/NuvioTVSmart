@@ -206,8 +206,11 @@ test("landscape artwork keeps its own branding while backdrop fallbacks retain o
         const supplied = render("landscape.png");
         assert.ok(supplied.includes("has-landscape-artwork"));
         assert.ok(!supplied.includes('class="home-poster-landscape-copy"'));
-        assert.ok(
+        // Portrait cards build their branding when they expand
+        // (homeExpandedPosterParts.test.mjs); landscape cards carry it.
+        assert.equal(
           supplied.includes('class="home-poster-expanded-brand"'),
+          landscape,
           "keep branding available over trailers"
         );
         const fallback = render("");
