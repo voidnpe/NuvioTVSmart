@@ -515,6 +515,8 @@ test("with an observer on the row scroller, eviction releases far rows without m
   screen.hydrateHomeLazyImages(null, { forceFullScan: true, refreshIndex: true });
   // Every row's artwork is on screen before the viewer moves away.
   images.forEach((image, index) => (image.src = image.src || `https://art/${index}.jpg`));
+  // As hydration records them: every row holds loaded artwork.
+  screen.hydratedHomeLazyRows = new Set([near, far, unseen, focused]);
 
   measured = 0;
   assert.equal(screen.evictDistantHomeLazyImages(null), 0, "nothing reported yet: keep all");

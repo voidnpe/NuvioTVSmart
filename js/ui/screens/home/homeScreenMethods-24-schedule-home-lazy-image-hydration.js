@@ -630,27 +630,6 @@ export function createHomeScreenMethods24() {
       if (!this.container || !Array.isArray(this.homeLazyImageHydrationIndex)) {
         return 0;
       }
-      const distance = this.homeRowDistanceObserver(getArtworkEvictMarginPx(getTvRuntimePerformanceProfile(), getDeviceMemoryGb()));
-      if (distance) {
-        const focusedRow = anchorNode?.closest?.(HOME_LAZY_IMAGE_ROW_SELECTOR) || null;
-        let released = 0;
-        this.homeLazyImageHydrationIndex.forEach((entry) => {
-          const row = entry?.row;
-          if (!(row instanceof HTMLElement) || !row.isConnected) {
-            return;
-          }
-          // Observing a row twice is a no-op; a row seen for the first time
-          // is reported later and kept until then.
-          distance.observer.observe(row);
-          if (row === focusedRow || distance.far.get(row) !== true) {
-            return;
-          }
-          (entry.images || []).forEach((image) => {
-            released += this.releaseHomeLazyImage(image) ? 1 : 0;
-          });
-        });
-        return released;
-      }
       // Measure against the screen, not a scroll container. The classic home
       // mounts its rows inside an element that is as tall as all of them
       // together (25759px on an LG k8lp), so a container rect reports every row
@@ -663,6 +642,9 @@ export function createHomeScreenMethods24() {
         right: Number(globalThis.innerWidth || doc?.clientWidth || 0) || 1920
       };
       const margin = getArtworkEvictMarginPx(getTvRuntimePerformanceProfile(), getDeviceMemoryGb());
+      // Where the row scroller has an observer, it says which rows are far
+      // (homeRowDistanceObserver) and no row is measured.
+      const distance = this.homeRowDistanceObserver(margin);
       const anchorRow = anchorNode?.closest?.(HOME_LAZY_IMAGE_ROW_SELECTOR) || null;
       let released = 0;
       // Measure only rows known to hold >= 1 hydrated image (falling back to a
@@ -717,15 +699,24 @@ export function createHomeScreenMethods24() {
         if (!(row instanceof HTMLElement) || !row.isConnected || row === anchorRow) {
           return;
         }
-        const rowRect = row.getBoundingClientRect();
-        const gap =
-          rowRect.bottom < viewportRect.top
-            ? viewportRect.top - rowRect.bottom
-            : rowRect.top > viewportRect.bottom
-              ? rowRect.top - viewportRect.bottom
-              : 0;
-        if (gap <= margin) {
-          return;
+        if (distance) {
+          // Observing a row twice is a no-op; a row seen for the first time
+          // is reported later and kept until then.
+          distance.observer.observe(row);
+          if (distance.far.get(row) !== true) {
+            return;
+          }
+        } else {
+          const rowRect = row.getBoundingClientRect();
+          const gap =
+            rowRect.bottom < viewportRect.top
+              ? viewportRect.top - rowRect.bottom
+              : rowRect.top > viewportRect.bottom
+                ? rowRect.top - viewportRect.bottom
+                : 0;
+          if (gap <= margin) {
+            return;
+          }
         }
         let hasRemainingHydrated = false;
         (entry.images || []).forEach((image) => {
