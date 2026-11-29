@@ -2864,6 +2864,12 @@
     <string name="update_installer_required">Скористайтеся програмою «Nuvio TV Installer», щоб оновити додаток на телевізорі.</string>
     <string name="update_release_notes">Що нового</string>
     <string name="update_release_notes_unavailable">Опис версії відсутній.</string>
+    <string name="update_release_notes_changes">Зміни</string>
+    <string name="update_release_notes_upstream">З NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">І ще %1$d зміна</string>
+    <string name="update_release_notes_more_few">І ще %1$d зміни</string>
+    <string name="update_release_notes_more_many">І ще %1$d змін</string>
+    <string name="update_release_notes_more_other">І ще %1$d зміни</string>
     <string name="update_latest_version">Ви використовуєте останню версію.</string>
     <string name="player_error_p2p_disabled">P2P-трансляція вимкнена. Увімкніть P2P у налаштуваннях, щоб відтворювати торрент-трансляції.</string>
     <string name="sub_mode_overlay_canvas_sub">Підтримка HDR із візуалізацією на полотні. Може блокувати потік інтерфейсу користувача.</string>

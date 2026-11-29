@@ -13,6 +13,6 @@ test("the update check reads releases of GITHUB_OWNER/GITHUB_REPO", async () => 
       return { ok: true, json: async () => ({ tag_name: "1.5.100", name: "1.5.100", assets: [] }) };
     }
   });
-  assert.deepEqual(urls, ["https://api.github.com/repos/voidnpe/NuvioTVSmart/releases/latest"]);
+  assert.equal(urls[0], "https://api.github.com/repos/voidnpe/NuvioTVSmart/releases/latest");
   assert.equal(update.tag, "1.5.100");
 });

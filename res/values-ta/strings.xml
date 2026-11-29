@@ -1472,6 +1472,10 @@
     <string name="update_installer_required">உங்கள் டிவியில் செயலியைப் புதுப்பிக்க Nuvio TV Installer-ஐப் பயன்படுத்தவும்.</string>
     <string name="update_release_notes">புதியவை</string>
     <string name="update_release_notes_unavailable">வெளியீட்டு விளக்கம் கிடைக்கவில்லை.</string>
+    <string name="update_release_notes_changes">மாற்றங்கள்</string>
+    <string name="update_release_notes_upstream">NuvioTVSmart இலிருந்து</string>
+    <string name="update_release_notes_more_one">மேலும் %1$d மாற்றம்</string>
+    <string name="update_release_notes_more_other">மேலும் %1$d மாற்றங்கள்</string>
     <string name="update_downloading">புதுப்பிப்பு பதிவிறக்கப்படுகிறது</string>
     <string name="update_download">பதிவிறக்கு</string>
     <string name="update_downloading_ellipsis">பதிவிறக்கப்படுகிறது…</string>

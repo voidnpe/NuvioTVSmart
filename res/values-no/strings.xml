@@ -974,6 +974,10 @@
     <string name="update_installer_required">Bruk Nuvio TV Installer for å oppdatere appen på TV-en.</string>
     <string name="update_release_notes">Dette er nytt</string>
     <string name="update_release_notes_unavailable">Ingen utgivelsesbeskrivelse er tilgjengelig.</string>
+    <string name="update_release_notes_changes">Endringer</string>
+    <string name="update_release_notes_upstream">Fra NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">Og %1$d endring til</string>
+    <string name="update_release_notes_more_other">Og %1$d endringer til</string>
     <string name="update_downloading">Laster ned oppdatering</string>
     <string name="update_download">Last ned</string>
     <string name="update_downloading_ellipsis">Laster ned…</string>

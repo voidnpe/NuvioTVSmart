@@ -174,7 +174,7 @@ export function showAppUpdateFlow(
     const notesLabel = documentRef.createElement("div");
     notesLabel.className = "app-update-notes-label";
     notesLabel.textContent = t("update_release_notes", [], "What's new");
-    const notes = buildReleaseNotesContent(update.notes, documentRef);
+    const notes = buildReleaseNotesContent(update, documentRef);
     [version, status, note, progress, notesLabel, notes].forEach((child) =>
       content.appendChild(child)
     );

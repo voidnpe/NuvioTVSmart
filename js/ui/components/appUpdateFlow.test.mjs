@@ -20,6 +20,22 @@ globalThis.window = {
 const { formatPackageSize, hiddenFlowView, updateVersionLabel } =
   await import("./appUpdateFlow.js");
 const { FLOW_PHASES } = await import("./appUpdateFlowModel.js");
+const { buildReleaseNotesContent } = await import("./appUpdatePrompt.js");
+
+const fakeDocument = {
+  createElement: () => ({
+    children: [],
+    appendChild(child) {
+      this.children.push(child);
+    },
+    setAttribute() {}
+  })
+};
+const noteRows = (update) =>
+  buildReleaseNotesContent(update, fakeDocument).children.map((row) => [
+    row.className.replace("app-update-notes-", ""),
+    row.textContent
+  ]);
 
 test("the version label carries the Tizen package size like Android", () => {
   assert.equal(formatPackageSize(8915503), "8.9 MB");
@@ -52,4 +68,26 @@ test("the hidden update waits outside the player before it asks for anything", (
     stripVisible: true,
     reveal: false
   });
+});
+
+test("the notes of several pending releases sit under their versions", () => {
+  const releases = Array.from({ length: 6 }, (_, index) => ({
+    tag: `1.5.${210 - index}`,
+    notes: `## Changes\n- Change ${index}`
+  }));
+  const rows = noteRows({ tag: "1.5.210", notes: releases[0].notes, releases });
+  assert.deepEqual(rows.slice(0, 3), [
+    ["version", "v1.5.210"],
+    ["heading", "Changes"],
+    ["bullet", "Change 0"]
+  ]);
+  assert.equal(rows.filter(([kind]) => kind === "version").length, 5);
+  assert.equal(rows.at(-1)[0], "more");
+});
+
+test("one pending release keeps today's notes, without a version heading", () => {
+  assert.deepEqual(noteRows({ tag: "1.5.210", notes: "## Changes\n- Change", releases: [] }), [
+    ["heading", "Changes"],
+    ["bullet", "Change"]
+  ]);
 });
