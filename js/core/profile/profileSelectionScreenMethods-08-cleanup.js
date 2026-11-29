@@ -10,10 +10,7 @@ export function createProfileSelectionScreenMethods08() {
       this._destroyDialogs();
       this.cancelPendingProfileHold();
       this.focusedNode = null;
-      if (this._bgAnimRaf) {
-        cancelAnimationFrame(this._bgAnimRaf);
-        this._bgAnimRaf = null;
-      }
+      this._bgFade = null;
       this._bgCurrentColor = null;
       this._bgScreen = null;
       this._bgTargetColor = null;
