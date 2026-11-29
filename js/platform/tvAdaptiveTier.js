@@ -1,7 +1,7 @@
 // The model year says which engine a TV has, not how fast its board is: a 2023
 // entry-level set gets the full effect set and cannot hold it. This measures
 // what the TV actually delivers after each D-pad press and, when it falls
-// behind, moves it to the constrained profile for good.
+// behind, moves it to the constrained profile from its next launch on.
 const STORAGE_KEY = "nuvio.tvMeasuredTier";
 // Test hook: "full" or "constrained" pins the tier whatever the TV reports.
 const FORCED_TIER_KEY = "nuvio.debug.forceTvTier";
