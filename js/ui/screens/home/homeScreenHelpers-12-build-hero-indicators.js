@@ -201,7 +201,7 @@ import { normalizeContinueWatchingItem } from "./homeScreenHelpers-09-normalize-
 import { isSeriesTypeForContinueWatching } from "./homeScreenHelpers-06-resolve-trailer-source.js";
 import { buildLazyImageAttributes } from "./homeScreenHelpers-14-get-home-grid-column-count.js";
 import {
-  normalizeTmdbBackdropUrl,
+  normalizeTmdbCardBackdropUrl,
   normalizeTmdbPosterUrl,
   preferredTmdbCardPosterSize,
   TMDB_CARD_POSTER_SIZE
@@ -348,7 +348,7 @@ export function renderContinueWatchingCard(item, index, options = {}) {
   // The wide and poster styles also show episode stills and backdrops, which
   // must not drop to a poster size: only "original" is bounded there, as before.
   const normalizeCardImageUrl =
-    cardStyle === "card" ? normalizeTmdbBackdropUrl : (source) => normalizeTmdbPosterUrl(source, TMDB_CARD_POSTER_SIZE);
+    cardStyle === "card" ? normalizeTmdbCardBackdropUrl : (source) => normalizeTmdbPosterUrl(source, TMDB_CARD_POSTER_SIZE);
   const uniqueCardImageSources = uniqueNonEmptyValues(cardImageSources.map((source) => normalizeCardImageUrl(source)));
   const cardImage = uniqueCardImageSources[0] || "";
   // Android continueWatchingShouldBlur: blur unwatched episodes (next up or not yet
