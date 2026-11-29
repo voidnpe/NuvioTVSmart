@@ -190,3 +190,28 @@ test("a service that does not answer is asked again on the next start", async ()
   await takeSelfUpdateOutcome({ appUpdate, store, session });
   assert.deepEqual(waits, [undefined], "the full carry wait");
 });
+
+test("a fresh install does not report an earlier failed update of its package", async () => {
+  const { takeSelfUpdateOutcome, UPDATE_PENDING_TAG_KEY } = await import("./tizenAppUpdateBoot.js");
+  const values = new Map();
+  const store = {
+    get: (key, fallback) => (values.has(key) ? values.get(key) : fallback),
+    set: (key, value) => values.set(key, value),
+    remove: (key) => values.delete(key)
+  };
+  const failed = { tag: "1.6.0", ok: false, code: "DAMAGED_PACKAGE" };
+  const appUpdate = {
+    isEnabled: () => true,
+    takeCarry: async () => null,
+    takeResult: async () => failed
+  };
+  storageMap.clear();
+  assert.equal(await takeSelfUpdateOutcome({ appUpdate, store, session: fakeSession() }), null);
+  // After an update this app handed off, the failure is its own.
+  values.clear();
+  store.set(UPDATE_PENDING_TAG_KEY, "1.6.0");
+  assert.deepEqual(
+    await takeSelfUpdateOutcome({ appUpdate, store, session: fakeSession() }),
+    failed
+  );
+});
