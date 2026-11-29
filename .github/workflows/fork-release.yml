@@ -73,21 +73,47 @@ jobs:
           git commit -am "chore(release): $VERSION"
           git tag "$VERSION"
           git push origin HEAD:fork "$VERSION"
-          # One line per topic merged since the last fork release (its pull
-          # request's title), the TV shows these notes in its update dialog.
-          # A topic counts when its pull request's head is new in this
-          # release, so stacked topics merged through another one count too.
+          # Written for the person at the TV, who sees these notes in the
+          # update dialog: only changes they can notice (no tests, CI or
+          # chores), no commit type, a capital letter, and no characters
+          # Markdown would take as markup.
+          user_lines() {
+            grep -Ev '^(test|ci|chore|docs|build|style|refactor)(\([^)]*\))?!?: ' |
+              sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/[_*`]/ /g' |
+              awk 'NF { print "- " toupper(substr($0, 1, 1)) substr($0, 2) }'
+          }
+          # The fork's own changes: one line per topic whose pull request's
+          # head is new in this release, so stacked topics merged through
+          # another one count too.
+          FORK_LINES=$(gh pr list --state all --limit 500 --json headRefOid,title -q '.[] | "\(.headRefOid) \(.title)"' | while read -r SHA TITLE; do
+            git merge-base --is-ancestor "$SHA" HEAD 2>/dev/null || continue
+            if [ -n "$PREVIOUS" ] && git merge-base --is-ancestor "$SHA" "$PREVIOUS"; then continue; fi
+            printf '%s\n' "$TITLE"
+          done | user_lines | sort -u)
+          # Upstream's changes merged since the last fork release: the title
+          # of each pull request merged into upstream main (or the subject of
+          # a commit made there directly).
+          UPSTREAM_MERGED=$(git merge-base HEAD origin/main)
+          UPSTREAM_LINES=""
+          if [ -n "$PREVIOUS" ]; then
+            UPSTREAM_BEFORE=$(git merge-base "$PREVIOUS" origin/main)
+            UPSTREAM_LINES=$(git log --first-parent --format='%s%n%b%n--end--' "$UPSTREAM_BEFORE..$UPSTREAM_MERGED" |
+              awk 'BEGIN { first = 1 }
+                /^--end--$/ { if (t != "") print t; t = ""; first = 1; pr = 0; next }
+                first { first = 0; if ($0 ~ /^Merge pull request /) pr = 1; else if ($0 !~ /^Merge /) t = $0; next }
+                pr && t == "" && NF { t = $0 }' | user_lines)
+          fi
           {
-            echo "## Changes"
-            gh pr list --state all --limit 500 --json headRefOid,title -q '.[] | "\(.headRefOid) \(.title)"' | while read -r SHA TITLE; do
-              git merge-base --is-ancestor "$SHA" HEAD 2>/dev/null || continue
-              if [ -n "$PREVIOUS" ] && git merge-base --is-ancestor "$SHA" "$PREVIOUS"; then continue; fi
-              # Written for the person at the TV: no commit type, a capital
-              # letter, and no characters Markdown would take as markup.
-              printf '%s' "$TITLE" | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/[_*`]/ /g' | awk '{ print "- " toupper(substr($0, 1, 1)) substr($0, 2) }'
-            done | sort -u
-            UPSTREAM_MERGED=$(git merge-base HEAD origin/main)
-            if [ -z "$PREVIOUS" ] || ! git merge-base --is-ancestor "$UPSTREAM_MERGED" "$PREVIOUS"; then
+            if [ -n "$FORK_LINES" ]; then
+              echo "## Changes"
+              echo "$FORK_LINES"
+            fi
+            if [ -n "$UPSTREAM_LINES" ]; then
+              [ -n "$FORK_LINES" ] && echo
+              echo "## From NuvioTVSmart"
+              echo "$UPSTREAM_LINES"
+            elif [ -z "$PREVIOUS" ] || ! git merge-base --is-ancestor "$UPSTREAM_MERGED" "$PREVIOUS"; then
+              [ -n "$FORK_LINES" ] || echo "## Changes"
               echo "- Changes from NuvioTVSmart upstream"
             fi
           } > release-notes.md
