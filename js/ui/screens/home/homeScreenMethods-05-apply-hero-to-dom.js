@@ -433,6 +433,8 @@ export function createHomeScreenMethods05() {
         return this.heroItem || this.heroCandidates?.[0] || null;
       }
       if (node.dataset.cwIndex != null) {
+        // Not memoized: the next-up release state follows the clock and the
+        // labels follow the language, so the same item normalizes differently.
         return normalizeContinueWatchingItem(
           this.continueWatchingRenderedItems?.[Number(node.dataset.cwIndex)] ||
             this.continueWatchingDisplay?.[Number(node.dataset.cwIndex)] ||
@@ -442,9 +444,23 @@ export function createHomeScreenMethods05() {
       if (node.dataset.rowIndex != null && node.dataset.itemIndex != null) {
         const row = this.rows?.[Number(node.dataset.rowIndex)] || null;
         const item = row?.result?.data?.items?.[Number(node.dataset.itemIndex)] || null;
-        return normalizeHomeRowItem(row, item);
+        return this.memoizeNodeHeroSource(node, row, item, () => normalizeHomeRowItem(row, item));
       }
       return null;
+    },
+    // One focus move asks for the focused card's hero source four or five
+    // times (schedule, preload, commit, settle), and each call built a fresh
+    // copy of the same item. The copy is kept per card for as long as the card
+    // still points at the same row and item objects; a new list replaces them.
+    // Catalog items only: their normalized copy depends on nothing else.
+    memoizeNodeHeroSource(node, row, item, build) {
+      const cached = this.nodeHeroSources?.get(node);
+      if (cached && cached.row === row && cached.item === item) {
+        return cached.hero;
+      }
+      const hero = build();
+      (this.nodeHeroSources ||= new WeakMap()).set(node, { row, item, hero });
+      return hero;
     }
   };
 }
