@@ -17,6 +17,17 @@ const UI_TICK_MIN_INTERVAL_MS = 250;
 const SEEK_PREVIEW_COMMIT_DELAY_MS = 650;
 const SEEK_PREVIEW_REPEAT_COMMIT_DELAY_MS = 250;
 
+function setBarTransform(bar, transform, instant) {
+  if (!instant || typeof getComputedStyle !== "function") {
+    bar.style.transform = transform;
+    return;
+  }
+  bar.style.transition = "none";
+  bar.style.transform = transform;
+  void getComputedStyle(bar).transform;
+  bar.style.transition = "";
+}
+
 function uiTickNow() {
   return typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
 }
@@ -122,21 +133,7 @@ export function createPlayerScreenMethods32() {
       }
       const uiRefs = this.uiRefs || {};
       const uiState = this.lastUiTickState || (this.lastUiTickState = {});
-      const progressBuffered = uiRefs.progressBuffered;
-      if (progressBuffered) {
-        const bufferedSeconds = this.getPlaybackBufferedSeconds();
-        const bufferedVisible = Number.isFinite(bufferedSeconds) && duration > 0 && bufferedSeconds > current + 0.25;
-        const bufferedProgress = bufferedVisible ? clamp(bufferedSeconds / duration, 0, 1) : 0;
-        const nextBufferedWidth = `${Math.round(bufferedProgress * 10000) / 100}%`;
-        if (uiState.bufferedWidth !== nextBufferedWidth) {
-          progressBuffered.style.width = nextBufferedWidth;
-          uiState.bufferedWidth = nextBufferedWidth;
-        }
-        if (uiState.bufferedVisible !== bufferedVisible) {
-          progressBuffered.classList.toggle("is-visible", bufferedVisible);
-          uiState.bufferedVisible = bufferedVisible;
-        }
-      }
+      this.renderBufferedProgress();
       this.renderProgressPosition();
       this.syncSkipIntroButtonProgress();
       this.renderSkipIntroButton();
@@ -151,9 +148,7 @@ export function createPlayerScreenMethods32() {
         const now = new Date();
         const nextClockMinuteKey = `${now.getHours()}:${now.getMinutes()}`;
         if (uiState.clockMinuteKey !== nextClockMinuteKey) {
-          const nextClockText = formatClock(now, this.webOsClockLocaleInfo);
-          clock.textContent = nextClockText;
-          uiState.clockText = nextClockText;
+          uiState.clockText = formatClock(now, this.webOsClockLocaleInfo);
           uiState.clockMinuteKey = nextClockMinuteKey;
         }
       }
@@ -169,11 +164,9 @@ export function createPlayerScreenMethods32() {
         const nextEndsAtMinuteBucket = remainingMs == null ? -1 : Math.floor((Date.now() + remainingMs) / 60000);
         endsAt.classList.toggle("hidden", isLivePlayback);
         if (uiState.endsAtMinuteBucket !== nextEndsAtMinuteBucket) {
-          const nextEndsAtText = isLivePlayback
+          uiState.endsAtText = isLivePlayback
             ? ""
             : t("player_ends_at", [formatEndsAt(endsAtPosition, duration, this.webOsClockLocaleInfo, playbackSpeed)], "Ends at %1$s");
-          endsAt.textContent = nextEndsAtText;
-          uiState.endsAtText = nextEndsAtText;
           uiState.endsAtMinuteBucket = nextEndsAtMinuteBucket;
         }
       }
@@ -189,14 +182,8 @@ export function createPlayerScreenMethods32() {
         }
       }
 
-      const timeLabel = uiRefs.timeLabel;
-      if (timeLabel && isLivePlayback) {
-        const nextTimeLabel = t("player_live_watched", [formatTime(watchedMs / 1000)], "LIVE  %1$s");
-        if (uiState.timeLabelText !== nextTimeLabel) {
-          timeLabel.textContent = nextTimeLabel;
-          uiState.timeLabelText = nextTimeLabel;
-        }
-      }
+      uiState.liveTimeLabelText = isLivePlayback ? t("player_live_watched", [formatTime(watchedMs / 1000)], "LIVE  %1$s") : "";
+      this.renderControlsText();
 
       this.syncPauseOverlayState();
       if (runSlowTick) {
@@ -208,7 +195,57 @@ export function createPlayerScreenMethods32() {
         this.renderSeekOverlay();
       }
     },
-    renderProgressPosition() {
+    // Hidden controls stay in the page at opacity 0 over the video. Their bar,
+    // times and clock are written only while they are shown: the tick keeps
+    // the values, and showing the controls writes them once (setControlsVisible).
+    renderControlsTick() {
+      this.renderBufferedProgress({ instant: true });
+      this.renderProgressPosition({ instant: true });
+      this.renderControlsText();
+    },
+    renderControlsText() {
+      if (!this.controlsVisible) {
+        return;
+      }
+      const uiRefs = this.uiRefs || {};
+      const uiState = this.lastUiTickState || (this.lastUiTickState = {});
+      if (uiRefs.clock && uiState.clockText && uiState.clockShownText !== uiState.clockText) {
+        uiRefs.clock.textContent = uiState.clockText;
+        uiState.clockShownText = uiState.clockText;
+      }
+      if (uiRefs.endsAt && uiState.endsAtMinuteBucket != null && uiState.endsAtShownText !== uiState.endsAtText) {
+        uiRefs.endsAt.textContent = uiState.endsAtText;
+        uiState.endsAtShownText = uiState.endsAtText;
+      }
+      if (uiRefs.timeLabel && uiState.liveTimeLabelText && uiState.timeLabelText !== uiState.liveTimeLabelText) {
+        uiRefs.timeLabel.textContent = uiState.liveTimeLabelText;
+        uiState.timeLabelText = uiState.liveTimeLabelText;
+      }
+    },
+    // The bars move by transform inside the clipped track, which the
+    // compositor animates; `instant` skips the animation, for the first frame
+    // of controls that were hidden while playback went on.
+    renderBufferedProgress({ instant = false } = {}) {
+      const progressBuffered = this.uiRefs?.progressBuffered;
+      if (!progressBuffered || !this.controlsVisible) {
+        return;
+      }
+      const uiState = this.lastUiTickState || (this.lastUiTickState = {});
+      const duration = this.getPlaybackDisplayDurationSeconds();
+      const bufferedSeconds = this.getPlaybackBufferedSeconds();
+      const bufferedVisible = Number.isFinite(bufferedSeconds) && duration > 0 && bufferedSeconds > this.getPlaybackCurrentSeconds() + 0.25;
+      const bufferedProgress = bufferedVisible ? clamp(bufferedSeconds / duration, 0, 1) : 0;
+      const nextBufferedTransform = `translateX(${Math.round((bufferedProgress - 1) * 10000) / 100}%)`;
+      if (uiState.bufferedTransform !== nextBufferedTransform) {
+        setBarTransform(progressBuffered, nextBufferedTransform, instant);
+        uiState.bufferedTransform = nextBufferedTransform;
+      }
+      if (uiState.bufferedVisible !== bufferedVisible) {
+        progressBuffered.classList.toggle("is-visible", bufferedVisible);
+        uiState.bufferedVisible = bufferedVisible;
+      }
+    },
+    renderProgressPosition({ instant = false } = {}) {
       // Android shows a pending preview seek wherever the timeline is drawn
       // (pendingPreviewSeekPosition ?: position) and redraws it on every step.
       // The UI tick runs once a second, so a held seek must redraw here too or
@@ -223,12 +260,23 @@ export function createPlayerScreenMethods32() {
       const progress = duration > 0 ? clamp(position / duration, 0, 1) : 0;
       this.renderPlayerChapterMarks?.();
       this.syncPlayerChapterTitle?.(position);
+      if (!this.controlsVisible) {
+        return;
+      }
       const progressFill = uiRefs.progressFill;
       if (progressFill) {
-        const nextWidth = `${Math.round(progress * 10000) / 100}%`;
-        if (uiState.progressWidth !== nextWidth) {
-          progressFill.style.width = nextWidth;
-          uiState.progressWidth = nextWidth;
+        // The clip's rounded end sits at the position; the fill inside it
+        // stays at the track's start, scaled so its gradient spans the played
+        // part, as the old width did.
+        const scale = Math.round(progress * 10000) / 10000;
+        const offset = Math.round((1 - scale) * 10000) / 100;
+        const nextTransform = `translateX(${offset}%) scaleX(${scale})`;
+        if (uiState.progressTransform !== nextTransform) {
+          if (uiRefs.progressFillClip) {
+            setBarTransform(uiRefs.progressFillClip, `translateX(${-offset}%)`, instant);
+          }
+          setBarTransform(progressFill, nextTransform, instant);
+          uiState.progressTransform = nextTransform;
         }
       }
       const timeLabel = uiRefs.timeLabel;
