@@ -193,7 +193,12 @@ import { isCollectionFolderItem, normalizeCollectionPosterShape } from "./homeSc
 import { buildPosterSubtitle } from "./homeScreenHelpers-12-build-hero-indicators.js";
 import { buildLazyImageAttributes } from "./homeScreenHelpers-14-get-home-grid-column-count.js";
 import { normalizeCatalogItem } from "./homeScreenHelpers-08-partition-continue-watching-rows.js";
-import { normalizeTmdbBackdropUrl, normalizeTmdbPosterUrl } from "../../../core/tmdb/tmdbImageUrl.js";
+import {
+  normalizeTmdbBackdropUrl,
+  normalizeTmdbPosterUrl,
+  preferredTmdbCardPosterSize,
+  TMDB_CARD_POSTER_SIZE
+} from "../../../core/tmdb/tmdbImageUrl.js";
 
 export function createPosterCardMarkup(
   item,
@@ -292,11 +297,17 @@ export function createPosterCardMarkup(
   }
   const isLoading = Boolean(item?.isLoading);
   const cardSettings = posterSettings || LayoutPreferences.get();
+  // A backdrop standing in for a missing poster is cropped from a 16:9 image
+  // to the card's height, so only a real poster takes the poster-card size.
+  const posterShape = layoutMode === "modern" && preferLandscapePoster ? "landscape" : "poster";
+  const cardPosterSize =
+    posterShape === "poster" && String(item?.poster || "").trim() ? preferredTmdbCardPosterSize() : TMDB_CARD_POSTER_SIZE;
   const normalized = customPosterForItem(
     normalizeCatalogItem(item, itemType),
     Router.getCurrent() === "folderDetail" || rowData?.rowKind === "collection" ? "collections" : "home",
-    layoutMode === "modern" && preferLandscapePoster ? "landscape" : "poster",
-    cardSettings
+    posterShape,
+    cardSettings,
+    cardPosterSize
   );
   const subtitle = buildPosterSubtitle(normalized, layoutMode);
   // Android's "always backdrop with logo" ignores supplied landscape artwork and
@@ -319,7 +330,7 @@ export function createPosterCardMarkup(
     ? landscapeVisualSrc
     : firstNonEmpty(normalized.poster, normalized.thumbnail, preferredLandscapePosterSrc, normalized.backdrop, normalized.backdropUrl);
   const backdropSrc = normalizeTmdbBackdropUrl(rawBackdropSrc);
-  const posterSrc = useLandscapePoster ? backdropSrc : normalizeTmdbPosterUrl(rawPosterSrc);
+  const posterSrc = useLandscapePoster ? backdropSrc : normalizeTmdbPosterUrl(rawPosterSrc, cardPosterSize);
   const expandedVisualSrc = firstNonEmpty(backdropSrc, posterSrc);
   const expandedClass = isExpanded ? " is-expanded" : "";
   const landscapeClass = useLandscapePoster ? " is-landscape" : "";
