@@ -3298,6 +3298,10 @@
     <string name="plugin_disable">Çaktivizo</string>
     <string name="update_installer_required">Përdorni instaluesin e televizionitNuvio për të përditësuar aplikacionin në televizorin tuaj.</string>
     <string name="update_release_notes_unavailable">Nuk ka përshkrim të versionit të disponueshëm.</string>
+    <string name="update_release_notes_changes">Ndryshimet</string>
+    <string name="update_release_notes_upstream">Nga NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">Dhe %1$d ndryshim tjetër</string>
+    <string name="update_release_notes_more_other">Dhe %1$d ndryshime të tjera</string>
     <string name="player_error_p2p_disabled">Transmetimi P2P është ç\'aktivizuar. Aktivizoni P2P në Cilësimet për të luajtur transmetimet torrent.</string>
     <string name="cd_membership_qr">Kodi QR i anëtarësimit</string>
     <string name="player_error_web_headers_unsupported">Ky burim nuk është i pajtueshëm me player-in e këtij pajisjeje sepse kërkon header-a të veçantë kërkese. Provoj një burim tjetër ose kontakto ofruesin e shtojcës.</string>

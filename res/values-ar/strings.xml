@@ -1146,6 +1146,14 @@
     <string name="update_installer_required">استخدم Nuvio TV Installer لتحديث التطبيق على التلفاز.</string>
     <string name="update_release_notes">ملاحظات الإصدار</string>
     <string name="update_release_notes_unavailable">لا يتوفر وصف للإصدار.</string>
+    <string name="update_release_notes_changes">التغييرات</string>
+    <string name="update_release_notes_upstream">من NuvioTVSmart</string>
+    <string name="update_release_notes_more_zero">و%1$d تغييرات أخرى</string>
+    <string name="update_release_notes_more_one">وتغيير آخر واحد</string>
+    <string name="update_release_notes_more_two">وتغييران آخران</string>
+    <string name="update_release_notes_more_few">و%1$d تغييرات أخرى</string>
+    <string name="update_release_notes_more_many">و%1$d تغييرًا آخر</string>
+    <string name="update_release_notes_more_other">و%1$d تغيير آخر</string>
     <string name="update_downloading">جارٍ تنزيل التحديث</string>
     <string name="update_download">تنزيل</string>
     <string name="update_downloading_ellipsis">جارٍ التنزيل…</string>

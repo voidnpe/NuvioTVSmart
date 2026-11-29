@@ -714,6 +714,11 @@
     <string name="update_installer_required">Folosește Nuvio TV Installer pentru a actualiza aplicația pe televizor.</string>
     <string name="update_release_notes">Noutăți</string>
     <string name="update_release_notes_unavailable">Descrierea versiunii nu este disponibilă.</string>
+    <string name="update_release_notes_changes">Modificări</string>
+    <string name="update_release_notes_upstream">Din NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">Și încă %1$d modificare</string>
+    <string name="update_release_notes_more_few">Și încă %1$d modificări</string>
+    <string name="update_release_notes_more_other">Și încă %1$d de modificări</string>
     <string name="update_downloading">Se descarcă actualizarea</string>
     <string name="update_unknown_sources">Permite instalarea din surse necunoscute pentru a continua.</string>
     <string name="account_title">Cont</string>

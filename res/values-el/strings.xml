@@ -1634,6 +1634,10 @@
   <string name="update_installer_required">Χρησιμοποιήστε το Nuvio TV Installer για να ενημερώσετε την εφαρμογή στην τηλεόρασή σας.</string>
   <string name="update_release_notes">Σημειώσεις έκδοσης</string>
   <string name="update_release_notes_unavailable">Δεν υπάρχει διαθέσιμη περιγραφή έκδοσης.</string>
+  <string name="update_release_notes_changes">Αλλαγές</string>
+  <string name="update_release_notes_upstream">Από το NuvioTVSmart</string>
+  <string name="update_release_notes_more_one">Και %1$d ακόμη αλλαγή</string>
+  <string name="update_release_notes_more_other">Και %1$d ακόμη αλλαγές</string>
     <string name="update_downloading">Λήψη ενημέρωσης</string>
     <string name="update_download">Λήψη</string>
     <string name="update_downloading_ellipsis">Λήψη…</string>

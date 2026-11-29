@@ -2859,6 +2859,10 @@
     <string name="update_installer_required">Brug Nuvio TV Installer til at opdatere appen på dit tv.</string>
     <string name="update_release_notes">Hvad er nyt</string>
     <string name="update_release_notes_unavailable">Der findes ingen beskrivelse af udgivelsen.</string>
+    <string name="update_release_notes_changes">Ændringer</string>
+    <string name="update_release_notes_upstream">Fra NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">Og %1$d ændring mere</string>
+    <string name="update_release_notes_more_other">Og %1$d ændringer mere</string>
     <string name="update_latest_version">Du bruger den nyeste version.</string>
     <string name="player_error_p2p_disabled">P2P-streaming er deaktiveret. Aktivér P2P under Indstillinger for at afspille torrent-streams.</string>
     <string name="sub_mode_overlay_canvas_sub">HDR-understøttelse med canvas-rendering. Kan blokere UI-tråden.</string>

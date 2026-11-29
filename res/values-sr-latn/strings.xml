@@ -2922,6 +2922,11 @@
     <string name="update_installer_required">Koristite instalater TV-aNuvio da biste ažurirali aplikaciju na svom televizoru.</string>
     <string name="update_release_notes">Napomene o izdanju</string>
     <string name="update_release_notes_unavailable">Opis izdanja nije dostupan.</string>
+    <string name="update_release_notes_changes">Izmene</string>
+    <string name="update_release_notes_upstream">Iz NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">I još %1$d izmena</string>
+    <string name="update_release_notes_more_few">I još %1$d izmene</string>
+    <string name="update_release_notes_more_other">I još %1$d izmena</string>
     <string name="update_available">Dostupno je ažuriranje</string>
     <string name="update_downloading_progress">Preuzimanje %1$d%%</string>
     <string name="update_preparing_download">Priprema preuzimanja</string>
