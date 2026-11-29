@@ -30,10 +30,24 @@ function addIdentityValue(set, value) {
   set.add(normalized.toLowerCase());
 }
 
+// One expression per prefix, made once: this runs for every watched and
+// catalog item on each Home load, and building it per call cost about a
+// second of a Tizen TV's main thread there.
+const PREFIX_PATTERNS = new Map();
+
+function prefixPattern(prefix) {
+  let pattern = PREFIX_PATTERNS.get(prefix);
+  if (!pattern) {
+    pattern = new RegExp(`^${prefix}:`, "i");
+    PREFIX_PATTERNS.set(prefix, pattern);
+  }
+  return pattern;
+}
+
 function addPrefixedIdentityValue(set, prefix, value) {
   const normalized = String(value ?? "")
     .trim()
-    .replace(new RegExp(`^${prefix}:`, "i"), "");
+    .replace(prefixPattern(prefix), "");
   if (!normalized) {
     return;
   }
