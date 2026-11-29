@@ -16,9 +16,28 @@ const episode = {
 };
 
 test("a short tail after the ending shows the card from the ending on", () => {
-  assert.equal(shouldShowNextEpisodeCard({ ...episode, positionSeconds: 1299 }), false);
-  assert.equal(shouldShowNextEpisodeCard({ ...episode, positionSeconds: 1300 }), true);
-  assert.equal(shouldShowNextEpisodeCard({ ...episode, positionSeconds: 1415 }), true);
+  const card = { ...episode, shortTailIsEnd: true };
+  assert.equal(shouldShowNextEpisodeCard({ ...card, positionSeconds: 1299 }), false);
+  assert.equal(shouldShowNextEpisodeCard({ ...card, positionSeconds: 1300 }), true);
+  assert.equal(shouldShowNextEpisodeCard({ ...card, positionSeconds: 1415 }), true);
+});
+
+test("autoplay leaves a short tail to the real end, like Android", () => {
+  for (const positionSeconds of [1300, 1408, 1415]) {
+    assert.equal(shouldShowNextEpisodeCard({ ...episode, positionSeconds }), false);
+  }
+  // A C-part after the ending with a two-minute end window.
+  const cPart = {
+    durationSeconds: 1420,
+    thresholdMode: "MINUTES_BEFORE_END",
+    thresholdMinutesBeforeEnd: 2,
+    skipIntervals: [{ type: "ed", startTime: 1300, endTime: 1360, provider: "aniskip" }]
+  };
+  assert.equal(shouldShowNextEpisodeCard({ ...cPart, positionSeconds: 1300 }), false);
+  assert.equal(
+    shouldShowNextEpisodeCard({ ...cPart, shortTailIsEnd: true, positionSeconds: 1300 }),
+    true
+  );
 });
 
 test("a long tail after the ending still waits for the end window", () => {

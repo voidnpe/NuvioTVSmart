@@ -26,6 +26,10 @@ var CIPHERS = {
   "2.16.840.1.101.3.4.1.42": { name: "aes-256-cbc", keyLength: 32 }
 };
 
+// TizenBrew and openssl write 2048 to 10000 rounds. The count comes from a
+// file other apps can write, and the derivation blocks the service, so a
+// count far above that is refused rather than run.
+var MAX_PBKDF2_ITERATIONS = 200000;
 var TAG_INTEGER = 0x02;
 var TAG_OCTET_STRING = 0x04;
 var TAG_OID = 0x06;
@@ -125,6 +129,9 @@ function decryptPbes2(algorithm, encrypted, password) {
   var kdfParams = childNodes(expect(kdf[1], TAG_SEQUENCE, "PBKDF2 parameters"));
   var salt = expect(kdfParams[0], TAG_OCTET_STRING, "PBKDF2 salt").value;
   var iterations = decodeInteger(kdfParams[1]);
+  if (!(iterations >= 1 && iterations <= MAX_PBKDF2_ITERATIONS)) {
+    throw unsupported("The signing key's PBKDF2 round count is out of range");
+  }
   var digest = "sha1";
   for (var i = 2; i < kdfParams.length; i += 1) {
     if (kdfParams[i].tag === TAG_SEQUENCE) {

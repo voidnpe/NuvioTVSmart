@@ -2113,8 +2113,10 @@
     <string name="update_tizen_check_identity_mismatch">Nuvio was installed with another certificate. The next update reinstalls it once and keeps your data.</string>
     <string name="update_tizen_check_identity_mismatch_ok">Same certificate as the installed app</string>
     <string name="update_tizen_check_service">This TV can\'t update apps by itself. Use Nuvio TV Installer.</string>
+    <string name="update_tizen_check_service_unreachable">Nuvio\'s update service did not answer. Try again.</string>
     <string name="update_tizen_check_skipped">Checked once the step above is ready</string>
     <string name="update_tizen_error_no_space">Not enough free space on the TV for the update.</string>
+    <string name="update_tizen_error_carry_too_large">Your saved data is too large to keep across the reinstall, so the update did not start.</string>
     <string name="update_tizen_error_damaged">The downloaded update is damaged. Try again.</string>
     <string name="update_tizen_error_install">The TV refused the update. Try again, or install it with Nuvio TV Installer.</string>
     <string name="update_tizen_error_wrong_package">This release is built for another Nuvio package, so it can\'t update the one on this TV.</string>
@@ -2138,6 +2140,9 @@
     <string name="update_tizen_cert_done">Certificate ready. Nuvio can update itself now.</string>
     <string name="update_tizen_cert_expired">The sign-in has ended. Try again for a new code.</string>
     <string name="update_tizen_cert_failed">Samsung did not issue a certificate. Try again.</string>
+    <string name="update_tizen_cert_request_failed">Samsung could not be reached. Check the TV\'s connection and try again.</string>
+    <string name="update_tizen_cert_save_failed">The certificate could not be saved on this TV. Try again.</string>
+    <string name="update_tizen_cert_port_busy">The page for your phone could not open on this TV. Try again.</string>
     <string name="update_tizen_cert_no_network">This TV is not connected to a network.</string>
     <string name="update_tizen_cert_unsupported">This TV can\'t create a certificate.</string>
     <string name="update_tizen_cert_page_sign_in_step">Sign in to your Samsung account.</string>
@@ -3455,7 +3460,8 @@
 
     <string name="stream_resume_from_time">Resume from %1$s</string>
     <string name="stream_resume_from_percent">Resume from %1$d%%</string>
-    <string name="stream_binge_group_missing">%1$s has no stream for this episode</string>
+    <string name="stream_binge_group_missing">%1$s has no matching stream</string>
+    <string name="stream_binge_group_missing_unnamed">The source you used last has no matching stream</string>
     <string name="settings_player_badges_title">Badges in player</string>
     <string name="settings_player_badges_description">Show badges for the playing video and selected audio track.</string>
     <string name="settings_player_badges_pack_title">Player badge pack</string>

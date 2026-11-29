@@ -53,41 +53,136 @@ async function withServer(createServer, run) {
   }
 }
 
+function get(port, route, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const request = http.request({ host: "127.0.0.1", port, path: route, headers }, (response) => {
+      let text = "";
+      response.on("data", (chunk) => (text += chunk));
+      response.on("end", () => resolve({ status: response.statusCode, body: JSON.parse(text) }));
+    });
+    request.on("error", reject);
+    request.end();
+  });
+}
+
 test("plugin fetches cannot reach the Plugin Service itself", async () => {
   const { createPluginHttpServer } = require(pluginHttpPath);
   const other = http.createServer((request, response) => {
-    response.writeHead(200, { "Content-Type": "text/plain" });
-    response.end("other local server");
+    if (request.url.startsWith("/redirect?")) {
+      response.writeHead(302, { Location: decodeURIComponent(request.url.slice(10)) });
+      response.end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(request.headers));
   });
   const otherPort = await listen(other);
   try {
     await withServer(
       () => createPluginHttpServer({ port: 0, logger: null }),
       async (port) => {
-        const self = await post(port, "/fetch", {
-          url: `http://127.0.0.1:${port}/health`,
-          requestId: "self",
-          scraperId: "test"
-        });
-        assert.notEqual(self.status, 200);
-        assert.match(self.body.errorText, /local service/);
+        let id = 0;
+        const fetchVia = (url, headers) =>
+          post(port, "/fetch", { url, headers, requestId: `r${(id += 1)}`, scraperId: "test" });
 
-        const viaName = await post(port, "/fetch", {
-          url: `http://localhost:${port}/health`,
-          requestId: "name",
-          scraperId: "test"
-        });
-        assert.match(viaName.body.errorText, /local service/);
+        // Every notation of loopback and of the unspecified address, IPv4 and
+        // IPv6, including the IPv4-mapped forms that Node and Linux accept.
+        const hosts = [
+          "127.0.0.1",
+          "127.1",
+          "2130706433",
+          "localhost",
+          "0.0.0.0",
+          "[::]",
+          "[::1]",
+          "[0:0:0:0:0:0:0:1]",
+          "[::ffff:127.0.0.1]",
+          "[::ffff:7f00:1]",
+          "[0:0:0:0:0:ffff:7f00:1]",
+          "[::ffff:0.0.0.0]",
+          "[::ffff:0:0]",
+          "[::127.0.0.1]"
+        ];
+        for (const host of hosts) {
+          const self = await fetchVia(`http://${host}:${port}/health`);
+          assert.notEqual(self.status, 200, host);
+          assert.match(self.body.errorText, /local service/, host);
+        }
 
-        const elsewhere = await post(port, "/fetch", {
-          url: `http://127.0.0.1:${otherPort}/`,
-          requestId: "other",
-          scraperId: "test"
+        // A redirect hop is checked like the first request.
+        for (const target of [
+          "http://localhost:PORT/health",
+          "http://[::ffff:127.0.0.1]:PORT/health"
+        ]) {
+          const location = encodeURIComponent(target.replace("PORT", port));
+          const redirected = await fetchVia(`http://127.0.0.1:${otherPort}/redirect?${location}`);
+          assert.match(redirected.body.errorText, /local service/, target);
+        }
+
+        // Nuvio's other local services (streaming server, Updater, subtitle
+        // service) are refused as well, before any connection is made.
+        for (const servicePort of [2710, 2713, 2715]) {
+          const service = await fetchVia(`http://[::ffff:7f00:1]:${servicePort}/`);
+          assert.match(service.body.errorText, /local service/, String(servicePort));
+        }
+
+        // The refusals above do not open the 127.0.0.1 circuit, and other
+        // local servers stay reachable. Each fetch carries the marker header,
+        // which the plugin cannot replace.
+        const elsewhere = await fetchVia(`http://127.0.0.1:${otherPort}/`, {
+          "x-nuvio-plugin-fetch": "0"
         });
         assert.equal(elsewhere.status, 200);
+        assert.equal(JSON.parse(elsewhere.body.body)["x-nuvio-plugin-fetch"], "1");
       }
     );
   } finally {
     other.close();
+  }
+});
+
+test("the Plugin Service refuses any request that carries the plugin fetch marker", async () => {
+  const { createPluginHttpServer, PLUGIN_FETCH_HEADER } = require(pluginHttpPath);
+  assert.equal(PLUGIN_FETCH_HEADER, "X-Nuvio-Plugin-Fetch");
+  await withServer(
+    () => createPluginHttpServer({ port: 0, logger: null }),
+    async (port) => {
+      assert.equal((await get(port, "/health")).status, 200);
+      const marked = await get(port, "/health", { [PLUGIN_FETCH_HEADER]: "1" });
+      assert.equal(marked.status, 403);
+      assert.match(marked.body.errorText, /local service/);
+      const markedPost = await post(
+        port,
+        "/fetch",
+        { url: "http://192.0.2.1/" },
+        { [PLUGIN_FETCH_HEADER]: "" }
+      );
+      assert.equal(markedPost.status, 403);
+    }
+  );
+});
+
+test("only fetches to addresses that are not public carry the plugin fetch marker", () => {
+  const { isNonPublicAddress } = require(pluginHttpPath);
+  for (const address of [
+    "127.0.0.1",
+    "0.0.0.0",
+    "10.1.2.3",
+    "172.16.0.1",
+    "172.31.255.255",
+    "192.168.0.10",
+    "169.254.1.1",
+    "100.64.0.1",
+    "::1",
+    "::",
+    "::ffff:7f00:1",
+    "::ffff:192.168.0.10",
+    "fd12:3456::1",
+    "fe80::1%eth0"
+  ]) {
+    assert.equal(isNonPublicAddress(address), true, address);
+  }
+  for (const address of ["192.0.2.1", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2001:db8::1"]) {
+    assert.equal(isNonPublicAddress(address), false, address);
   }
 });

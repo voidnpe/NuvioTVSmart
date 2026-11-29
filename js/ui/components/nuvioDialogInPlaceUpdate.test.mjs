@@ -59,9 +59,10 @@ function fakeEl() {
 
 function mountDialog(options) {
   const keyHandlers = {};
+  const documentHandlers = {};
   const document = {
     createElement: fakeEl,
-    addEventListener() {},
+    addEventListener: (name, fn) => (documentHandlers[name] = fn),
     removeEventListener() {},
     querySelector: () => null,
     body: fakeEl()
@@ -79,7 +80,7 @@ function mountDialog(options) {
   vm.runInContext(`${source}\nglobalThis.NuvioDialog = NuvioDialog;`, context);
   const dialog = new context.NuvioDialog(options);
   dialog.mount(fakeEl());
-  return { dialog, keyHandlers };
+  return { dialog, keyHandlers, documentHandlers };
 }
 
 const backKey = () => ({ keyCode: 10009, preventDefault() {}, stopPropagation() {} });
@@ -133,4 +134,53 @@ test("a dialog that is not dismissible ignores Back until it is again", () => {
   dialog.setDismissible(true);
   keyHandlers.keydown(backKey());
   assert.equal(dismissed, 1);
+});
+
+const enterKey = (repeat = false) => ({
+  keyCode: 13,
+  repeat,
+  preventDefault() {},
+  stopPropagation() {}
+});
+
+test("an OK held from the press that changed the buttons does not act on the new ones", () => {
+  const pressed = [];
+  let dialog;
+  const confirm = { label: "Reinstall", key: "confirm", onAction: () => pressed.push("confirm") };
+  ({ dialog } = mountDialog({
+    title: "t",
+    buttons: [
+      {
+        label: "Update",
+        key: "update",
+        onAction: () => {
+          pressed.push("update");
+          dialog.setButtons([confirm]);
+        }
+      }
+    ]
+  }));
+  dialog._onKey(enterKey());
+  dialog._onKey(enterKey(true));
+  dialog._onKey(enterKey(true));
+  assert.deepEqual(pressed, ["update"]);
+  dialog._onKeyUp(enterKey());
+  dialog._onKey(enterKey());
+  assert.deepEqual(pressed, ["update", "confirm"]);
+});
+
+test("a dialog that does not close on Ambient Mode stays, and Back still closes it", () => {
+  const reasons = [];
+  const { documentHandlers, keyHandlers } = mountDialog({
+    title: "t",
+    closesOnAmbient: false,
+    onDismiss: (reason) => reasons.push(reason)
+  });
+  documentHandlers["nuvio:ambient-shown"]();
+  assert.deepEqual(reasons, []);
+  keyHandlers.keydown(backKey());
+  assert.equal(reasons.length, 1);
+  const closing = mountDialog({ title: "t", onDismiss: (reason) => reasons.push(reason) });
+  closing.documentHandlers["nuvio:ambient-shown"]();
+  assert.equal(reasons.at(-1), "ambient");
 });

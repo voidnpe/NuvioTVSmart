@@ -60,6 +60,57 @@ function certificateDeviceIds(der) {
   return ids;
 }
 
+// The notAfter time of an X.509 certificate (DER) in milliseconds, or null
+// when it cannot be read. Certificate > tbsCertificate > [0] version,
+// serial, signature, issuer, validity { notBefore, notAfter }.
+function certificateNotAfter(der) {
+  function node(offset) {
+    if (!der || offset + 2 > der.length) return null;
+    var length = der[offset + 1];
+    var start = offset + 2;
+    if (length & 0x80) {
+      var bytes = length & 0x7f;
+      if (bytes < 1 || bytes > 3 || start + bytes > der.length) return null;
+      length = 0;
+      for (var i = 0; i < bytes; i += 1) length = length * 256 + der[start + i];
+      start += bytes;
+    }
+    return start + length > der.length
+      ? null
+      : { tag: der[offset], start: start, end: start + length };
+  }
+  var certificate = node(0);
+  var tbs = certificate && certificate.tag === 0x30 ? node(certificate.start) : null;
+  if (!tbs || tbs.tag !== 0x30) return null;
+  var field = node(tbs.start);
+  if (field && field.tag === 0xa0) field = node(field.end);
+  for (var skip = 0; field && skip < 3; skip += 1) field = node(field.end);
+  var notBefore = field && field.tag === 0x30 ? node(field.start) : null;
+  var notAfter = notBefore ? node(notBefore.end) : null;
+  if (!notAfter || (notAfter.tag !== 0x17 && notAfter.tag !== 0x18)) return null;
+  var text = der.toString("binary", notAfter.start, notAfter.end);
+  var match = /^(\d{2}|\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?Z$/.exec(text);
+  if (!match) return null;
+  var year = Number(match[1]);
+  // UTCTime: two-digit years 50-99 are 19xx (RFC 5280 4.1.2.5.1).
+  if (match[1].length === 2) year += year >= 50 ? 1900 : 2000;
+  return Date.UTC(
+    year,
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    Number(match[6] || 0)
+  );
+}
+
+function identityExpired(identity, now) {
+  return [identity.author.chain[0], identity.distributor.chain[0]].some(function (leaf) {
+    var notAfter = certificateNotAfter(leaf);
+    return notAfter !== null && notAfter <= now;
+  });
+}
+
 function parseDuid(output) {
   var lines = String(output || "")
     .split(/\r?\n/)
@@ -72,7 +123,10 @@ function parseDuid(output) {
 }
 
 // deps: { getDeviceInfo, sdbShell, findIdentity, readInstalledAuthorCert,
-// packageDir }; each defaults to the real TV implementation.
+// packageDir, refusedAuthorCert, now }; each defaults to the real TV
+// implementation. refusedAuthorCert is an author certificate the TV refused
+// for an update of this install: the install was then signed by another
+// author, even when its own certificate could not be read.
 function checkReadiness(deps, callback) {
   var settings = deps || {};
   var readDevice = settings.getDeviceInfo || getDeviceInfo;
@@ -80,6 +134,7 @@ function checkReadiness(deps, callback) {
   var find = settings.findIdentity || identityModule.findIdentity;
   var readCert = settings.readInstalledAuthorCert || identityModule.readInstalledAuthorCert;
   var packageDir = settings.packageDir || identityModule.defaultPackageDir();
+  var now = settings.now ? settings.now() : Date.now();
 
   var found = find({ installedAuthorCert: readCert(packageDir) });
 
@@ -89,11 +144,20 @@ function checkReadiness(deps, callback) {
       developerMode && Boolean(LOOPBACK_DEVELOPER_IPS[String(device.developerIP || "").trim()]);
 
     function complete(sdbOk, duid) {
-      var hasIdentity = Boolean(found.identity);
+      // An expired identity cannot sign an install the TV accepts.
+      var hasIdentity = Boolean(found.identity) && !identityExpired(found.identity, now);
       var deviceIds = hasIdentity ? certificateDeviceIds(found.identity.distributor.chain[0]) : [];
       var deviceOk = null;
       if (hasIdentity && duid && deviceIds.length) deviceOk = deviceIds.indexOf(duid) >= 0;
       var matches = hasIdentity ? found.matchesInstalled : null;
+      if (
+        hasIdentity &&
+        matches === null &&
+        settings.refusedAuthorCert &&
+        found.identity.author.chain[0].equals(settings.refusedAuthorCert)
+      ) {
+        matches = false;
+      }
       var checks = [
         { id: "developer-mode", ok: developerMode },
         { id: "developer-ip", ok: developerMode ? developerIp : null },
@@ -117,6 +181,16 @@ function checkReadiness(deps, callback) {
       });
     }
 
+    // Without the TV's settings page, sdbd answering on 127.0.0.1 still
+    // proves both Developer Mode and its Host PC IP.
+    if (deviceError) {
+      shell("0 getduid", { timeoutMs: SDB_CHECK_TIMEOUT_MS }, function (sdbError, output) {
+        var answered = sdbError ? null : parseDuid(output);
+        developerMode = developerIp = Boolean(answered);
+        complete(answered ? true : null, answered);
+      });
+      return;
+    }
     if (!developerIp) {
       complete(null, null);
       return;
@@ -130,6 +204,7 @@ function checkReadiness(deps, callback) {
 
 module.exports = {
   certificateDeviceIds: certificateDeviceIds,
+  certificateNotAfter: certificateNotAfter,
   checkReadiness: checkReadiness,
   getDeviceInfo: getDeviceInfo,
   parseDuid: parseDuid

@@ -1,10 +1,14 @@
 import { I18n } from "../../i18n/index.js";
 import { TizenAppUpdate } from "../../platform/tizen/tizenAppUpdate.js";
-import { markUpdateHandedOff } from "../../platform/tizen/tizenAppUpdateBoot.js";
+import {
+  clearUpdateHandedOff,
+  markUpdateHandedOff
+} from "../../platform/tizen/tizenAppUpdateBoot.js";
 import { buildReleaseNotesContent } from "./appUpdatePrompt.js";
 import { createAppUpdateFlow, FLOW_PHASES, flowView } from "./appUpdateFlowModel.js";
 import { showAppUpdateReadinessDialog } from "./appUpdateReadinessDialog.js";
 import { NuvioDialog } from "./nuvioDialog.js";
+import { Router } from "../navigation/routerState.js";
 
 // Tizen self-update UI: the App Update dialog with live progress, a status
 // strip while the work continues hidden, and the "Updated" notice after the
@@ -12,6 +16,7 @@ import { NuvioDialog } from "./nuvioDialog.js";
 
 const UPDATED_NOTICE_MS = 20000;
 const STRIP_EXIT_MS = 240;
+const ROUTE_CHECK_MS = 1000;
 // Material "cloud_download" and "check", as Android's update banner shows them.
 const DOWNLOAD_ICON =
   '<svg viewBox="0 0 24 24" focusable="false"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96ZM17 13l-5 5-5-5h3V9h4v4h3Z" fill="currentColor"></path></svg>';
@@ -64,8 +69,12 @@ function updaterStrings() {
     close: t("update_close"),
     errors: {
       INSTALL_STAGING_FAILED: t("update_tizen_error_no_space"),
-      SERVICE_UNAVAILABLE: t("update_tizen_check_sdbd"),
-      PLAN_MISSING: t("update_tizen_error_lost")
+      INSTALL_REFUSED_AUTHOR: t("update_tizen_check_identity_mismatch"),
+      DAMAGED_PACKAGE: t("update_tizen_error_damaged"),
+      // The Updater's own service did not come up: nothing to do with sdbd.
+      SERVICE_UNAVAILABLE: t("update_tizen_error_lost"),
+      PLAN_MISSING: t("update_tizen_error_lost"),
+      CARRY_MISSING: t("update_tizen_error_lost")
     }
   };
 }
@@ -101,9 +110,27 @@ function dismissStrip(element) {
   setTimeout(() => removeElement(element), STRIP_EXIT_MS);
 }
 
+// The hidden update stays out of the player's way, as Android hides its
+// update banner on player routes: the strip steps aside there, and a step
+// that needs the user waits until they leave the player.
+export function hiddenFlowView(phase, onPlayer) {
+  const needsUser = phase === FLOW_PHASES.STAGED || phase === FLOW_PHASES.ERROR;
+  return { stripVisible: !onPlayer, reveal: needsUser && !onPlayer };
+}
+
+function isPlayerRoute() {
+  return Router.getCurrent?.() === "player";
+}
+
+// failureCode: why the TV refused this update last time, shown first.
 export function showAppUpdateFlow(
   update,
-  { appUpdate = TizenAppUpdate, documentRef = globalThis.document, onClose } = {}
+  {
+    appUpdate = TizenAppUpdate,
+    documentRef = globalThis.document,
+    onClose,
+    failureCode = null
+  } = {}
 ) {
   if (!update || !documentRef?.body) return null;
   if (active) {
@@ -114,12 +141,18 @@ export function showAppUpdateFlow(
     active.close();
   }
 
-  const flow = createAppUpdateFlow({ update, appUpdate, onHandOff: markUpdateHandedOff });
+  const flow = createAppUpdateFlow({
+    update,
+    appUpdate,
+    onHandOff: markUpdateHandedOff,
+    onHandOffFailed: clearUpdateHandedOff
+  });
   let dialog = null;
   let strip = null;
   let buttonKeys = "";
   let closed = false;
   let parts = null;
+  let routeTimer = null;
 
   function buildContent() {
     const content = documentRef.createElement("div");
@@ -189,7 +222,13 @@ export function showAppUpdateFlow(
           key: button.key,
           label: t(button.labelKey),
           onAction: actions[button.key]
-        }))
+        })),
+        {
+          focusIndex: Math.max(
+            0,
+            view.buttons.findIndex((button) => button.key === view.focusKey)
+          )
+        }
       );
     }
     dialog.setDismissible(view.dismissible);
@@ -206,14 +245,29 @@ export function showAppUpdateFlow(
         : t("update_tizen_strip_progress", [versionText(update.tag), percent]);
   }
 
+  // Work finished while hidden brings the dialog back for the next choice.
+  function placeHidden() {
+    if (!strip) return;
+    const hidden = hiddenFlowView(flow.state.phase, isPlayerRoute());
+    strip.strip.style.display = hidden.stripVisible ? "" : "none";
+    if (hidden.reveal) reveal();
+  }
+
+  // Routes change in many places without an event, so the hidden flow looks.
+  function watchRoute() {
+    if (routeTimer === null) routeTimer = setInterval(placeHidden, ROUTE_CHECK_MS);
+  }
+
+  function stopWatchingRoute() {
+    if (routeTimer !== null) clearInterval(routeTimer);
+    routeTimer = null;
+  }
+
   function render(state) {
     const view = flowView(state);
     renderDialog(view);
     renderStrip(view);
-    // Work finished while hidden: bring the dialog back for the next choice.
-    if (strip && (state.phase === FLOW_PHASES.STAGED || state.phase === FLOW_PHASES.ERROR)) {
-      reveal();
-    }
+    placeHidden();
   }
 
   function showDialog() {
@@ -230,11 +284,11 @@ export function showAppUpdateFlow(
         notes.scrollTop += direction * Math.max(120, Math.round(notes.clientHeight * 0.7));
         return notes.scrollTop !== previous;
       },
-      onDismiss: () => {
+      onDismiss: (reason) => {
         dialog = null;
         // Back while the update is prepared keeps it going in the strip.
         if (flow.state.phase === FLOW_PHASES.WORKING) hide();
-        else close();
+        else close(reason);
       }
     });
     dialog.mount(documentRef.body);
@@ -256,9 +310,12 @@ export function showAppUpdateFlow(
       });
     }
     renderStrip(flowView(flow.state));
+    placeHidden();
+    watchRoute();
   }
 
   function reveal() {
+    stopWatchingRoute();
     if (strip) {
       dismissStrip(strip.strip);
       strip = null;
@@ -266,22 +323,29 @@ export function showAppUpdateFlow(
     if (!dialog) showDialog();
   }
 
-  function close() {
+  // reason: why the dialog went away. The screensaver taking the screen is
+  // not the user's choice, so the release is still offered at the next start.
+  function close(reason) {
     if (closed) return;
     closed = true;
+    // A package staged and not installed would stay on the TV's storage.
+    if (flow.state.phase === FLOW_PHASES.STAGED && flow.state.jobId) {
+      void appUpdate.cancel(flow.state.jobId);
+    }
+    stopWatchingRoute();
     hideDialog();
     if (strip) dismissStrip(strip.strip);
     strip = null;
     flow.dispose();
     if (active === handle) active = null;
-    if (typeof onClose === "function") onClose();
+    if (typeof onClose === "function" && reason !== "ambient") onClose();
   }
 
   flow.subscribe(render);
   const handle = { update, reveal, close, flow };
   active = handle;
   showDialog();
-  flow.open();
+  flow.open({ errorCode: failureCode });
   return handle;
 }
 

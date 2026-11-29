@@ -30,7 +30,8 @@ export function createPlayerScreenMethods71() {
         else if (keyCode === 38 || keyCode === 40) this.streamInfoOverlay.scrollTop += keyCode === 40 ? 100 : -100;
         return;
       }
-      if (isStreamInfoKey(event) && !event?.repeat) {
+      const endPromptOwnsKeys = this.nextEpisodeEndPromptVisible || this.isNextEpisodeEndPromptLaunching();
+      if (isStreamInfoKey(event) && !event?.repeat && !endPromptOwnsKeys) {
         event?.preventDefault?.();
         event?.stopImmediatePropagation?.();
         this.showStreamInfo();
@@ -69,19 +70,22 @@ export function createPlayerScreenMethods71() {
         this.consumeBackRequest();
         return;
       }
-      if (this.nextEpisodeEndPromptVisible) {
+      if (endPromptOwnsKeys) {
         event?.preventDefault?.();
         event?.stopPropagation?.();
         event?.stopImmediatePropagation?.();
+        if (!this.nextEpisodeEndPromptVisible || event?.repeat) {
+          return;
+        }
+        // Yes sits left of No. Play acts like OK, as on still-watching; Stop answers No.
+        const mediaAction = this.resolveMediaAction(event);
+        const activate = isSelectKeyCode(keyCode) || mediaAction === "play" || mediaAction === "toggle";
         if (keyCode === 37 || keyCode === 39) {
-          this.nextEpisodeEndPromptFocus = this.nextEpisodeEndPromptFocus === "continue" ? "return" : "continue";
-          this.renderNextEpisodeEndPrompt();
-        } else if (isSelectKeyCode(keyCode) && !event?.repeat) {
-          if (this.nextEpisodeEndPromptFocus === "return") {
-            this.onNextEpisodeEndPromptReturn();
-          } else {
-            await this.onNextEpisodeEndPromptContinue();
-          }
+          this.setNextEpisodeEndPromptFocus(keyCode === 37 ? "continue" : "return");
+        } else if (mediaAction === "stop" || (activate && this.nextEpisodeEndPromptFocus === "return")) {
+          this.onNextEpisodeEndPromptReturn();
+        } else if (activate) {
+          await this.onNextEpisodeEndPromptContinue();
         }
         return;
       }

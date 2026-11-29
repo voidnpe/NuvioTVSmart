@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
@@ -67,3 +69,73 @@ test("damaged data is reported as unsupported", () => {
     (error) => error.code === "UNSUPPORTED_IDENTITY_FORMAT"
   );
 });
+
+function hasOpenssl() {
+  try {
+    execFileSync("openssl", ["version"], { stdio: "ignore" });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+test(
+  "a PBKDF2 round count far above any real identity is refused before it runs",
+  {
+    skip: !hasOpenssl() && "openssl is not installed"
+  },
+  () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-p12-"));
+    try {
+      const key = crypto.generateKeyPairSync("rsa", { modulusLength: 1024 }).privateKey;
+      writeFileSync(path.join(dir, "key.pem"), key.export({ type: "pkcs8", format: "pem" }));
+      execFileSync(
+        "openssl",
+        [
+          "req",
+          "-new",
+          "-x509",
+          "-key",
+          path.join(dir, "key.pem"),
+          "-subj",
+          "/CN=test",
+          "-days",
+          "1",
+          "-out",
+          path.join(dir, "cert.pem")
+        ],
+        { stdio: "ignore" }
+      );
+      execFileSync(
+        "openssl",
+        [
+          "pkcs12",
+          "-export",
+          "-keypbe",
+          "AES-128-CBC",
+          "-certpbe",
+          "NONE",
+          "-iter",
+          "300000",
+          "-inkey",
+          path.join(dir, "key.pem"),
+          "-in",
+          path.join(dir, "cert.pem"),
+          "-passout",
+          "pass:secret",
+          "-out",
+          path.join(dir, "slow.p12")
+        ],
+        { stdio: "ignore" }
+      );
+      const started = Date.now();
+      assert.throws(
+        () => readPkcs12(readFileSync(path.join(dir, "slow.p12")), "secret"),
+        (error) => error.code === "UNSUPPORTED_IDENTITY_FORMAT" && /round count/.test(error.message)
+      );
+      assert.ok(Date.now() - started < 100);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);

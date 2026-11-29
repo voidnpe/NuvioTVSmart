@@ -95,7 +95,9 @@ export function showAppUpdateReadinessDialog({
     });
   }
 
-  async function check() {
+  // focusKey: the button to keep focused, so a second OK on "Check again"
+  // checks again instead of starting what took its place.
+  async function check(focusKey = null) {
     if (checking) return;
     checking = true;
     list.className = "app-update-readiness app-update-readiness-checking";
@@ -107,7 +109,12 @@ export function showAppUpdateReadinessDialog({
     dialog?.setSubtitle(
       readiness.ready ? t("update_tizen_readiness_ready") : t("update_tizen_readiness_subtitle")
     );
-    dialog?.setButtons(buttons(needsCertificate(readiness.checks)));
+    const next = buttons(needsCertificate(readiness.checks));
+    const focusIndex = Math.max(
+      0,
+      next.findIndex((button) => button.key === focusKey)
+    );
+    dialog?.setButtons(next, { focusIndex });
   }
 
   // The certificate dialog takes this dialog's place and brings it back,
@@ -134,7 +141,7 @@ export function showAppUpdateReadinessDialog({
             }
           ]
         : []),
-      { key: "check", label: t("update_tizen_check_again"), onAction: () => check() },
+      { key: "check", label: t("update_tizen_check_again"), onAction: () => check("check") },
       {
         key: "close",
         label: t("update_close"),

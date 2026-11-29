@@ -96,3 +96,63 @@ test("crc32 matches zlib", () => {
     assert.equal(wgtZip.crc32(data), zlib.crc32(data));
   }
 });
+
+function deflated(name, data, overrides = {}) {
+  return {
+    name,
+    method: 8,
+    raw: zlib.deflateRawSync(data),
+    size: data.length,
+    crc32: wgtZip.crc32(data),
+    ...overrides
+  };
+}
+
+const checkArchive = (buffer) =>
+  new Promise((resolve) => wgtZip.checkArchive(buffer, (error) => resolve(error || null)));
+
+test("checkArchive accepts an archive whose entries unpack as declared", async () => {
+  assert.equal(await checkArchive(await sampleArchive()), null);
+  const data = Buffer.from("x".repeat(5000));
+  assert.equal(
+    wgtZip.crc32(data.subarray(1000), wgtZip.crc32(data.subarray(0, 1000))),
+    wgtZip.crc32(data)
+  );
+});
+
+test("an entry that unpacks to more than it declares is refused without holding the output", async () => {
+  const bomb = Buffer.alloc(32 * 1024 * 1024);
+  const archive = wgtZip.writeZip([deflated("config.xml", bomb, { size: 10 })]);
+  const before = process.memoryUsage().rss;
+  const error = await checkArchive(archive);
+  assert.match(error.message, /more than it declares/);
+  assert.ok(process.memoryUsage().rss - before < 24 * 1024 * 1024);
+  assert.throws(() => wgtZip.inflateEntry(wgtZip.readZip(archive)[0]));
+});
+
+test("an entry with a wrong CRC or size is damaged", async () => {
+  const data = Buffer.from("<widget/>".repeat(20));
+  const badCrc = wgtZip.writeZip([deflated("config.xml", data, { crc32: 1 })]);
+  assert.match((await checkArchive(badCrc)).message, /damaged/);
+  const short = wgtZip.writeZip([deflated("config.xml", data, { size: data.length + 1 })]);
+  assert.match((await checkArchive(short)).message, /damaged/);
+  const stored = wgtZip.writeZip([{ name: "a.txt", data }]);
+  stored[stored.indexOf("<widget/>")] = 0x20;
+  assert.match((await checkArchive(stored)).message, /damaged/);
+});
+
+test("duplicate, escaping and oversized entries are refused", () => {
+  const data = Buffer.from("a");
+  for (const names of [["config.xml", "config.xml"], ["../x"], ["/x"], ["a\\b"], ["a/../../b"]]) {
+    const archive = wgtZip.writeZip(names.map((name) => ({ name, data })));
+    assert.throws(() => wgtZip.readZip(archive), /unsafe/, names.join(","));
+  }
+  const huge = wgtZip.writeZip([deflated("big.bin", data, { size: 65 * 1024 * 1024 })]);
+  assert.throws(() => wgtZip.readZip(huge), /too large/);
+});
+
+test("a local header whose name differs from the central directory is refused", () => {
+  const archive = wgtZip.writeZip([{ name: "config.xml", data: Buffer.from("a") }]);
+  archive.write("x", 30); // the local header's copy of the name
+  assert.throws(() => wgtZip.readZip(archive), /two names/);
+});

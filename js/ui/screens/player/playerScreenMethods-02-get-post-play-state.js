@@ -139,7 +139,9 @@ export function createPlayerScreenMethods02() {
       if (attempt >= 3) {
         return;
       }
-      setTimeout(() => {
+      clearTimeout(this.postPlayEpisodeMetadataRetryTimer);
+      this.postPlayEpisodeMetadataRetryTimer = setTimeout(() => {
+        this.postPlayEpisodeMetadataRetryTimer = null;
         if (this.isActiveMountToken(mountToken)) {
           void this.loadPostPlayEpisodeMetadata(mountToken, attempt + 1);
         }

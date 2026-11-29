@@ -170,6 +170,22 @@ test("a package command cut short after sdbd took it says it was accepted", asyn
   assert.equal(result.accepted, true);
 });
 
+test("a package command waits for the end of a result line split over two packets", async () => {
+  const sdbd = await fakeSdbd({
+    chunks: ["install failed[118", ", -11], reason: Author certificate not match\n"],
+    close: false
+  });
+  const result = await new Promise((resolve) =>
+    sdb.packageCommand(
+      "0 vd_appinstall NuvioTV001 /tmp/x.wgt",
+      { port: sdbd.port },
+      (error, value) => resolve(value)
+    )
+  );
+  sdbd.server.close();
+  assert.equal(result.code, "INSTALL_REFUSED_AUTHOR");
+});
+
 test("package command output is read like the installer reads it", () => {
   const { parsePackageOutput } = require(
     path.join(rootDir, "services", "tizen", "app-update", "sdb.cjs")

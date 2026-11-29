@@ -3,9 +3,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from "node:fs";
 import { once } from "node:events";
@@ -232,6 +234,66 @@ test("a runtime that cannot make keys asks Nuvio for them before the sign-in", a
   }
 });
 
+test("keys from the caller are ignored where the TV makes its own", async () => {
+  const t = setup({ canGenerateKeys: () => true });
+  try {
+    const role = (pem) => ({ privateKeyPem: pem, publicKeyDer: "MAA=" });
+    await t.call("begin", { keys: { author: role("CALLER"), distributor: role("CALLER") } });
+    await t.post("/nuvio-sign-in/c0de", ANSWER);
+    await t.settle("done");
+    assert.equal(t.requests[0].keys.author.privateKeyPem, "KEY");
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("the QR code uses the address the TV reports when it is one of its own", async () => {
+  const seen = [];
+  const t = setup({
+    address: (preferred) => {
+      seen.push(preferred);
+      return "192.0.2.10";
+    }
+  });
+  try {
+    await t.call("begin", { address: "192.0.2.10" });
+    assert.deepEqual(seen, ["192.0.2.10"]);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("the sign-in page refuses plugin fetches", async () => {
+  const t = setup();
+  try {
+    await t.call("begin");
+    const page = await t.fetchPage("/nuvio-sign-in/c0de", {
+      headers: { "X-Nuvio-Plugin-Fetch": "1" }
+    });
+    assert.equal(page.status, 404);
+    assert.equal((await t.fetchPage("/nuvio-sign-in/c0de")).status, 200);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("the identity is not written through a link left in its place", async () => {
+  const t = setup();
+  try {
+    mkdirSync(path.dirname(t.deps.identityPath), { recursive: true });
+    const victim = path.join(path.dirname(t.deps.identityPath), "victim");
+    writeFileSync(victim, "keep");
+    symlinkSync(victim, t.deps.identityPath);
+    await t.call("begin");
+    await t.post("/nuvio-sign-in/c0de", ANSWER);
+    await t.settle("done");
+    assert.equal(readFileSync(victim, "utf8"), "keep");
+    assert.equal(JSON.parse(readFileSync(t.deps.identityPath, "utf8")).duid, "TESTDUID01");
+  } finally {
+    t.cleanup();
+  }
+});
+
 test("a session expires and cancel closes the page", async () => {
   const t = setup();
   try {
@@ -254,7 +316,9 @@ test("a sign-in past its time expires even when its timer was frozen", async () 
   const t = setup({ now: () => clock });
   try {
     await t.call("begin");
-    clock += 10 * 60 * 1000;
+    clock += 5 * 60 * 1000 - 1;
+    assert.equal((await t.call("status")).state, "waiting");
+    clock += 1;
     assert.equal((await t.call("status")).state, "expired");
   } finally {
     t.cleanup();
@@ -301,7 +365,9 @@ test("a new identity replaces an old file and stays private", async () => {
     await t.settle("done");
     assert.equal(JSON.parse(readFileSync(t.deps.identityPath, "utf8")).duid, "TESTDUID01");
     assert.equal(statSync(t.deps.identityPath).mode & 0o777, 0o600);
-    assert.equal(existsSync(`${t.deps.identityPath}.part`), false);
+    assert.deepEqual(readdirSync(path.dirname(t.deps.identityPath)), [
+      path.basename(t.deps.identityPath)
+    ]);
   } finally {
     t.cleanup();
   }

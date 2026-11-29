@@ -9,12 +9,20 @@ import { TizenPluginService } from "./tizenPluginService.js";
 
 const READINESS_TIMEOUT_MS = 15000;
 const ACTION_TIMEOUT_MS = 10000;
-const INSTALL_TIMEOUT_MS = 240000;
+// Above the service's own worst case: two package commands of 180 s each
+// and a 30 s launch (app-update.cjs), so the app never gives up first.
+const INSTALL_TIMEOUT_MS = 420000;
 const CARRY_TIMEOUT_MS = 30000;
+// What carry-put accepts: the data (app-update.cjs CARRY_MAX_BYTES) and the
+// request body, in UTF-8 bytes (plugin-http.cjs APP_UPDATE_MAX_REQUEST_BYTES).
+const CARRY_MAX_CHARS = 8 * 1024 * 1024;
+const CARRY_MAX_REQUEST_BYTES = 9 * 1024 * 1024;
 
 // Readiness check id -> what to tell the user when it fails.
 export const TIZEN_APP_UPDATE_CHECK_KEYS = Object.freeze({
   service: "update_tizen_check_service",
+  // No answer at all, as while the Plugin Service restarts: worth a retry.
+  "service-unreachable": "update_tizen_check_service_unreachable",
   "developer-mode": "update_tizen_check_developer_mode",
   "developer-ip": "update_tizen_check_developer_ip",
   sdbd: "update_tizen_check_sdbd",
@@ -33,8 +41,13 @@ export const TIZEN_APP_UPDATE_ERROR_KEYS = Object.freeze({
   NOT_READY: "update_tizen_check_service",
   REPLACE_NOT_CONFIRMED: "update_tizen_check_identity_mismatch",
   NO_RELEASE: DOWNLOAD,
+  // The package does not name the repository it updates from.
+  NO_UPDATE_SOURCE: "update_installer_required",
   NOT_NEWER: "update_latest_version",
-  NO_TIZEN_ASSET: DAMAGED,
+  // The release has no Tizen package: retrying cannot help.
+  NO_TIZEN_ASSET: "update_installer_required",
+  // GitHub could not describe the release, and the app's listing had no size.
+  RELEASE_UNVERIFIED: DOWNLOAD,
   REDIRECT_BLOCKED: DOWNLOAD,
   DOWNLOAD_FAILED: DOWNLOAD,
   DIGEST_MISMATCH: DAMAGED,
@@ -50,9 +63,14 @@ export const TIZEN_APP_UPDATE_ERROR_KEYS = Object.freeze({
   INSTALL_REFUSED_PLATFORM: INSTALL,
   INSTALL_STAGING_FAILED: "update_tizen_error_no_space",
   SDB_UNREACHABLE: "update_tizen_check_sdbd",
-  SDB_CLOSED: "update_tizen_check_sdbd",
-  SDB_TIMEOUT: "update_tizen_check_sdbd",
+  // sdbd answered but stopped mid-command: Developer Mode is on.
+  SDB_CLOSED: "update_tizen_error_lost",
+  SDB_TIMEOUT: "update_tizen_error_lost",
   CARRY_INVALID: INSTALL,
+  CARRY_MISSING: INSTALL,
+  // App side: the saved data does not fit in what carry-put accepts.
+  CARRY_TOO_LARGE: "update_tizen_error_carry_too_large",
+  INSTALL_BUSY: "update_tizen_installing",
   CANCELLED: null,
   LOST: "update_tizen_error_lost"
 });
@@ -66,6 +84,25 @@ export function errorKeyFor(code) {
 
 export function firstFailedCheck(checks = []) {
   return checks.find((check) => check.ok === false && check.id !== "identity-matches") || null;
+}
+
+const TIZEN_PACKAGE_PATTERN = /^NuvioTV-Tizen-.+\.wgt$/;
+
+// What the app's release listing says about the Tizen package ({ size,
+// sha256 }), which the service checks a download against when it cannot ask
+// GitHub itself.
+export function knownTizenAsset(update) {
+  const asset = (update?.assets || []).find((item) => TIZEN_PACKAGE_PATTERN.test(item?.name));
+  return asset?.size ? { size: asset.size, sha256: asset.sha256 || null } : null;
+}
+
+// The TV's address on its active connection, for the sign-in QR code.
+function tvAddress() {
+  try {
+    return String(globalThis.webapis?.network?.getIp?.() || "") || null;
+  } catch (_) {
+    return null;
+  }
 }
 
 function errorCodeOf(error) {
@@ -149,16 +186,23 @@ export const TizenAppUpdate = {
         checks: Array.isArray(result.checks) ? result.checks : [],
         identity: result.identity || null
       };
-    } catch (_) {
-      return { ready: false, mode: null, checks: [{ id: "service", ok: false }], identity: null };
+    } catch (error) {
+      // An error the service answered with is a limit of this TV; no answer
+      // at all may pass.
+      const id = error?.result ? "service" : "service-unreachable";
+      return { ready: false, mode: null, checks: [{ id, ok: false }], identity: null };
     }
   },
 
   // Resolves { jobId, state, mode } or rejects with an Error carrying `code`
-  // and, for NOT_READY, the failing `check`.
-  async start(tag, { confirmReplace = false } = {}) {
+  // and, for NOT_READY, the failing `check`. `known` is knownTizenAsset().
+  async start(tag, { confirmReplace = false, known = null } = {}) {
     try {
-      return await call("start", { tag: String(tag || ""), confirmReplace });
+      return await call("start", {
+        tag: String(tag || ""),
+        confirmReplace,
+        ...(known ? { known } : {})
+      });
     } catch (error) {
       throw Object.assign(new Error(error?.message || "Update failed"), {
         code: errorCodeOf(error),
@@ -167,12 +211,15 @@ export const TizenAppUpdate = {
     }
   },
 
-  // { state, step, progress (0..1 or null), errorCode, errorKey }
+  // { state, step, mode, progress (0..1 or null), errorCode, errorKey,
+  // answered }; answered is false when the service gave no answer at all.
   async status(jobId) {
     let result;
+    let answered = true;
     try {
       result = await call("status", { jobId });
-    } catch (_) {
+    } catch (error) {
+      answered = Boolean(error?.result);
       result = { state: "lost", errorCode: "LOST" };
     }
     const total = Number(result.totalBytes) || 0;
@@ -184,7 +231,8 @@ export const TizenAppUpdate = {
       mode: result.mode || null,
       progress: total > 0 ? Math.max(0, Math.min(1, received / total)) : null,
       errorCode,
-      errorKey: errorCode ? errorKeyFor(errorCode) : null
+      errorKey: errorCode ? errorKeyFor(errorCode) : null,
+      answered
     };
   },
 
@@ -198,39 +246,51 @@ export const TizenAppUpdate = {
   },
 
   // Starts the Nuvio Updater; the TV then closes Nuvio to install the update.
-  // `strings` are the Updater page's texts in the app's language.
+  // `strings` are the Updater page's texts in the app's language. Rejects
+  // with `code`, and `answered` false when the service gave no answer.
   async install(jobId, strings) {
     try {
       return await call("install", { jobId, strings }, INSTALL_TIMEOUT_MS);
     } catch (error) {
       throw Object.assign(new Error(error?.message || "Install failed"), {
-        code: errorCodeOf(error)
+        code: errorCodeOf(error),
+        answered: Boolean(error?.result)
       });
     }
   },
 
   // The Nuvio Updater's result of the last install ({ tag, ok, code }), once.
+  // Rejects when the service does not answer.
   async takeResult() {
-    try {
-      const result = await call("result-take");
-      return result.result || null;
-    } catch (_) {
-      return null;
-    }
+    const result = await call("result-take");
+    return result.result || null;
   },
 
-  async putCarry(tag, data) {
-    await call("carry-put", { tag: String(tag || ""), data }, CARRY_TIMEOUT_MS);
+  // Saves the data for the staged replace job `jobId`. Rejects with code
+  // CARRY_TOO_LARGE before sending data the service would refuse.
+  async putCarry(jobId, data) {
+    const payload = { jobId: String(jobId || ""), data };
+    const bodyBytes = new TextEncoder().encode(
+      JSON.stringify({ action: "carry-put", ...payload })
+    ).length;
+    if (data.length > CARRY_MAX_CHARS || bodyBytes > CARRY_MAX_REQUEST_BYTES) {
+      throw Object.assign(new Error("Saved data is too large to carry"), {
+        code: "CARRY_TOO_LARGE"
+      });
+    }
+    await call("carry-put", payload, CARRY_TIMEOUT_MS);
   },
 
   // Opens the phone sign-in that creates a signing identity for this TV.
   // `strings` are the phone page's texts in the app's language.
   async beginIdentity(strings, { makeKeys = makeSigningKeys } = {}) {
-    const first = await identityCall("identity-begin", { strings });
+    const address = tvAddress();
+    const payload = address ? { strings, address } : { strings };
+    const first = await identityCall("identity-begin", payload);
     if (first.errorCode !== "KEYS_NEEDED") return first;
     const keys = await makeKeys();
     if (!keys) return identityState({ state: "failed", errorCode: "KEYGEN_UNAVAILABLE" });
-    return identityCall("identity-begin", { strings, keys });
+    return identityCall("identity-begin", { ...payload, keys });
   },
 
   identityStatus() {
@@ -241,12 +301,18 @@ export const TizenAppUpdate = {
     return identityCall("identity-cancel");
   },
 
-  async takeCarry() {
+  // The carried data or null. Rejects when the service has not answered
+  // within waitMs, which includes starting it.
+  async takeCarry({ waitMs = CARRY_TIMEOUT_MS } = {}) {
+    let timer = null;
+    const timeout = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("Carry not answered in time")), waitMs);
+    });
     try {
-      const result = await call("carry-take", {}, CARRY_TIMEOUT_MS);
+      const result = await Promise.race([call("carry-take", {}, CARRY_TIMEOUT_MS), timeout]);
       return typeof result.data === "string" ? result.data : null;
-    } catch (_) {
-      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 };

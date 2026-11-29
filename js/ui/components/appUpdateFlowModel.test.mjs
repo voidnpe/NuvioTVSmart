@@ -17,7 +17,14 @@ const { createAppUpdateFlow, flowView, FLOW_PHASES } = await import("./appUpdate
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function fakeAppUpdate({ readiness, statuses = [], startError = null, installError = null } = {}) {
+function fakeAppUpdate({
+  readiness,
+  statuses = [],
+  startError = null,
+  installError = null,
+  job = { jobId: "job-1", state: "running" },
+  result = null
+} = {}) {
   const calls = [];
   const queue = [...statuses];
   return {
@@ -29,7 +36,7 @@ function fakeAppUpdate({ readiness, statuses = [], startError = null, installErr
     start: async (tag, options) => {
       calls.push(["start", tag, options]);
       if (startError) throw startError;
-      return { jobId: "job-1", state: "running" };
+      return job;
     },
     status: async (jobId) => {
       calls.push(["status", jobId]);
@@ -39,7 +46,11 @@ function fakeAppUpdate({ readiness, statuses = [], startError = null, installErr
       calls.push(["cancel", jobId]);
       return true;
     },
-    putCarry: async (tag, data) => calls.push(["putCarry", tag, data]),
+    putCarry: async (jobId, data) => calls.push(["putCarry", jobId, data]),
+    takeResult: async () => {
+      calls.push(["takeResult"]);
+      return result;
+    },
     install: async (jobId, strings) => {
       calls.push(["install", jobId, strings]);
       if (installError) throw installError;
@@ -160,8 +171,12 @@ test("a reinstall asks first and starts with confirmReplace", async () => {
   await tick();
   assert.deepEqual(
     appUpdate.calls.find((call) => call[0] === "start"),
-    ["start", "1.6.0", { confirmReplace: true }]
+    ["start", "1.6.0", { confirmReplace: true, known: null }]
   );
+  // Focus starts on Cancel: a held OK from Update does not confirm.
+  await flow.retry();
+  await flow.update();
+  assert.equal(flowView(flow.state).focusKey, "cancel");
 });
 
 test("install carries the data first on a reinstall and cannot be dismissed", async () => {
@@ -182,7 +197,7 @@ test("install carries the data first on a reinstall and cannot be dismissed", as
   assert.ok(names.indexOf("putCarry") < names.indexOf("install"));
   assert.deepEqual(
     appUpdate.calls.find((call) => call[0] === "putCarry"),
-    ["putCarry", "1.6.0", "SNAPSHOT"]
+    ["putCarry", "job-1", "SNAPSHOT"]
   );
 });
 
@@ -234,6 +249,68 @@ test("cancel stops polling and checks the TV again", async () => {
   assert.equal(flow.state.phase, FLOW_PHASES.READY);
 });
 
+test("cancel while the service is still starting the job cancels that job", async () => {
+  const scheduler = manualScheduler();
+  const appUpdate = fakeAppUpdate({
+    statuses: [{ state: "running", step: "download", progress: 0.1 }]
+  });
+  let startAnswered;
+  appUpdate.start = (tag, options) => {
+    appUpdate.calls.push(["start", tag, options]);
+    return new Promise((resolve) => {
+      startAnswered = () => resolve({ jobId: "job-1", state: "running" });
+    });
+  };
+  const flow = createAppUpdateFlow({ update, appUpdate, ...scheduler });
+  await flow.open();
+  const starting = flow.update();
+  assert.equal(flow.state.phase, FLOW_PHASES.WORKING);
+  await flow.cancel();
+  assert.equal(flow.state.phase, FLOW_PHASES.READY);
+  startAnswered();
+  await starting;
+  await tick();
+  assert.deepEqual(
+    appUpdate.calls.find((call) => call[0] === "cancel"),
+    ["cancel", "job-1"]
+  );
+  assert.equal(flow.state.phase, FLOW_PHASES.READY);
+  assert.equal(flow.state.jobId, null);
+  assert.equal(
+    appUpdate.calls.some((call) => call[0] === "status"),
+    false
+  );
+  assert.equal(scheduler.size, 0);
+});
+
+test("a status answer that comes back after Cancel is dropped", async () => {
+  const scheduler = manualScheduler();
+  const appUpdate = fakeAppUpdate();
+  let statusAnswered;
+  appUpdate.status = () =>
+    new Promise((resolve) => {
+      statusAnswered = () => resolve({ state: "staged", step: "staged", progress: 1 });
+    });
+  const flow = createAppUpdateFlow({ update, appUpdate, ...scheduler });
+  await flow.open();
+  await flow.update();
+  await flow.cancel();
+  statusAnswered();
+  await tick();
+  assert.equal(flow.state.phase, FLOW_PHASES.READY);
+});
+
+test("a service that does not answer offers Retry", async () => {
+  const appUpdate = fakeAppUpdate({
+    readiness: { ready: false, mode: null, checks: [{ id: "service-unreachable", ok: false }] }
+  });
+  const flow = createAppUpdateFlow({ update, appUpdate });
+  await flow.open();
+  const view = flowView(flow.state);
+  assert.equal(view.statusKey, "update_tizen_check_service_unreachable");
+  assert.deepEqual(labels(view), ["retry", "later"]);
+});
+
 test("a start refused as not ready goes back to the checks", async () => {
   const flow = createAppUpdateFlow({
     update,
@@ -259,21 +336,24 @@ test("work without a percentage shows as busy, a download as its percentage", ()
   assert.equal(flowView({ phase: FLOW_PHASES.INSTALLING, step: "install" }).busy, true);
 });
 
-async function handedOff({ installError = null, visible = true } = {}) {
+async function handedOff({ installError = null, visible = true, result = null, onVisible } = {}) {
   const clock = manualScheduler();
-  const appUpdate = fakeAppUpdate({ statuses: [{ state: "staged" }], installError });
+  const appUpdate = fakeAppUpdate({ statuses: [{ state: "staged" }], installError, result });
+  const failedHandOffs = [];
   const flow = createAppUpdateFlow({
     update,
     appUpdate,
     schedule: clock.schedule,
     unschedule: clock.unschedule,
-    isVisible: () => visible
+    isVisible: () => visible,
+    onVisible,
+    onHandOffFailed: () => failedHandOffs.push(true)
   });
   await flow.open();
   await flow.update();
   await clock.runNext();
   await flow.install({});
-  return { flow, clock };
+  return { flow, clock, appUpdate, failedHandOffs };
 }
 
 test("after the handoff the dialog says the Nuvio Updater is opening", async () => {
@@ -286,7 +366,7 @@ test("after the handoff the dialog says the Nuvio Updater is opening", async () 
 
 test("an answer lost to the Updater taking over is no failure", async () => {
   const { flow, clock } = await handedOff({
-    installError: Object.assign(new Error("lost"), { code: "LOST" }),
+    installError: Object.assign(new Error("lost"), { code: "LOST", answered: false }),
     visible: false
   });
   assert.equal(flowView(flow.state).statusKey, "update_tizen_opening_updater");
@@ -300,4 +380,128 @@ test("Nuvio still on screen long after the handoff says the Updater did not open
   const view = flowView(flow.state);
   assert.equal(view.statusKey, "update_tizen_error_updater_not_opened");
   assert.deepEqual(labels(view), ["retry", "later"]);
+});
+
+test("the Updater's reason for a failed install is shown when Nuvio comes back", async () => {
+  const { flow, clock, failedHandOffs } = await handedOff({
+    result: { tag: "1.6.0", ok: false, code: "INSTALL_REFUSED_AUTHOR" }
+  });
+  await clock.runNext();
+  assert.equal(flowView(flow.state).statusKey, "update_tizen_check_identity_mismatch");
+  assert.equal(failedHandOffs.length, 1, "the next start has no outcome to wait for");
+});
+
+test("a handoff checked while Nuvio is hidden waits until it is visible again", async () => {
+  let visibleAgain = null;
+  const { flow, clock } = await handedOff({
+    visible: false,
+    onVisible: (callback) => (visibleAgain = callback)
+  });
+  await clock.runNext();
+  assert.equal(flow.state.phase, FLOW_PHASES.INSTALLING);
+  await visibleAgain();
+  assert.equal(flowView(flow.state).statusKey, "update_tizen_error_updater_not_opened");
+});
+
+test("a LOST the service answered at install is a failure, not a handoff", async () => {
+  const { flow, failedHandOffs } = await handedOff({
+    installError: Object.assign(new Error("lost"), { code: "LOST", answered: true })
+  });
+  assert.equal(flow.state.phase, FLOW_PHASES.ERROR);
+  assert.equal(flowView(flow.state).statusKey, "update_tizen_error_lost");
+  assert.equal(failedHandOffs.length, 1);
+});
+
+test("the job's own mode decides about the carry, not the earlier check", async () => {
+  const appUpdate = fakeAppUpdate({
+    readiness: { ready: true, mode: "update", checks: [] },
+    job: { jobId: "job-1", state: "staged", mode: "replace" },
+    statuses: [{ state: "staged", mode: "replace" }]
+  });
+  const flow = createAppUpdateFlow({ update, appUpdate, snapshot: () => "SNAPSHOT" });
+  await flow.open();
+  await flow.update();
+  await tick();
+  assert.equal(flow.state.mode, "replace");
+  await flow.install({});
+  assert.ok(appUpdate.calls.some((call) => call[0] === "putCarry"));
+});
+
+test("a staged reinstall the service wants confirmed asks first", async () => {
+  const appUpdate = fakeAppUpdate({
+    startError: Object.assign(new Error("x"), { code: "REPLACE_NOT_CONFIRMED" })
+  });
+  const flow = createAppUpdateFlow({ update, appUpdate });
+  await flow.open();
+  await flow.update();
+  await tick();
+  assert.equal(flow.state.phase, FLOW_PHASES.CONFIRM_REPLACE);
+  assert.equal(flow.state.mode, "replace");
+});
+
+test("a few unanswered polls are allowed before the job counts as lost", async () => {
+  const scheduler = manualScheduler();
+  const missed = { state: "lost", errorKey: "update_tizen_error_lost", answered: false };
+  const appUpdate = fakeAppUpdate({
+    statuses: [missed, missed, { state: "running", step: "sign" }, missed, missed, missed]
+  });
+  const flow = createAppUpdateFlow({ update, appUpdate, ...scheduler });
+  await flow.open();
+  await flow.update();
+  await tick();
+  for (let i = 0; i < 2; i += 1) await scheduler.runNext();
+  assert.equal(flow.state.phase, FLOW_PHASES.WORKING);
+  assert.equal(flow.state.step, "sign");
+  for (let i = 0; i < 3; i += 1) await scheduler.runNext();
+  assert.equal(flow.state.phase, FLOW_PHASES.ERROR);
+});
+
+test("a job that fails as not ready goes back to the checks", async () => {
+  const appUpdate = fakeAppUpdate({ statuses: [{ state: "failed", errorCode: "NOT_READY" }] });
+  const flow = createAppUpdateFlow({ update, appUpdate });
+  await flow.open();
+  await flow.update();
+  await tick();
+  assert.equal(flow.state.phase, FLOW_PHASES.READY);
+});
+
+test("a failure reported at startup opens on its reason", async () => {
+  const appUpdate = fakeAppUpdate();
+  const flow = createAppUpdateFlow({ update, appUpdate });
+  await flow.open({ errorCode: "INSTALL_REFUSED_PLATFORM" });
+  assert.equal(flow.state.phase, FLOW_PHASES.ERROR);
+  assert.equal(flowView(flow.state).statusKey, "update_tizen_error_install");
+  assert.deepEqual(appUpdate.calls, []);
+  await flow.retry();
+  assert.equal(flow.state.phase, FLOW_PHASES.READY);
+});
+
+test("Update after Cancel, while the first start is unanswered, keeps the job", async () => {
+  const scheduler = manualScheduler();
+  const appUpdate = fakeAppUpdate({
+    statuses: [{ state: "running", step: "download", progress: 0.1 }]
+  });
+  const answers = [];
+  appUpdate.start = (tag, options) => {
+    appUpdate.calls.push(["start", tag, options]);
+    return new Promise((resolve) =>
+      answers.push(() => resolve({ jobId: "job-1", state: "running" }))
+    );
+  };
+  const flow = createAppUpdateFlow({ update, appUpdate, ...scheduler });
+  await flow.open();
+  const first = flow.update();
+  await flow.cancel();
+  const second = flow.update();
+  answers[0]();
+  await first;
+  answers[1]();
+  await second;
+  await tick();
+  assert.equal(
+    appUpdate.calls.some((call) => call[0] === "cancel" && call[1] === "job-1"),
+    false
+  );
+  assert.equal(flow.state.jobId, "job-1");
+  assert.equal(flow.state.phase, FLOW_PHASES.WORKING);
 });

@@ -17,7 +17,9 @@ globalThis.window = {
   navigator: { language: "en-US", languages: ["en-US"] }
 };
 
-const { formatPackageSize, updateVersionLabel } = await import("./appUpdateFlow.js");
+const { formatPackageSize, hiddenFlowView, updateVersionLabel } =
+  await import("./appUpdateFlow.js");
+const { FLOW_PHASES } = await import("./appUpdateFlowModel.js");
 
 test("the version label carries the Tizen package size like Android", () => {
   assert.equal(formatPackageSize(8915503), "8.9 MB");
@@ -34,4 +36,20 @@ test("the version label carries the Tizen package size like Android", () => {
     "v1.6.0 • 8.9 MB"
   );
   assert.equal(updateVersionLabel({ tag: "v1.6.0", assets: [] }), "v1.6.0");
+});
+
+test("the hidden update waits outside the player before it asks for anything", () => {
+  assert.deepEqual(hiddenFlowView(FLOW_PHASES.WORKING, true), {
+    stripVisible: false,
+    reveal: false
+  });
+  assert.deepEqual(hiddenFlowView(FLOW_PHASES.STAGED, true), {
+    stripVisible: false,
+    reveal: false
+  });
+  assert.deepEqual(hiddenFlowView(FLOW_PHASES.ERROR, false), { stripVisible: true, reveal: true });
+  assert.deepEqual(hiddenFlowView(FLOW_PHASES.WORKING, false), {
+    stripVisible: true,
+    reveal: false
+  });
 });

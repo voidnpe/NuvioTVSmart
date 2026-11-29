@@ -62,6 +62,15 @@ test("failures explain themselves and offer a retry when it can help", () => {
     "retry",
     "close"
   ]);
+  // Only Samsung's own refusal reads as one.
+  for (const [code, key] of [
+    ["PORT_BUSY", "update_tizen_cert_port_busy"],
+    ["CERT_REQUEST_FAILED", "update_tizen_cert_request_failed"],
+    ["CERT_SAVE_FAILED", "update_tizen_cert_save_failed"],
+    ["LOST", "update_tizen_check_service_unreachable"]
+  ]) {
+    assert.equal(certificateView({ state: "failed", errorCode: code }).textKey, key, code);
+  }
   const unsupported = certificateView({ state: "failed", errorCode: "KEYGEN_UNAVAILABLE" });
   assert.equal(unsupported.textKey, "update_tizen_cert_unsupported");
   assert.deepEqual(unsupported.buttons, ["close"]);
@@ -150,4 +159,9 @@ test("closing while the keys are made closes the page that opens after", async (
   assert.deepEqual(f.shown, ["starting"]);
   assert.equal(f.cancels.length, 2);
   assert.equal(f.timers.length, 0);
+});
+
+test("Ambient Mode does not end a sign-in the user is doing on the phone", () => {
+  const source = readFileSync(new URL("./appUpdateCertificateDialog.js", import.meta.url), "utf8");
+  assert.match(source, /closesOnAmbient: false/);
 });

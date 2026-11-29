@@ -65,6 +65,9 @@ function endedPlayer({ settings = {}, nextEpisode = NEXT, ...overrides } = {}) {
     updateMediaSessionPlaybackState() {},
     setControlsVisible() {},
     renderNextEpisodeCard() {},
+    resetNextEpisodeCardDismissal() {
+      this.cardDismissalReset = true;
+    },
     async playNextEpisode(options) {
       this.played.push(options);
       return true;
@@ -84,7 +87,25 @@ test("an ended episode asks to play the next one instead of leaving", async () =
   await player.onNextEpisodeEndPromptContinue();
   assert.equal(player.nextEpisodeEndPromptVisible, false);
   assert.equal(player.played.length, 1);
-  assert.equal(player.played[0].userInitiated, true);
+  assert.deepEqual({ ...player.played[0] }, { userInitiated: true, skipCountdown: true });
+});
+
+test("Yes shows the card's progress at once and keeps the keys from the ended video", async () => {
+  const player = endedPlayer({
+    async playNextEpisode() {
+      this.nextEpisodeLaunching = true;
+      this.launchingSeen = this.isNextEpisodeEndPromptLaunching();
+      return true;
+    }
+  });
+  await player.finishNaturalPlaybackEnded();
+  assert.equal(player.isNextEpisodeEndPromptLaunching(), false);
+  await player.onNextEpisodeEndPromptContinue();
+  assert.equal(player.cardDismissalReset, true);
+  assert.equal(player.launchingSeen, true);
+  // A failed launch hands the keys back.
+  player.nextEpisodeLaunching = false;
+  assert.equal(player.isNextEpisodeEndPromptLaunching(), false);
 });
 
 test("No returns to the details like before", async () => {

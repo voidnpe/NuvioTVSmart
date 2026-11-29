@@ -1,6 +1,6 @@
 "use strict";
 
-// Finds and downloads the Tizen WGT of a NuvioMedia/NuvioTVSmart release.
+// Finds and downloads the Tizen WGT of the release this package names.
 // The repository, the hosts a download may be redirected to and the asset
 // name are fixed here and never come from a caller: the signing identity on
 // the TV must only ever sign Nuvio's own release.
@@ -9,14 +9,21 @@ var crypto = require("crypto");
 var fs = require("fs");
 var https = require("https");
 var urlModule = require("url");
+var shareFile = require("./share-file.cjs");
 var wgtZip = require("./wgt-zip.cjs");
 
+// Names GitHub allows, and never "." or "..", which would change the path.
+var OWNER_PATTERN = /^[A-Za-z0-9-]{1,39}$/;
+var REPO_PATTERN = /^(?!\.+$)[A-Za-z0-9._-]{1,100}$/;
+
 // The repository comes from GITHUB_OWNER/GITHUB_REPO in local.properties,
-// written into update-source.json when the package is built.
+// written into update-source.json when the package is built; the copy in
+// the source tree names upstream.
 var REPOSITORY = readRepository();
 var RELEASE_API_URL = "https://api.github.com/repos/" + REPOSITORY + "/releases/tags/";
 var DOWNLOAD_URL = "https://github.com/" + REPOSITORY + "/releases/download/";
-
+// null without a valid update-source.json: falling back to upstream would
+// install its release over a fork's build, so nothing is updated then.
 function readRepository() {
   var source = null;
   try {
@@ -25,12 +32,12 @@ function readRepository() {
     source = null;
   }
   var valid =
-    source &&
-    /^[A-Za-z0-9-]{1,39}$/.test(String(source.owner)) &&
-    /^[A-Za-z0-9._-]{1,100}$/.test(String(source.repo));
-  return valid ? source.owner + "/" + source.repo : "NuvioMedia/NuvioTVSmart";
+    source && OWNER_PATTERN.test(String(source.owner)) && REPO_PATTERN.test(String(source.repo));
+  return valid ? source.owner + "/" + source.repo : null;
 }
-var TAG_PATTERN = /^v?\d+(\.\d+){0,3}$/;
+// Three numeric parts at most, as config.xml holds: a fourth would be cut
+// off, and the same version offered again forever.
+var TAG_PATTERN = /^v?\d+(\.\d+){0,2}$/;
 var ALLOWED_HOSTS = {
   "api.github.com": true,
   "github.com": true,
@@ -40,6 +47,9 @@ var ALLOWED_HOSTS = {
 var ASSET_PATTERN = /^NuvioTV-Tizen-.+\.wgt$/;
 var MAX_REDIRECTS = 5;
 var MAX_RELEASE_BYTES = 1024 * 1024;
+// A Nuvio package is about 9 MB. Whatever a release says, nothing larger is
+// downloaded, read or signed.
+var MAX_DOWNLOAD_BYTES = 150 * 1024 * 1024;
 var REQUEST_TIMEOUT_MS = 30000;
 var DOWNLOAD_ATTEMPTS = 2;
 
@@ -198,14 +208,21 @@ function releaseAsset(release, options) {
 
 // The release's own download address, used when the GitHub API cannot be
 // asked (60 unauthenticated requests per hour, shared by the household).
-// The file still comes over HTTPS from GitHub and is checked by verifyWgt().
-function directAsset(tag) {
+// Releases are not signed by their author, so what the download is checked
+// against comes from GitHub's release listing: here the size and, when it
+// has one, the digest that the app read from that listing for the update
+// it offers (`known`). Without at least the size the download is refused
+// rather than taken on trust.
+function directAsset(tag, known) {
+  var size = Number(known && known.size) || 0;
+  if (!(size > 0)) return null;
   var name = "NuvioTV-Tizen-" + tag + ".wgt";
+  var digest = String((known && known.sha256) || "").toLowerCase();
   return {
     name: name,
     url: DOWNLOAD_URL + encodeURIComponent(tag) + "/" + encodeURIComponent(name),
-    size: null,
-    sha256: null
+    size: size,
+    sha256: /^[0-9a-f]{64}$/.test(digest) ? digest : null
   };
 }
 
@@ -238,10 +255,16 @@ function readJson(response, callback) {
   });
 }
 
-// options: { tag, currentVersion, request }. Calls back with
+// options: { tag, currentVersion, request, known: { size, sha256 } }; known
+// is what the app's own release listing said about the Tizen package, used
+// only when the API cannot be asked here. Calls back with
 // { tag, version, asset, verifiedDigest }.
 function resolveRelease(options, callback) {
   var tag = String(options.tag || "").trim();
+  if (!REPOSITORY) {
+    callback(releaseError("NO_UPDATE_SOURCE", "This package does not name its release source"));
+    return;
+  }
   if (!TAG_PATTERN.test(tag)) {
     callback(releaseError("NO_RELEASE", "Not a Nuvio release tag"));
     return;
@@ -259,13 +282,18 @@ function resolveRelease(options, callback) {
       verifiedDigest: Boolean(asset.sha256)
     };
   }
+  function fallback() {
+    var asset = directAsset(tag, options.known);
+    if (asset) callback(null, result(asset));
+    else callback(releaseError("RELEASE_UNVERIFIED", "GitHub did not describe release " + tag));
+  }
   get(
     RELEASE_API_URL + encodeURIComponent(tag),
     request,
     MAX_REDIRECTS,
     function (error, response) {
       if (error) {
-        callback(null, result(directAsset(tag)));
+        fallback();
         return;
       }
       if (response.statusCode === 404) {
@@ -275,12 +303,12 @@ function resolveRelease(options, callback) {
       }
       if (response.statusCode !== 200) {
         response.resume();
-        callback(null, result(directAsset(tag)));
+        fallback();
         return;
       }
       readJson(response, function (jsonError, release) {
         if (jsonError) {
-          callback(null, result(directAsset(tag)));
+          fallback();
           return;
         }
         var asset;
@@ -312,7 +340,8 @@ function removeQuietly(filePath) {
 
 // options: { request, onProgress(received, total), signal: { aborted, onabort } }.
 // The file is written to destPath + ".part" and renamed only once it is
-// complete and matches the asset size and digest.
+// complete and matches the asset size and digest. A cancelled download stops
+// at once, also when the cancel came before GitHub answered.
 function downloadAsset(asset, destPath, options, callback) {
   var settings = options || {};
   var request = settings.request || defaultRequest;
@@ -352,7 +381,22 @@ function downloadAsset(asset, destPath, options, callback) {
       }
     }
 
+    if (!(asset.size > 0) || asset.size > MAX_DOWNLOAD_BYTES) {
+      var sizeError = releaseError("DOWNLOAD_FAILED", "The release does not have a usable size");
+      sizeError.final = true;
+      finish(sizeError);
+      return;
+    }
     get(asset.url, request, MAX_REDIRECTS, function (error, response) {
+      if (done) {
+        if (response && typeof response.destroy === "function") response.destroy();
+        return;
+      }
+      if (signal.aborted) {
+        if (response && typeof response.destroy === "function") response.destroy();
+        finish(releaseError("CANCELLED", "The download was cancelled"));
+        return;
+      }
       if (error) {
         if (error.code === "REDIRECT_BLOCKED") finish(error);
         else retryOrFail(error);
@@ -368,12 +412,25 @@ function downloadAsset(asset, destPath, options, callback) {
         retryOrFail(httpError);
         return;
       }
-      var total = asset.size || Number(response.headers["content-length"]) || null;
+      var total = asset.size;
       var hash = crypto.createHash("sha256");
       var received = 0;
       var ended = false;
       var failed = false;
-      var file = fs.createWriteStream(partPath);
+      var file;
+      removeQuietly(partPath);
+      try {
+        file = fs.createWriteStream(partPath, { fd: shareFile.openNew(partPath) });
+      } catch (openError) {
+        if (typeof response.destroy === "function") response.destroy();
+        var openFailure = releaseError(
+          openError && openError.code === "ENOSPC" ? "NO_SPACE" : "DOWNLOAD_FAILED",
+          String((openError && openError.message) || openError)
+        );
+        openFailure.final = true;
+        retryOrFail(openFailure);
+        return;
+      }
 
       function fail(failure) {
         if (failed) return;
@@ -401,7 +458,7 @@ function downloadAsset(asset, destPath, options, callback) {
       response.on("data", function (chunk) {
         if (failed) return;
         received += chunk.length;
-        if (asset.size && received > asset.size) {
+        if (received > asset.size) {
           var tooLarge = releaseError("DOWNLOAD_FAILED", "The download is larger than the release");
           tooLarge.final = true;
           fail(tooLarge);
@@ -424,7 +481,7 @@ function downloadAsset(asset, destPath, options, callback) {
       });
       file.on("finish", function () {
         if (failed || !ended) return;
-        if (asset.size && received !== asset.size) {
+        if (received !== asset.size) {
           fail(releaseError("DOWNLOAD_FAILED", "The download is incomplete"));
           return;
         }
@@ -463,7 +520,11 @@ function verifyWgt(zipBuffer, options) {
       return item.name === "config.xml";
     })[0];
     if (!entry) return { ok: false, code: "DAMAGED_PACKAGE" };
-    config = wgtZip.inflateEntry(entry).toString("utf8");
+    // A comment could hold a second, decoy element for the patterns below.
+    config = wgtZip
+      .inflateEntry(entry)
+      .toString("utf8")
+      .replace(/<!--[\s\S]*?-->/g, "");
   } catch (_) {
     return { ok: false, code: "DAMAGED_PACKAGE" };
   }
@@ -481,6 +542,7 @@ function verifyWgt(zipBuffer, options) {
 }
 
 module.exports = {
+  MAX_DOWNLOAD_BYTES: MAX_DOWNLOAD_BYTES,
   compareVersions: compareVersions,
   downloadAsset: downloadAsset,
   normalizeVersion: normalizeVersion,

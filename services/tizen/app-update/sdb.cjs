@@ -186,6 +186,12 @@ function sdbShell(command, options, callback) {
 // patterns and codes are the ones NuvioTVSmart-Installer reads.
 var PACKAGE_COMMAND_DONE =
   /spend time|install failed|uninstall failed|download failed|check certificate error|invalid certificate chain/i;
+// The result line in full: sdbd can split it over two WRTE packets, and the
+// code after "install failed" is in its second half.
+var PACKAGE_COMMAND_DONE_LINE = new RegExp(
+  "(?:" + PACKAGE_COMMAND_DONE.source + ")[^\\n]*\\n",
+  "i"
+);
 var FAILED_LINE =
   /install failed|uninstall failed|download failed|check certificate error|invalid certificate chain|error/i;
 
@@ -228,7 +234,7 @@ function packageCommand(command, options, callback) {
   Object.keys(options || {}).forEach(function (key) {
     settings[key] = options[key];
   });
-  settings.doneMarker = PACKAGE_COMMAND_DONE;
+  settings.doneMarker = PACKAGE_COMMAND_DONE_LINE;
   sdbShell(command, settings, function (error, output, accepted) {
     if (error) {
       callback(error, {

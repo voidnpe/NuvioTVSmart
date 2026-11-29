@@ -22,6 +22,11 @@ var METHOD_DEFLATE = 8;
 // the same input always produces the same package.
 var DOS_DATE_EPOCH = 0x0021;
 var DOS_TIME_EPOCH = 0;
+// A Nuvio package is about 9 MB packed. These bounds keep a damaged or
+// hostile package from taking the service's memory: each entry, and all of
+// them together, may declare at most this much unpacked data.
+var MAX_ENTRY_BYTES = 64 * 1024 * 1024;
+var MAX_TOTAL_BYTES = 200 * 1024 * 1024;
 
 function zipError(message) {
   var error = new Error(message);
@@ -31,7 +36,8 @@ function zipError(message) {
 
 var crcTable = null;
 
-function crc32(buffer) {
+// crc32(more, crc32(first)) continues a checksum over a stream.
+function crc32(buffer, previous) {
   if (!crcTable) {
     crcTable = [];
     for (var n = 0; n < 256; n += 1) {
@@ -40,7 +46,7 @@ function crc32(buffer) {
       crcTable[n] = c >>> 0;
     }
   }
-  var crc = 0xffffffff;
+  var crc = (Number(previous || 0) ^ 0xffffffff) >>> 0;
   for (var i = 0; i < buffer.length; i += 1) {
     crc = crcTable[(crc ^ buffer[i]) & 0xff] ^ (crc >>> 8);
   }
@@ -73,6 +79,8 @@ function readZip(buffer) {
   }
 
   var entries = [];
+  var names = {};
+  var totalSize = 0;
   var offset = centralOffset;
   for (var index = 0; index < entryCount; index += 1) {
     if (buffer.readUInt32LE(offset) !== CENTRAL_HEADER_SIGNATURE) {
@@ -100,6 +108,30 @@ function readZip(buffer) {
     var localNameLength = buffer.readUInt16LE(localOffset + 26);
     var localExtraLength = buffer.readUInt16LE(localOffset + 28);
     var dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    // One meaning per name: the TV's installer may read another entry than
+    // the one checked here when a name repeats or differs between headers,
+    // and a name must stay inside the package.
+    if (
+      localNameLength !== nameLength ||
+      buffer.toString("utf8", localOffset + 30, localOffset + 30 + localNameLength) !== name
+    ) {
+      throw zipError("A ZIP entry has two names");
+    }
+    if (
+      !name ||
+      Object.prototype.hasOwnProperty.call(names, name) ||
+      /^[\/\\]|\\|(^|\/)\.\.(\/|$)/.test(name)
+    ) {
+      throw zipError("A ZIP entry name is unsafe");
+    }
+    names[name] = true;
+    totalSize += size;
+    if (size > MAX_ENTRY_BYTES || totalSize > MAX_TOTAL_BYTES) {
+      throw zipError("The package is too large");
+    }
+    if (dataStart + compressedSize > buffer.length) {
+      throw zipError("A ZIP entry is cut short");
+    }
     entries.push({
       name: name,
       flags: flags,
@@ -119,9 +151,87 @@ function readZip(buffer) {
   return entries;
 }
 
+// The entry's bytes. maxOutputLength stops a runtime that knows it (Node
+// 14.10 and later) at the declared size; checkArchive() bounds the others.
 function inflateEntry(entry) {
-  if (entry.method === METHOD_STORE) return entry.raw;
-  return zlib.inflateRawSync(entry.raw);
+  var data =
+    entry.method === METHOD_STORE
+      ? entry.raw
+      : zlib.inflateRawSync(entry.raw, { maxOutputLength: Math.max(1, entry.size) });
+  if (data.length !== entry.size) throw zipError("A ZIP entry is damaged");
+  return data;
+}
+
+// Unpacks every entry once as a stream, keeping only a checksum, and calls
+// back with an error unless each entry unpacks to exactly its declared size
+// and CRC. A package that unpacks to more than it declares (a ZIP bomb) is
+// refused without holding its output, also on Node 4, so the synchronous
+// inflateEntry() calls afterwards (verify, sign) stay within MAX_TOTAL_BYTES.
+function checkArchive(buffer, callback) {
+  var entries;
+  try {
+    entries = readZip(buffer);
+  } catch (error) {
+    callback(error);
+    return;
+  }
+  var index = 0;
+  function damaged() {
+    return zipError("A ZIP entry is damaged");
+  }
+  function next() {
+    while (index < entries.length && entries[index].method === METHOD_STORE) {
+      var stored = entries[index];
+      index += 1;
+      if (stored.raw.length !== stored.size || crc32(stored.raw) !== stored.crc32) {
+        callback(damaged());
+        return;
+      }
+    }
+    if (index >= entries.length) {
+      callback(null);
+      return;
+    }
+    var entry = entries[index];
+    index += 1;
+    var inflater = zlib.createInflateRaw();
+    var size = 0;
+    var crc = 0;
+    var done = false;
+    function finish(error) {
+      if (done) return;
+      done = true;
+      if (!error) {
+        next();
+        return;
+      }
+      inflater.removeAllListeners("data");
+      inflater.removeAllListeners("end");
+      inflater.on("error", function () {});
+      try {
+        inflater.close();
+      } catch (_) {
+        // Already closed.
+      }
+      callback(error);
+    }
+    inflater.on("data", function (chunk) {
+      size += chunk.length;
+      if (size > entry.size) {
+        finish(zipError("A ZIP entry unpacks to more than it declares"));
+        return;
+      }
+      crc = crc32(chunk, crc);
+    });
+    inflater.on("error", function () {
+      finish(damaged());
+    });
+    inflater.on("end", function () {
+      finish(size === entry.size && crc === entry.crc32 ? null : damaged());
+    });
+    inflater.end(entry.raw);
+  }
+  next();
 }
 
 function normalizeEntry(entry) {
@@ -208,6 +318,8 @@ function writeZip(inputEntries) {
 }
 
 module.exports = {
+  MAX_TOTAL_BYTES: MAX_TOTAL_BYTES,
+  checkArchive: checkArchive,
   crc32: crc32,
   inflateEntry: inflateEntry,
   readZip: readZip,

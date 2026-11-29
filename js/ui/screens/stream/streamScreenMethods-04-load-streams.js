@@ -1,3 +1,4 @@
+import { rememberedBingeGroup } from "../../../core/streams/bingeGroupReuse.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
 
@@ -22,7 +23,9 @@ export function createStreamScreenMethods04() {
     preloadMatchedStreamBadgeImages,
     sortStreamsByAddonOrder,
     TizenStreamingServerResolver,
-    DirectDebridResolver
+    DirectDebridResolver,
+    PlayerSettingsStore,
+    StreamPreferencesStore
   } = internals;
 
   return {
@@ -39,6 +42,7 @@ export function createStreamScreenMethods04() {
 
       this.loading = preserveExistingResults ? false : true;
       this.streamSearchCompleted = false;
+      this.settledSources = [];
       this.error = "";
       if (this.errorChipTimer) {
         clearTimeout(this.errorChipTimer);
@@ -233,12 +237,25 @@ export function createStreamScreenMethods04() {
         episode: this.params?.episode ?? null,
         forceRefresh: Boolean(forceRefresh),
         signal: loadAbortController?.signal || null,
+        // As Android, the plugin the remembered group came from starts first, so
+        // it is not queued behind the others on a TV with few plugin slots.
+        priorityBingeGroup:
+          rememberedBingeGroup(PlayerSettingsStore.get(), StreamPreferencesStore.getLatestForContent(this.params?.itemId)) || null,
         onAddon: (addon) => {
           if (token !== this.loadToken) {
             return;
           }
           upsertSourceChip(addon, "loading");
           this.requestRender({ delayMs: 120 });
+        },
+        // A source finished, also with nothing: the remembered source may
+        // have answered without a stream of its group.
+        onSourceSettled: (source) => {
+          if (token !== this.loadToken) {
+            return;
+          }
+          this.settledSources.push(source);
+          this.maybeAutoPlayStream();
         },
         onChunk: (chunkResult) => {
           if (token !== this.loadToken || chunkResult?.status !== "success") {

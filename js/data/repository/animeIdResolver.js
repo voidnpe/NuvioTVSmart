@@ -38,7 +38,14 @@ function timeoutMs() {
   return Platform.isTizen() || Platform.isWebOS() ? 8000 : 3500;
 }
 
-async function fetchJson(url, options = {}) {
+function markFailed(lookup) {
+  if (lookup) {
+    lookup.failed = true;
+  }
+}
+
+/** `lookup.failed` records a request that did not get an answer (a 404 is an answer). */
+async function fetchJson(url, options = {}, lookup = null) {
   try {
     return await withRequestTimeout(async (signal) => {
       const response = await fetch(url, {
@@ -50,11 +57,15 @@ async function fetchJson(url, options = {}) {
         ...(signal ? { signal } : {})
       });
       if (!response.ok) {
+        if (response.status !== 404) {
+          markFailed(lookup);
+        }
         return null;
       }
       return await response.json();
     }, timeoutMs());
   } catch (_) {
+    markFailed(lookup);
     return null;
   }
 }
@@ -70,7 +81,7 @@ function normalizeAnimeId(value) {
   return match ? { service: match[1].toLowerCase(), id: match[2] } : null;
 }
 
-async function simklDetails(simklId, type = "anime") {
+async function simklDetails(simklId, type = "anime", lookup = null) {
   const id = Number(simklId);
   if (!Number.isFinite(id) || id <= 0) {
     return null;
@@ -80,7 +91,9 @@ async function simklDetails(simklId, type = "anime") {
     return cached;
   }
   const payload = await fetchJson(
-    `${SIMKL_API_URL}/${encodeURIComponent(type)}/${id}?extended=full&${simklParams()}`
+    `${SIMKL_API_URL}/${encodeURIComponent(type)}/${id}?extended=full&${simklParams()}`,
+    {},
+    lookup
   );
   const value = payload && typeof payload === "object" ? payload : null;
   // A failed request is asked again next time; only answers are cached.
@@ -90,17 +103,19 @@ async function simklDetails(simklId, type = "anime") {
   return value;
 }
 
-async function simklSearch(lookup) {
-  if (!SIMKL_CLIENT_ID || !lookup?.service || !lookup?.id) {
+async function simklSearch(query, lookup = null) {
+  if (!SIMKL_CLIENT_ID || !query?.service || !query?.id) {
     return null;
   }
-  const key = `${lookup.service}:${lookup.id}`;
+  const key = `${query.service}:${query.id}`;
   const cached = cacheGet(idsCache, key);
   if (cached !== undefined) {
     return cached;
   }
   const payload = await fetchJson(
-    `${SIMKL_API_URL}/search/id?${lookup.service}=${encodeURIComponent(lookup.id)}&${simklParams()}`
+    `${SIMKL_API_URL}/search/id?${query.service}=${encodeURIComponent(query.id)}&${simklParams()}`,
+    {},
+    lookup
   );
   if (!Array.isArray(payload)) {
     return null;
@@ -117,7 +132,7 @@ async function simklSearch(lookup) {
   return value;
 }
 
-async function simklSeasonSibling(simklId, season) {
+async function simklSeasonSibling(simklId, season, lookup = null) {
   const id = Number(simklId);
   const seasonNumber = Number(season);
   if (!Number.isFinite(id) || id <= 0 || !Number.isFinite(seasonNumber) || seasonNumber <= 1) {
@@ -129,7 +144,9 @@ async function simklSeasonSibling(simklId, season) {
     return cached;
   }
   const payload = await fetchJson(
-    `${SIMKL_API_URL}/anime/${id}?extended=full_anime_seasons&${simklParams()}`
+    `${SIMKL_API_URL}/anime/${id}?extended=full_anime_seasons&${simklParams()}`,
+    {},
+    lookup
   );
   if (!payload) {
     return null;
@@ -139,6 +156,28 @@ async function simklSeasonSibling(simklId, season) {
   const siblingId = Number(match?.simkl_id) || null;
   cacheSet(seasonsCache, key, siblingId);
   return siblingId;
+}
+
+/** Simkl's episode list of an anime entry, or null when the request failed. */
+async function simklEpisodes(simklId, lookup = null) {
+  const cached = cacheGet(episodesCache, simklId);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const request = { failed: false };
+  const payload = await fetchJson(
+    `${SIMKL_API_URL}/anime/episodes/${simklId}?${simklParams()}`,
+    {},
+    request
+  );
+  if (request.failed) {
+    markFailed(lookup);
+    return null;
+  }
+  // A 404 is an answer: the entry has no episode list.
+  const episodes = Array.isArray(payload) ? payload : [];
+  cacheSet(episodesCache, simklId, episodes);
+  return episodes;
 }
 
 function idsFromDetails(details) {
@@ -158,9 +197,13 @@ function idsFromDetails(details) {
 export const animeIdResolver = {
   /**
    * Anime IDs for the show, with the Simkl entry matching the requested season when possible.
-   * Returns null for non-anime titles or when nothing could be resolved.
+   * Returns null for non-anime titles or when nothing could be resolved; a request that got
+   * no answer sets `lookup.failed`, so callers do not mistake it for "not an anime".
    */
-  async resolveAnimeIds({ imdbId = "", contentId = "", videoId = "", season = null } = {}) {
+  async resolveAnimeIds(
+    { imdbId = "", contentId = "", videoId = "", season = null } = {},
+    lookup = null
+  ) {
     const direct = normalizeAnimeId(contentId) || normalizeAnimeId(videoId);
     const normalizedImdb = /^tt\d+$/i.test(String(imdbId || "").trim())
       ? String(imdbId).trim()
@@ -168,42 +211,37 @@ export const animeIdResolver = {
 
     // Direct provider ids are already usable; ask Simkl only to fill the missing ones.
     if (direct?.service === "mal" || direct?.service === "anilist" || direct?.service === "kitsu") {
+      const directIds = {
+        simklId: null,
+        mal: direct.service === "mal" ? direct.id : null,
+        anilist: direct.service === "anilist" ? direct.id : null,
+        kitsu: direct.service === "kitsu" ? direct.id : null,
+        imdb: normalizedImdb
+      };
       if (!SIMKL_CLIENT_ID) {
-        return {
-          simklId: null,
-          mal: direct.service === "mal" ? direct.id : null,
-          anilist: direct.service === "anilist" ? direct.id : null,
-          kitsu: direct.service === "kitsu" ? direct.id : null,
-          imdb: normalizedImdb
-        };
+        return directIds;
       }
-      const lookup = { service: direct.service, id: direct.id };
-      const found = await simklSearch(lookup);
+      const found = await simklSearch({ service: direct.service, id: direct.id }, lookup);
       if (!found?.simklId || found.type !== "anime") {
-        return {
-          simklId: null,
-          mal: direct.service === "mal" ? direct.id : null,
-          anilist: direct.service === "anilist" ? direct.id : null,
-          kitsu: direct.service === "kitsu" ? direct.id : null,
-          imdb: normalizedImdb
-        };
+        return directIds;
       }
-      return this.resolveSimklEntry(found.simklId, season);
+      // Without Simkl's details the id the route carries still reaches its provider.
+      return (await this.resolveSimklEntry(found.simklId, season, lookup)) || directIds;
     }
 
     if (!normalizedImdb || !SIMKL_CLIENT_ID) {
       return null;
     }
-    const found = await simklSearch({ service: "imdb", id: normalizedImdb });
+    const found = await simklSearch({ service: "imdb", id: normalizedImdb }, lookup);
     if (!found?.simklId || found.type !== "anime") {
       return null;
     }
-    return this.resolveSimklEntry(found.simklId, season);
+    return this.resolveSimklEntry(found.simklId, season, lookup);
   },
 
-  async resolveSimklEntry(simklId, season = null) {
+  async resolveSimklEntry(simklId, season = null, lookup = null) {
     let resolvedId = Number(simklId) || null;
-    let details = await simklDetails(resolvedId, "anime");
+    let details = await simklDetails(resolvedId, "anime", lookup);
     if (!details) {
       return null;
     }
@@ -214,21 +252,33 @@ export const animeIdResolver = {
       requestedSeason > 1 &&
       (!Number.isFinite(detailsSeason) || detailsSeason !== requestedSeason)
     ) {
-      const siblingId = await simklSeasonSibling(resolvedId, requestedSeason);
+      // Season 1's ids would give season 1's skip times for this episode number, which
+      // auto-skip can apply to real content: without the sibling there is no answer.
+      const request = { failed: false };
+      const siblingId = await simklSeasonSibling(resolvedId, requestedSeason, request);
+      if (request.failed) {
+        markFailed(lookup);
+        return null;
+      }
       if (siblingId && siblingId !== resolvedId) {
-        const siblingDetails = await simklDetails(siblingId, "anime");
-        if (siblingDetails) {
-          details = siblingDetails;
-          resolvedId = siblingId;
+        const siblingDetails = await simklDetails(siblingId, "anime", lookup);
+        if (!siblingDetails) {
+          return null;
         }
+        details = siblingDetails;
+        resolvedId = siblingId;
       }
     }
     const ids = idsFromDetails(details);
     return { simklId: resolvedId, ...ids };
   },
 
-  /** The anime-local episode number for a TVDB/TMDB season+episode, or the requested number. */
-  async resolveAnimeEpisode({ simklId = null, season = null, episode = null } = {}) {
+  /**
+   * The anime-local episode number for a TVDB/TMDB season+episode, or the requested number when
+   * Simkl has no mapping for it. Null when the episode list could not be loaded: the TVDB
+   * number would name another episode of a long-running entry.
+   */
+  async resolveAnimeEpisode({ simklId = null, season = null, episode = null } = {}, lookup = null) {
     const requestedEpisode = Number(episode);
     const requestedSeason = Number(season);
     const id = Number(simklId);
@@ -242,22 +292,32 @@ export const animeIdResolver = {
     ) {
       return Number.isFinite(requestedEpisode) && requestedEpisode > 0 ? requestedEpisode : null;
     }
-    const cached = cacheGet(episodesCache, id);
-    let episodes = cached;
-    if (episodes === undefined) {
-      const payload = await fetchJson(`${SIMKL_API_URL}/anime/episodes/${id}?${simklParams()}`);
-      episodes = Array.isArray(payload) ? payload : [];
-      if (Array.isArray(payload)) {
-        cacheSet(episodesCache, id, episodes);
-      }
+    const episodes = await simklEpisodes(id, lookup);
+    if (!episodes) {
+      return null;
     }
-    const match = (episodes || []).find(
+    const match = episodes.find(
       (entry) =>
         Number(entry?.tvdb?.season) === requestedSeason &&
         Number(entry?.tvdb?.episode) === requestedEpisode
     );
     const resolved = Number(match?.episode);
     return Number.isFinite(resolved) && resolved > 0 ? resolved : requestedEpisode;
+  },
+
+  /** The TVDB season and episode of an anime-local episode (Android's resolveEpisodeTvdb). */
+  async resolveEpisodeTvdb({ simklId = null, episode = null } = {}, lookup = null) {
+    const id = Number(simklId);
+    const requestedEpisode = Number(episode);
+    if (!Number.isFinite(id) || id <= 0 || !Number.isFinite(requestedEpisode)) {
+      return null;
+    }
+    const match = ((await simklEpisodes(id, lookup)) || []).find(
+      (entry) => Number(entry?.episode) === requestedEpisode
+    );
+    const season = Number(match?.tvdb?.season);
+    const tvdbEpisode = Number(match?.tvdb?.episode);
+    return season > 0 && tvdbEpisode > 0 ? { season, episode: tvdbEpisode } : null;
   },
 
   clearCache() {

@@ -416,7 +416,8 @@ export function createPlayerScreenMethods07() {
             ? skipIntroRepository.getSkipIntervals(seriesImdbId, identity.season, identity.episode, {
                 contentId: this.params?.itemId,
                 videoId: this.params?.videoId,
-                tmdbId: identity.tmdbId || ""
+                // Only a route TMDB id: a bare numeric item id may belong to any addon.
+                tmdbId: this.params?.tmdbId || this.params?.tmdb_id || ""
               })
             : skipIntroRepository.getMovieSkipIntervals({
                 imdbId: identity.imdbId,

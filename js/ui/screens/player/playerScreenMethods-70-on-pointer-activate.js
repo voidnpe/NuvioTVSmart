@@ -201,6 +201,7 @@ export function createPlayerScreenMethods70() {
         this.postPlayManualDialogVisible ||
         this.stillWatchingPromptVisible ||
         this.nextEpisodeEndPromptVisible ||
+        this.isNextEpisodeEndPromptLaunching() ||
         this.seekOverlayVisible ||
         this.seekPreviewSeconds != null ||
         (!this.controlsVisible && this.isNextEpisodeCardVisible()) ||
@@ -265,6 +266,13 @@ export function createPlayerScreenMethods70() {
 
       if (this.nextEpisodeEndPromptVisible) {
         return this.onNextEpisodeEndPromptReturn();
+      }
+
+      // Back while the next episode loads after Yes asks again instead of leaving
+      // the ended video on screen.
+      if (this.isNextEpisodeEndPromptLaunching()) {
+        this.cancelNextEpisodeLaunch();
+        return this.enterNextEpisodeEndPrompt();
       }
 
       if (this.seekOverlayVisible || this.seekPreviewSeconds != null) {

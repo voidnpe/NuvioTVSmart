@@ -275,6 +275,7 @@ export function createPlayerScreenMethods20() {
         return false;
       }
       this.nextEpisodeEndPromptVisible = true;
+      this.nextEpisodeEndPromptAccepted = false;
       this.nextEpisodeEndPromptFocus = "continue";
       this.loadingVisible = false;
       this.bufferingActive = false;
@@ -287,6 +288,19 @@ export function createPlayerScreenMethods20() {
       this.renderNextEpisodeEndPrompt();
       return true;
     },
+    /** The next episode is loading after Yes; the ended video must not take the keys. */
+    isNextEpisodeEndPromptLaunching() {
+      return Boolean(this.nextEpisodeEndPromptAccepted && this.nextEpisodeLaunching);
+    },
+    setNextEpisodeEndPromptFocus(focus) {
+      this.nextEpisodeEndPromptFocus = focus === "return" ? "return" : "continue";
+      // Only the classes change: rebuilding the buttons under a pointer would refire hover.
+      this.uiRefs?.nextEpisodeEndPrompt?.querySelectorAll?.(".player-end-prompt-btn").forEach((button) => {
+        const focused = (button.dataset.playerPointerAction === "endPromptReturn") === (this.nextEpisodeEndPromptFocus === "return");
+        button.classList.toggle("focused", focused);
+        if (focused) button.focus?.();
+      });
+    },
     hideNextEpisodeEndPrompt() {
       this.nextEpisodeEndPromptVisible = false;
       this.renderNextEpisodeEndPrompt();
@@ -297,7 +311,11 @@ export function createPlayerScreenMethods20() {
       }
       this.hideNextEpisodeEndPrompt();
       this.consecutiveAutoPlayCount = 0;
-      const handled = await this.playNextEpisode({ userInitiated: true });
+      // Yes is an answer, like Android which starts the next episode at once: the card
+      // shows "Finding source" right away (even after a dismissal) and no countdown runs.
+      this.nextEpisodeEndPromptAccepted = true;
+      this.resetNextEpisodeCardDismissal();
+      const handled = await this.playNextEpisode({ userInitiated: true, skipCountdown: true });
       if (!handled && Router.getCurrent() === "player" && !this.nextEpisodeLaunching) {
         this.leavePlayerAfterNaturalEnd();
       }

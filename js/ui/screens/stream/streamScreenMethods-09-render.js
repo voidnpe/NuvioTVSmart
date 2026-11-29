@@ -127,8 +127,12 @@ export function createStreamScreenMethods09() {
         body = `<div class="stream-route-empty"><p>${escapeHtml(t("sources_no_streams", {}, "No streams found"))}</p><p>${escapeHtml(t("stream_no_streams_hint"))}</p></div>`;
       }
 
-      const missingSourceLine = this.bingeGroupMissingSource
-        ? t("stream_binge_group_missing", [this.bingeGroupMissingSource], `${this.bingeGroupMissingSource} has no stream for this episode`)
+      // No "for this episode": reuse applies to movies too. "Matching", as the
+      // source may have other streams in the list, just none of the remembered kind.
+      const missingSourceLine = this.bingeGroupMissingShown
+        ? this.bingeGroupMissingSource
+          ? t("stream_binge_group_missing", [this.bingeGroupMissingSource], "%1$s has no matching stream")
+          : t("stream_binge_group_missing_unnamed", {}, "The source you used last has no matching stream")
         : "";
       const routeContent =
         this.autoResumeUiActive || this.bingeGroupReuseUiActive

@@ -13,7 +13,8 @@ export function snapshotLocalStorage(storage = globalThis.localStorage) {
 }
 
 // Sets every saved key the reinstalled app has not written itself yet, so a
-// value written after the reinstall is never overwritten.
+// value written after the reinstall is never overwritten. A key the storage
+// refuses (its quota) is skipped; the count is of keys actually set.
 export function restoreLocalStorage(snapshot, storage = globalThis.localStorage) {
   let parsed;
   try {
@@ -28,8 +29,12 @@ export function restoreLocalStorage(snapshot, storage = globalThis.localStorage)
       return;
     }
     if (storage.getItem(entry[0]) !== null) return;
-    storage.setItem(entry[0], entry[1]);
-    restored += 1;
+    try {
+      storage.setItem(entry[0], entry[1]);
+      restored += 1;
+    } catch (_) {
+      // Out of quota: the other keys still come back.
+    }
   });
   return restored;
 }

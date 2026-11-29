@@ -91,7 +91,8 @@ function shouldShowNextEpisodeCard({
   skipIntervals = [],
   thresholdMode = "PERCENTAGE",
   thresholdPercent = 99,
-  thresholdMinutesBeforeEnd = 2
+  thresholdMinutesBeforeEnd = 2,
+  shortTailIsEnd = false
 } = {}) {
   const duration = Number(durationSeconds);
   const position = Number(positionSeconds);
@@ -115,17 +116,18 @@ function shouldShowNextEpisodeCard({
       interval.endTime > latest.endTime ? interval : latest
     );
     const scene = findFollowingPostCreditsScene(latestOutro, skipIntervals, duration);
-    // A guessed scene shorter than the user's end window is just the end of the file
-    // (often a next-episode preview). Android returns false here and leaves it to
-    // autoplay, so with autoplay off the card never appeared; treat it like an outro
-    // that ends at the end instead.
+    // A guessed scene shorter than the user's end window: Android returns false and
+    // leaves it to autoplay at the real end, which keeps a C-part or stinger there.
+    // Without autoplay nothing would offer the next episode, so the card (never
+    // autoplay) may treat the tail like an outro that ends at the end of the file.
     const shortHeuristicScene =
       scene?.provider === "heuristic" &&
       Math.min(duration, Number(scene.endTime)) - Number(scene.startTime) < userThresholdSeconds;
-    if (scene && !shortHeuristicScene) {
+    if (scene && !(shortHeuristicScene && shortTailIsEnd)) {
       const sceneEnd = Math.min(duration, Number(scene.endTime));
       const userTrigger = duration - userThresholdSeconds;
       if (scene.provider === "heuristic") {
+        if (shortHeuristicScene) return false;
         return position >= userTrigger;
       }
       return position >= Math.max(sceneEnd, userTrigger);

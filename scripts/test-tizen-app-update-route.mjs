@@ -118,3 +118,31 @@ test("rejects http(s) origins and bodies that are not JSON", async () => {
     }
   );
 });
+
+test("plugins cannot drive the self-update through the fetch proxy", async () => {
+  const { createPluginHttpServer } = require(pluginHttpPath);
+  await withServer(
+    () => createPluginHttpServer({ port: 0, logger: null }),
+    async (port) => {
+      for (const host of ["127.0.0.1", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", "[::ffff:0:0]"]) {
+        const proxied = await post(port, "/fetch", {
+          url: `http://${host}:${port}/app-update`,
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "carry-take" }),
+          requestId: `app-update-${host}`,
+          scraperId: "test"
+        });
+        assert.notEqual(proxied.status, 200, host);
+        assert.match(proxied.body.errorText, /local service/, host);
+      }
+      const marked = await post(
+        port,
+        "/app-update",
+        { action: "status" },
+        { "X-Nuvio-Plugin-Fetch": "1" }
+      );
+      assert.equal(marked.status, 403);
+    }
+  );
+});

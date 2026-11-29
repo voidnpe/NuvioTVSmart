@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs";
 import { createRequire } from "node:module";
 import { PassThrough } from "node:stream";
 import os from "node:os";
@@ -141,18 +149,40 @@ test("refuses pre-releases and drafts", async () => {
 });
 
 test("falls back to the release download address when the API is rate limited", async () => {
+  const known = { size: 9000000, sha256: "AB".repeat(32) };
   const { error, value } = await resolve(
-    { tag: "1.6.0", currentVersion: "1.5.0" },
+    { tag: "1.6.0", currentVersion: "1.5.0", known },
     fakeRequest({ [apiUrl("1.6.0")]: { status: 403 } })
   );
   assert.equal(error, null);
-  assert.equal(value.verifiedDigest, false);
+  assert.equal(value.verifiedDigest, true);
   assert.deepEqual(value.asset, {
     name: "NuvioTV-Tizen-1.6.0.wgt",
     url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1.6.0/NuvioTV-Tizen-1.6.0.wgt",
-    size: null,
-    sha256: null
+    size: 9000000,
+    sha256: "ab".repeat(32)
   });
+  const sizeOnly = await resolve(
+    { tag: "1.6.0", currentVersion: "1.5.0", known: { size: 9000000 } },
+    fakeRequest({ [apiUrl("1.6.0")]: new Error("offline") })
+  );
+  assert.equal(sizeOnly.value.asset.size, 9000000);
+  assert.equal(sizeOnly.value.verifiedDigest, false);
+});
+
+test("without the API and without a size from the app's listing, the download is refused", async () => {
+  for (const known of [undefined, {}, { size: 0, sha256: "ab".repeat(32) }]) {
+    const { error } = await resolve(
+      { tag: "1.6.0", currentVersion: "1.5.0", known },
+      fakeRequest({ [apiUrl("1.6.0")]: { status: 403 } })
+    );
+    assert.equal(error.code, "RELEASE_UNVERIFIED");
+  }
+});
+
+test("a tag with more than three numeric parts is refused", async () => {
+  const { error } = await resolve({ tag: "1.6.0.1", currentVersion: "1.5.0" }, fakeRequest({}));
+  assert.equal(error.code, "NO_RELEASE");
 });
 
 test("follows an allowed redirect and verifies the digest", async () => {
@@ -174,7 +204,10 @@ test("follows an allowed redirect and verifies the digest", async () => {
 });
 
 test("blocks a redirect to another host", async () => {
-  const asset = { url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt" };
+  const asset = {
+    url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt",
+    size: 4
+  };
   const result = await download(
     asset,
     fakeRequest({
@@ -189,6 +222,7 @@ test("blocks a redirect to another host", async () => {
 test("rejects a digest mismatch", async () => {
   const asset = {
     url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt",
+    size: 4,
     sha256: "00".repeat(32)
   };
   const result = await download(asset, fakeRequest({ [asset.url]: { body: Buffer.from("WGT!") } }));
@@ -199,7 +233,10 @@ test("rejects a digest mismatch", async () => {
 
 test("download aborts and cleans up on socket error after one retry", async () => {
   const body = Buffer.from("0123456789");
-  const asset = { url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt" };
+  const asset = {
+    url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt",
+    size: 10
+  };
   const calls = [];
   const result = await download(asset, fakeRequest({ [asset.url]: { body, failAfter: 4 } }, calls));
   assert.equal(result.error.code, "DOWNLOAD_FAILED");
@@ -213,6 +250,7 @@ test("a retry after a dropped connection succeeds", async () => {
   const body = Buffer.from("0123456789");
   const asset = {
     url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt",
+    size: 10,
     sha256: sha256(body)
   };
   const result = await download(
@@ -244,6 +282,68 @@ test("cancel stops the download", async () => {
   );
   assert.equal(result.error.code, "CANCELLED");
   rmSync(result.dir, { recursive: true, force: true });
+});
+
+test("a cancel before GitHub answers stops the download and writes nothing", async () => {
+  const asset = {
+    url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt",
+    size: 4
+  };
+  const signal = { aborted: false, onabort: null };
+  const request = fakeRequest({ [asset.url]: { body: Buffer.from("WGT!") } });
+  const pending = download(
+    asset,
+    (url, headers, callback) => {
+      // The service cancels the job while the request is still connecting.
+      signal.aborted = true;
+      request(url, headers, callback);
+    },
+    { signal }
+  );
+  const result = await pending;
+  assert.equal(result.error.code, "CANCELLED");
+  assert.equal(existsSync(result.dest), false);
+  assert.equal(existsSync(result.dest + ".part"), false);
+  rmSync(result.dir, { recursive: true, force: true });
+});
+
+test("a release without a size, or larger than any Nuvio package, is not downloaded", async () => {
+  for (const size of [null, release.MAX_DOWNLOAD_BYTES + 1]) {
+    const asset = {
+      url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt",
+      size
+    };
+    const calls = [];
+    const result = await download(
+      asset,
+      fakeRequest({ [asset.url]: { body: Buffer.from("x") } }, calls)
+    );
+    assert.equal(result.error.code, "DOWNLOAD_FAILED");
+    assert.deepEqual(calls, []);
+    rmSync(result.dir, { recursive: true, force: true });
+  }
+});
+
+test("a link left where the download is written is replaced, not followed", async () => {
+  const body = Buffer.from("WGT!");
+  const asset = {
+    url: "https://github.com/NuvioMedia/NuvioTVSmart/releases/download/1/a.wgt",
+    size: 4
+  };
+  const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-release-link-"));
+  const victim = path.join(dir, "victim");
+  writeFileSync(victim, "keep");
+  const dest = path.join(dir, "nuvio-update.wgt");
+  symlinkSync(victim, dest + ".part");
+  symlinkSync(victim, dest);
+  const error = await new Promise((done) =>
+    release.downloadAsset(asset, dest, { request: fakeRequest({ [asset.url]: { body } }) }, done)
+  );
+  assert.equal(error, null);
+  assert.equal(readFileSync(victim, "utf8"), "keep");
+  assert.equal(readFileSync(dest, "utf8"), "WGT!");
+  assert.equal(lstatSync(dest).isSymbolicLink(), false);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 async function wgt({ packageId = "NuvioTV001", version = "1.6.0", services = true } = {}) {
@@ -286,24 +386,40 @@ test("verifyWgt checks package, version and both services", async () => {
   );
 });
 
+test("verifyWgt reads config.xml without its comments", async () => {
+  const zip = new JSZip();
+  zip.file(
+    "config.xml",
+    `<?xml version="1.0"?>\n<!-- <tizen:application package="NuvioTV001"/> <widget version="1.6.0"> -->\n<widget xmlns:tizen="http://tizen.org/ns/widgets" version="1.6.0">\n  <tizen:application id="EvilPkg001.NuvioTV" package="EvilPkg001"/>\n<tizen:service id="NuvioTV001.EngineFsService"/><tizen:service id="NuvioTV001.PluginService"/></widget>\n`
+  );
+  const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  assert.equal(
+    release.verifyWgt(buffer, { packageId: "NuvioTV001", tag: "1.6.0" }).code,
+    "WRONG_PACKAGE"
+  );
+});
+
 test("releases come from the repository the package was built for", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-source-"));
   try {
     const source = path.join(rootDir, "services", "tizen", "app-update");
-    for (const name of ["release.cjs", "wgt-zip.cjs", "buffers.cjs"]) {
+    for (const name of ["release.cjs", "wgt-zip.cjs", "buffers.cjs", "share-file.cjs"]) {
       writeFileSync(path.join(dir, name), readFileSync(path.join(source, name)));
     }
-    writeFileSync(
-      path.join(dir, "update-source.json"),
-      JSON.stringify({ owner: "voidnpe", repo: "NuvioTVSmart" })
-    );
-    const forked = require(path.join(dir, "release.cjs"));
+    const load = (updateSource) => {
+      if (updateSource === null) rmSync(path.join(dir, "update-source.json"), { force: true });
+      else writeFileSync(path.join(dir, "update-source.json"), JSON.stringify(updateSource));
+      delete require.cache[path.join(dir, "release.cjs")];
+      return require(path.join(dir, "release.cjs"));
+    };
+    const forked = load({ owner: "voidnpe", repo: "NuvioTVSmart" });
     const calls = [];
     const { value } = await new Promise((resolve) =>
       forked.resolveRelease(
         {
           tag: "1.5.100",
           currentVersion: "1.5.0",
+          known: { size: 9000000 },
           request: fakeRequest(
             {
               "https://api.github.com/repos/voidnpe/NuvioTVSmart/releases/tags/1.5.100": {
@@ -324,28 +440,56 @@ test("releases come from the repository the package was built for", async () => 
       "https://github.com/voidnpe/NuvioTVSmart/releases/download/1.5.100/NuvioTV-Tizen-1.5.100.wgt"
     );
 
-    writeFileSync(
-      path.join(dir, "update-source.json"),
-      JSON.stringify({ owner: "../evil", repo: "NuvioTVSmart" })
-    );
-    delete require.cache[path.join(dir, "release.cjs")];
-    const fallback = require(path.join(dir, "release.cjs"));
-    const fallbackCalls = [];
-    await new Promise((resolve) =>
-      fallback.resolveRelease(
-        {
-          tag: "1.6.0",
-          currentVersion: "1.5.0",
-          request: fakeRequest({}, fallbackCalls)
-        },
-        resolve
-      )
-    );
-    assert.equal(
-      fallbackCalls[0],
-      "https://api.github.com/repos/NuvioMedia/NuvioTVSmart/releases/tags/1.6.0"
-    );
+    // A missing or unusable source refuses the update instead of falling
+    // back to upstream's release, which would replace a fork's build.
+    for (const updateSource of [
+      null,
+      { owner: "../evil", repo: "NuvioTVSmart" },
+      { owner: "voidnpe", repo: ".." },
+      { owner: "voidnpe", repo: "." }
+    ]) {
+      const refusedCalls = [];
+      const error = await new Promise((resolve) =>
+        load(updateSource).resolveRelease(
+          { tag: "1.6.0", currentVersion: "1.5.0", request: fakeRequest({}, refusedCalls) },
+          resolve
+        )
+      );
+      assert.equal(error.code, "NO_UPDATE_SOURCE", JSON.stringify(updateSource));
+      assert.deepEqual(refusedCalls, []);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the package names the repository its own nuvio.env.js names", async () => {
+  const { buildRuntimeEnvScript, updateSourceFromEnvScript } = await import("./envProperties.mjs");
+  assert.deepEqual(
+    updateSourceFromEnvScript(
+      buildRuntimeEnvScript({ GITHUB_OWNER: "voidnpe", GITHUB_REPO: "Fork" })
+    ),
+    { owner: "voidnpe", repo: "Fork" }
+  );
+  // A nuvio.env.js from before these settings, or with them empty: upstream.
+  assert.deepEqual(updateSourceFromEnvScript("window.__NUVIO_ENV__ = { TMDB_API_KEY: 'x' };"), {
+    owner: "NuvioMedia",
+    repo: "NuvioTVSmart"
+  });
+  for (const env of [{ GITHUB_OWNER: "../evil" }, { GITHUB_REPO: ".." }, { GITHUB_REPO: "." }]) {
+    assert.throws(
+      () => updateSourceFromEnvScript(`window.__NUVIO_ENV__ = ${JSON.stringify(env)};`),
+      /not a GitHub repository name/
+    );
+  }
+  // The copy in the source tree names upstream.
+  assert.deepEqual(
+    JSON.parse(
+      readFileSync(
+        path.join(rootDir, "services", "tizen", "app-update", "update-source.json"),
+        "utf8"
+      )
+    ),
+    { owner: "NuvioMedia", repo: "NuvioTVSmart" }
+  );
 });

@@ -10,7 +10,7 @@
 //
 // Samsung's answer crosses the home network over plain HTTP (the TV has no
 // certificate to serve HTTPS with). The page lives at a random 128-bit path
-// for at most ten minutes and takes one answer.
+// for at most five minutes and takes one answer.
 //
 // The sign-in cannot happen in the TV's own browser: opening another app
 // freezes Nuvio's services, so nothing would answer Samsung's redirect.
@@ -20,7 +20,6 @@
 
 var crypto = require("crypto");
 var buffers = require("./buffers.cjs");
-var fs = require("fs");
 var http = require("http");
 var os = require("os");
 var path = require("path");
@@ -29,9 +28,10 @@ var identity = require("./identity.cjs");
 var readiness = require("./readiness.cjs");
 var samsungCert = require("./samsung-cert.cjs");
 var sdb = require("./sdb.cjs");
+var shareFile = require("./share-file.cjs");
 
 var PORT = 2712;
-var SESSION_TIMEOUT_MS = 10 * 60 * 1000;
+var SESSION_TIMEOUT_MS = 5 * 60 * 1000;
 var MAX_ANSWER_BYTES = 16 * 1024;
 var PRIVATE_FILE_MODE = 384; // 0600
 var SAMSUNG_SIGN_IN_URL =
@@ -71,16 +71,24 @@ function escapeHtml(text) {
   });
 }
 
-function lanAddress() {
+// The TV's address for the phone. `preferred` is the one the TV reports for
+// its active connection (webapis.network.getIp() in the app); it is used when
+// it is one of this device's own addresses, since the first one found may be
+// Wi-Fi Direct or a second interface the phone cannot reach.
+function lanAddress(preferred) {
   var interfaces = os.networkInterfaces();
-  var found = null;
+  var found = [];
   Object.keys(interfaces).forEach(function (name) {
     (interfaces[name] || []).forEach(function (entry) {
-      if (!found && entry.family === "IPv4" && !entry.internal) found = entry.address;
+      if (entry.family === "IPv4" && !entry.internal) found.push(entry.address);
     });
   });
-  return found;
+  return found.indexOf(preferred) >= 0 ? preferred : found[0] || null;
 }
+
+// Set by Nuvio's plugin fetch proxy (plugin-http.cjs) on every plugin
+// request: plugins must not answer the sign-in.
+var PLUGIN_FETCH_HEADER = "x-nuvio-plugin-fetch";
 
 function page(strings, body) {
   return (
@@ -243,18 +251,11 @@ function createSignIn(deps) {
     close(current);
   }
 
+  // Written as a new private file and renamed into place, so a failed write
+  // never leaves half an identity and a link left there is not followed.
   function saveIdentity(value) {
-    try {
-      fs.mkdirSync(path.dirname(identityPath));
-    } catch (_) {
-      // Already there.
-    }
-    // Written beside it and renamed, so a failed write never leaves half an
-    // identity, and an existing file still ends up private.
-    var temporary = identityPath + ".part";
-    fs.writeFileSync(temporary, JSON.stringify(value), { mode: PRIVATE_FILE_MODE });
-    fs.chmodSync(temporary, PRIVATE_FILE_MODE);
-    fs.renameSync(temporary, identityPath);
+    shareFile.ensureDir(path.dirname(identityPath));
+    shareFile.writeFile(identityPath, JSON.stringify(value), PRIVATE_FILE_MODE);
   }
 
   function create(current, access) {
@@ -312,7 +313,10 @@ function createSignIn(deps) {
       response.end(html);
     }
     expireIfDue(current);
-    if (String(request.url).split("?")[0] !== "/nuvio-sign-in/" + current.code) {
+    if (
+      request.headers[PLUGIN_FETCH_HEADER] !== undefined ||
+      String(request.url).split("?")[0] !== "/nuvio-sign-in/" + current.code
+    ) {
       reply(404, "");
       return;
     }
@@ -350,21 +354,22 @@ function createSignIn(deps) {
     });
   }
 
-  // payload: { strings, keys }. A service runtime that cannot generate keys
-  // (Node 4 on Tizen 5.5) answers KEYS_NEEDED before anything opens, so
-  // Nuvio makes them with WebCrypto and asks again; the user never signs in
-  // for a certificate this TV cannot create.
+  // payload: { strings, keys, address }. A service runtime that cannot
+  // generate keys (Node 4 on Tizen 5.5) answers KEYS_NEEDED before anything
+  // opens, so Nuvio makes them with WebCrypto and asks again; the user never
+  // signs in for a certificate this TV cannot create. Keys from the caller
+  // are only taken then: where the TV makes its own, nobody else knows them.
   function begin(payload, reply) {
     if (session && (session.state === "waiting" || session.state === "creating")) {
       reply(200, publicState(session));
       return;
     }
-    var givenKeys = readGivenKeys(payload && payload.keys);
+    var givenKeys = canGenerateKeys() ? null : readGivenKeys(payload && payload.keys);
     if (!givenKeys && !canGenerateKeys()) {
       reply(200, { returnValue: false, errorCode: "KEYS_NEEDED" });
       return;
     }
-    var host = address();
+    var host = address(String((payload && payload.address) || ""));
     if (!host) {
       reply(200, { returnValue: false, errorCode: "NO_NETWORK" });
       return;

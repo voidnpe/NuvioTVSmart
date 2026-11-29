@@ -98,7 +98,7 @@ test("Stream keeps addon logo and backdrop payloads inside their intended attrib
   assert.equal($(".stream-route-backdrop").length, 1);
 });
 
-test("Stream names the remembered source that has no stream for this episode", () => {
+test("Stream names the remembered source that has no matching stream", () => {
   const container = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const screen = {
     ...createStreamScreenMethods09(),
@@ -106,7 +106,8 @@ test("Stream names the remembered source that has no stream for this episode", (
     params: {},
     focusState: { zone: "filter", index: 0 },
     listScrollTop: 0,
-    bingeGroupMissingSource: "<b>Addon</b>",
+    bingeGroupMissingShown: true,
+    bingeGroupMissingSource: "<b>Addon</b> 100%s",
     cancelScheduledRender() {},
     getHeaderMeta: () => ({
       isSeries: true,
@@ -133,9 +134,17 @@ test("Stream names the remembered source that has no stream for this episode", (
   assert.equal($("b").length, 0, "the source name is text, not markup");
   assert.equal(
     $(".stream-route-left .stream-route-detail-line").text(),
-    "<b>Addon</b> has no stream for this episode"
+    "<b>Addon</b> 100%s has no matching stream",
+    "a %s in the name is kept"
   );
+  // An entry saved before the source name was kept still explains itself.
   screen.bingeGroupMissingSource = "";
+  screen.render();
+  assert.equal(
+    cheerio.load(container.innerHTML)(".stream-route-left .stream-route-detail-line").text(),
+    "The source you used last has no matching stream"
+  );
+  screen.bingeGroupMissingShown = false;
   screen.render();
   assert.equal(cheerio.load(container.innerHTML)(".stream-route-detail-line").length, 0);
 });

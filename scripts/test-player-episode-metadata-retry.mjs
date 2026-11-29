@@ -28,7 +28,8 @@ function playerWithMeta(answers) {
   const context = vm.createContext({
     internals,
     console: { warn() {} },
-    setTimeout: (callback, delay) => timers.push({ callback, delay })
+    setTimeout: (callback, delay) => timers.push({ callback, delay }),
+    clearTimeout() {}
   });
   const strip = (code) => code.replace(/^import .*$/gm, "").replace(/^export /gm, "");
   vm.runInContext(`${strip(source)}\nthis.methods = createPlayerScreenMethods02();`, context);

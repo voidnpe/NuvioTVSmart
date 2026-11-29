@@ -84,12 +84,25 @@ test("a series opened under a TMDB id is looked up with its TMDB id", async () =
     itemType: "series",
     itemId: "tmdb:3570",
     videoId: "tmdb:3570:1:24",
+    tmdbId: 3570,
     season: 1,
     episode: 24
   });
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], "");
   assert.equal(calls[0][3].tmdbId, 3570);
+  assert.equal(calls[0][3].contentId, "tmdb:3570");
+});
+
+test("a bare numeric addon id is not taken for a TMDB id", async () => {
+  const calls = await lookupFor({
+    itemType: "series",
+    itemId: "12345",
+    videoId: "12345:1:2",
+    season: 1,
+    episode: 2
+  });
+  assert.equal(calls[0][3].tmdbId, "");
 });
 
 test("the IMDb id of the cached meta is used when the route has none", async () => {

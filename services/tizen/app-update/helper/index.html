@@ -75,8 +75,11 @@
       }
       .updater-actions {
         display: none;
-        gap: 24px;
         margin-top: 40px;
+      }
+      /* Not flex gap: Chromium before 84 (Tizen 5.5 to 6.5) ignores it there. */
+      .updater-button + .updater-button {
+        margin-left: 24px;
       }
       .updater-failed .updater-actions {
         display: flex;
@@ -121,8 +124,12 @@
         var SERVICE_ID = "NuvioUpdtr.Service";
         var STATE_URL = "http://127.0.0.1:2713/state";
         var RETRY_URL = "http://127.0.0.1:2713/retry";
+        var CLOSE_URL = "http://127.0.0.1:2713/close";
         var POLL_MS = 700;
-        var START_GIVE_UP_MS = 20000;
+        // While the service does not answer, the next way to start it is
+        // tried this often, and the page gives up after the last one.
+        var START_RETRY_MS = 4000;
+        var START_GIVE_UP_MS = 30000;
         // English text for the moment before the plan's localized strings arrive.
         var strings = {
           title: "Updating Nuvio",
@@ -135,6 +142,8 @@
           retry: "Try again",
           close: "Close"
         };
+        // The app's texts, written in by helper-build.cjs.
+        var builtStrings = null; // @@STRINGS@@
         var root = document.getElementById("updater");
         var title = document.getElementById("title");
         var subtitle = document.getElementById("subtitle");
@@ -142,52 +151,121 @@
         var focusIndex = 0;
         var failed = false;
         var startedAt = Date.now();
-        var startAttempted = false;
+        var nextStartAt = 0;
+        var startIndex = 0;
+        var serviceAnswered = false;
 
         function text(key) {
           return strings[key] || "";
         }
 
-        function render(state) {
-          if (state.strings) {
-            for (var key in state.strings) {
-              if (Object.prototype.hasOwnProperty.call(state.strings, key)) {
-                strings[key] = state.strings[key];
-              }
-            }
+        function useStrings(given) {
+          for (var key in given) {
+            if (Object.prototype.hasOwnProperty.call(given, key)) strings[key] = given[key];
           }
+        }
+
+        function render(state) {
+          if (state.strings) useStrings(state.strings);
           failed = state.step === "failed";
           root.className = "updater" + (failed ? " updater-failed" : "");
           title.textContent = failed ? text("titleFailed") : text("title");
           subtitle.className = "updater-subtitle" + (failed ? " updater-error" : "");
           subtitle.textContent = failed
             ? (strings.errors && strings.errors[state.errorCode]) || text("failed")
-            : text(state.step === "opened" ? "opening" : state.step) || text("starting");
+            : text(state.step === "done" ? "opening" : state.step) || text("starting");
           buttons[0].textContent = text("retry");
           buttons[1].textContent = text("close");
         }
 
-        function startService() {
-          startAttempted = true;
+        function tizenVersion() {
+          var version = "";
+          try {
+            version = String(
+              window.tizen.systeminfo.getCapability("http://tizen.org/feature/platform.version")
+            );
+          } catch (_) {
+            version = (/Tizen[\s/]([0-9.]+)/i.exec(navigator.userAgent) || [])[1] || "";
+          }
+          var parts = version.split(".");
+          return { major: Number(parts[0]) || 0, minor: Number(parts[1]) || 0 };
+        }
+
+        function webServiceSupported() {
+          try {
+            return Boolean(
+              window.tizen.systeminfo.getCapability("http://tizen.org/feature/web.service")
+            );
+          } catch (_) {
+            return null;
+          }
+        }
+
+        function serviceClass() {
           var bridge = window.__NUVIO_UPDATER_WRT_SERVICE__;
           var Service = bridge && (bridge.Service || (bridge.default && bridge.default.Service));
+          return typeof Service === "function"
+            ? function (id) {
+                return new Service(id);
+              }
+            : null;
+        }
+
+        // As in Nuvio: before Tizen 9 a service the Service class starts is
+        // tied to the page (tizenWrtService.js getWrtServiceClass).
+        function hasServiceClass() {
+          var major = tizenVersion().major;
+          return Boolean(serviceClass()) && !(major > 0 && major < 9);
+        }
+
+        // The order Nuvio starts its own services in (tizenWrtService.js
+        // getTizenServiceStartMethods): Tizen 5.5 acknowledges a wrt:service
+        // start without starting the service, so it is launched first there,
+        // and the Service class is only used from Tizen 9 on.
+        function startMethods() {
+          var version = tizenVersion();
+          if (version.major === 5 && version.minor >= 5) return ["launch", "wrt"];
+          if (hasServiceClass()) return ["wrt", "launch"];
+          if (webServiceSupported() === true) return ["wrt", "app-control", "launch"];
+          return ["wrt", "launch"];
+        }
+
+        // One way of starting the service. The poll decides whether it came
+        // up: an acknowledged start may still not have started it.
+        function startWith(method) {
+          var bridge = window.__NUVIO_UPDATER_WRT_SERVICE__;
           try {
-            if (typeof Service === "function") {
-              new Service(SERVICE_ID).start();
-              return;
-            }
-            if (bridge && typeof bridge.startService === "function") {
+            if (method === "launch") {
+              window.tizen.application.launch(SERVICE_ID);
+            } else if (method === "app-control") {
+              window.tizen.application.launchAppControl(
+                new window.tizen.ApplicationControl(
+                  "http://tizen.org/appcontrol/operation/default"
+                ),
+                SERVICE_ID
+              );
+            } else if (bridge && typeof bridge.startService === "function") {
               bridge.startService(SERVICE_ID);
-              return;
+            } else if (hasServiceClass()) {
+              var started = serviceClass()(SERVICE_ID).start();
+              if (started && typeof started.catch === "function") started.catch(function () {});
             }
           } catch (_) {
-            // Fall through to the application launch below.
+            // The next method is tried on a later poll.
           }
-          try {
-            window.tizen.application.launch(SERVICE_ID);
-          } catch (_) {
-            // The poll below reports a service that never answers.
-          }
+        }
+
+        function startNext() {
+          var methods = startMethods();
+          startWith(methods[startIndex % methods.length]);
+          startIndex += 1;
+          nextStartAt = Date.now() + START_RETRY_MS;
+        }
+
+        function restartService() {
+          startedAt = Date.now();
+          startIndex = 0;
+          nextStartAt = 0;
         }
 
         function request(method, url, callback) {
@@ -211,12 +289,13 @@
 
         function poll() {
           request("GET", STATE_URL, function (state) {
+            serviceAnswered = Boolean(state);
             if (state) {
               render(state);
-            } else if (!startAttempted) {
-              startService();
             } else if (Date.now() - startedAt > START_GIVE_UP_MS) {
-              render({ step: "failed", errorCode: "SERVICE_UNAVAILABLE" });
+              if (!failed) render({ step: "failed", errorCode: "SERVICE_UNAVAILABLE" });
+            } else if (Date.now() >= nextStartAt) {
+              startNext();
             }
             if (!state || state.step !== "done") setTimeout(poll, POLL_MS);
           });
@@ -237,15 +316,26 @@
           }
         }
 
-        function activate() {
-          if (focusIndex === 1) {
+        // Close tells the service first: a failed update gives up the data
+        // Nuvio saved for it.
+        function close() {
+          if (!serviceAnswered) {
             exit();
             return;
           }
+          request("POST", CLOSE_URL, exit);
+        }
+
+        function activate() {
+          if (focusIndex === 1) {
+            close();
+            return;
+          }
           failed = false;
-          startedAt = Date.now();
           render({ step: "starting" });
-          request("POST", RETRY_URL, function () {});
+          // A service that never came up is started again, the same ways.
+          if (!serviceAnswered) restartService();
+          else request("POST", RETRY_URL, function () {});
         }
 
         try {
@@ -259,7 +349,7 @@
           // an install would hide the progress of an install that continues.
           if (key === 10009 || key === 27) {
             event.preventDefault();
-            if (failed) exit();
+            if (failed) close();
           } else if (failed && (key === 37 || key === 39)) {
             focus(focusIndex + (key === 39 ? 1 : -1));
           } else if (failed && key === 13) {
@@ -273,6 +363,7 @@
           });
         });
 
+        if (builtStrings) useStrings(builtStrings);
         render({ step: "starting" });
         poll();
       })();

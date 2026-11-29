@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
@@ -6,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { checkReadiness, certificateDeviceIds } = require(
+const { checkReadiness, certificateDeviceIds, certificateNotAfter } = require(
   path.join(rootDir, "services", "tizen", "app-update", "readiness.cjs")
 );
 
@@ -71,13 +73,6 @@ test("developer mode off fails and marks the checks that depend on it skipped", 
     "identity-device": null,
     "identity-matches": true
   });
-});
-
-test("device info unavailable counts as developer mode off", async () => {
-  const options = deps();
-  options.getDeviceInfo = (callback) => callback(new Error("ECONNREFUSED"));
-  const result = await run(options);
-  assert.equal(states(result)["developer-mode"], false);
 });
 
 test("developer ip 1.0.0.127 counts as loopback", async () => {
@@ -148,4 +143,51 @@ test("device ids are read from a certificate", () => {
 test("duid is parsed from getduid output", async () => {
   const result = await run(deps({ duid: "  QWERTY0987  " }));
   assert.equal(result.duid, "QWERTY0987");
+});
+
+test("an identity whose author the TV refused for this install asks for a replace", async () => {
+  const unknown = identity("nuvio", null);
+  const plain = await run({ ...deps({ identity: unknown }), readInstalledAuthorCert: () => null });
+  assert.equal(plain.mode, "update");
+  const refused = await run({
+    ...deps({ identity: unknown }),
+    readInstalledAuthorCert: () => null,
+    refusedAuthorCert: Buffer.from("a")
+  });
+  assert.equal(refused.mode, "replace");
+  assert.equal(states(refused)["identity-matches"], false);
+  const other = await run({ ...deps({ identity: unknown }), refusedAuthorCert: Buffer.from("b") });
+  assert.equal(other.mode, "update");
+});
+
+test("an expired identity is not ready", async () => {
+  const fixtures = JSON.parse(
+    readFileSync(path.join(rootDir, "scripts", "fixtures", "tizen-app-update", "identities.json"))
+  );
+  const leaf = Buffer.from(fixtures.author[0], "base64");
+  const notAfter = certificateNotAfter(leaf);
+  assert.equal(notAfter, Date.parse(new crypto.X509Certificate(leaf).validTo));
+  const real = {
+    ...identity(),
+    identity: { author: { chain: [leaf] }, distributor: { chain: [leaf] } }
+  };
+  const valid = await run({ ...deps({ identity: real }), now: () => notAfter - 1000 });
+  assert.equal(states(valid).identity, true);
+  const expired = await run({ ...deps({ identity: real }), now: () => notAfter + 1000 });
+  assert.equal(states(expired).identity, false);
+  assert.equal(expired.ready, false);
+});
+
+test("without the TV's settings page, an answering sdbd still proves Developer Mode", async () => {
+  const result = await run({
+    ...deps(),
+    getDeviceInfo: (callback) => callback(new Error("no answer"))
+  });
+  assert.equal(result.ready, true);
+  assert.equal(states(result)["developer-mode"], true);
+  const silent = await run({
+    ...deps({ sdbError: "SDB_UNREACHABLE" }),
+    getDeviceInfo: (callback) => callback(new Error("no answer"))
+  });
+  assert.equal(states(silent)["developer-mode"], false);
 });

@@ -226,3 +226,27 @@ test("new key pairs come from the runtime when it can make them", () => {
   assert.match(pair.privateKeyPem, /^-----BEGIN PRIVATE KEY-----/);
   assert.equal(pair.publicKeyDer[0], 0x30);
 });
+
+test("an answer whose body stalls after the headers fails instead of hanging", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const stalled = new PassThrough();
+  stalled.statusCode = 200;
+  stalled.headers = {};
+  const result = new Promise((resolve) =>
+    samsungCert.requestIdentity(
+      {
+        accessToken: "x",
+        userId: "y",
+        email: "e",
+        duid: "D",
+        keys: { author: keyPair, distributor: keyPair },
+        request: (url, options, body, callback) => callback(null, stalled)
+      },
+      resolve
+    )
+  );
+  stalled.write("-----BEGIN CERT");
+  t.mock.timers.tick(61000);
+  const error = await result;
+  assert.equal(error.code, "CERT_REQUEST_FAILED");
+});

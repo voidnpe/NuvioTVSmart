@@ -22,7 +22,10 @@ const ERROR_KEYS = Object.freeze({
   KEYGEN_UNAVAILABLE: "update_tizen_cert_unsupported",
   NO_NETWORK: "update_tizen_cert_no_network",
   SDB_UNREACHABLE: "update_tizen_check_sdbd",
-  LOST: "update_tizen_check_service"
+  PORT_BUSY: "update_tizen_cert_port_busy",
+  CERT_REQUEST_FAILED: "update_tizen_cert_request_failed",
+  CERT_SAVE_FAILED: "update_tizen_cert_save_failed",
+  LOST: "update_tizen_check_service_unreachable"
 });
 
 function t(key, args = []) {
@@ -287,6 +290,9 @@ export function showAppUpdateCertificateDialog({
     actionsClassName: "app-update-actions",
     content: wrap,
     buttons: buttonsFor(certificateView({ state: "starting" })),
+    // The user is on the phone, away from the remote, for longer than
+    // Ambient Mode waits; closing would end the sign-in.
+    closesOnAmbient: false,
     onDismiss: () => {
       dialog = null;
       close({ cancel: true });

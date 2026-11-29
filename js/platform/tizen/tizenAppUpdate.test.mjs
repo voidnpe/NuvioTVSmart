@@ -21,6 +21,7 @@ const {
   TizenAppUpdate,
   errorKeyFor,
   firstFailedCheck,
+  knownTizenAsset,
   makeSigningKeys,
   TIZEN_APP_UPDATE_ERROR_KEYS
 } = await import("./tizenAppUpdate.js");
@@ -50,9 +51,15 @@ test("readiness reports a service that cannot be reached as its own failed check
   assert.deepEqual(await TizenAppUpdate.readiness(), {
     ready: false,
     mode: null,
-    checks: [{ id: "service", ok: false }],
+    checks: [{ id: "service-unreachable", ok: false }],
     identity: null
   });
+  answer = () => {
+    throw Object.assign(new Error("HTTP 500"), {
+      result: { returnValue: false, errorCode: "NOT_READY" }
+    });
+  };
+  assert.deepEqual((await TizenAppUpdate.readiness()).checks, [{ id: "service", ok: false }]);
   answer = () => ({
     returnValue: true,
     ready: true,
@@ -81,6 +88,20 @@ test("status lost maps to a retryable error", async () => {
   const status = await TizenAppUpdate.status("job-1");
   assert.equal(status.state, "lost");
   assert.equal(status.errorKey, "update_tizen_error_lost");
+  assert.equal(status.answered, false);
+  answer = () => ({ returnValue: true, state: "lost", errorCode: "LOST" });
+  assert.equal((await TizenAppUpdate.status("job-1")).answered, true);
+});
+
+test("an install the service refused is told apart from one it never answered", async () => {
+  answer = () => {
+    throw Object.assign(new Error("HTTP 409"), { result: { errorCode: "LOST" } });
+  };
+  await assert.rejects(TizenAppUpdate.install("job-1", {}), { code: "LOST", answered: true });
+  answer = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  await assert.rejects(TizenAppUpdate.install("job-1", {}), { code: "LOST", answered: false });
 });
 
 test("start rejects with the service's code and failing check", async () => {
@@ -97,6 +118,37 @@ test("start rejects with the service's code and failing check", async () => {
   answer = (payload) => ({ returnValue: true, jobId: "j", state: "running", echo: payload });
   const started = await TizenAppUpdate.start("1.6.0", { confirmReplace: true });
   assert.deepEqual(started.echo, { action: "start", tag: "1.6.0", confirmReplace: true });
+  const known = { size: 9, sha256: "ab".repeat(32) };
+  const withKnown = await TizenAppUpdate.start("1.6.0", { known });
+  assert.deepEqual(withKnown.echo, { action: "start", tag: "1.6.0", confirmReplace: false, known });
+});
+
+test("saved data the service would refuse is not sent", async () => {
+  calls.length = 0;
+  answer = () => ({ returnValue: true });
+  await TizenAppUpdate.putCarry("job-1", "x".repeat(1000));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].payload.jobId, "job-1");
+  // Quotes are escaped in the request body, so the body outgrows the data.
+  await assert.rejects(TizenAppUpdate.putCarry("job-1", '"'.repeat(5 * 1024 * 1024)), {
+    code: "CARRY_TOO_LARGE"
+  });
+  await assert.rejects(TizenAppUpdate.putCarry("job-1", "x".repeat(8 * 1024 * 1024 + 1)), {
+    code: "CARRY_TOO_LARGE"
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(errorKeyFor("CARRY_TOO_LARGE"), "update_tizen_error_carry_too_large");
+});
+
+test("taking the carry gives up after its wait, and an unanswered result rejects", async () => {
+  answer = () => new Promise(() => {});
+  await assert.rejects(TizenAppUpdate.takeCarry({ waitMs: 10 }), /not answered/);
+  answer = () => ({ returnValue: true, data: "SNAPSHOT" });
+  assert.equal(await TizenAppUpdate.takeCarry(), "SNAPSHOT");
+  answer = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  await assert.rejects(TizenAppUpdate.takeResult());
 });
 
 test("the first failed check ignores the reinstall notice", () => {
@@ -139,15 +191,17 @@ test("the release keeps each package's name and size", async () => {
     name: "1.6.0",
     body: "Notes",
     assets: [
-      { name: "NuvioTV-Tizen-1.6.0.wgt", size: 8915503 },
-      { name: "NuvioTV-webOS-1.6.0.ipk", size: 8554882 },
+      { name: "NuvioTV-Tizen-1.6.0.wgt", size: 8915503, digest: "sha256:" + "AB".repeat(32) },
+      { name: "NuvioTV-webOS-1.6.0.ipk", size: 8554882, digest: "md5:x" },
       { size: 3 }
     ]
   });
   assert.deepEqual(release.assets, [
-    { name: "NuvioTV-Tizen-1.6.0.wgt", size: 8915503 },
-    { name: "NuvioTV-webOS-1.6.0.ipk", size: 8554882 }
+    { name: "NuvioTV-Tizen-1.6.0.wgt", size: 8915503, sha256: "AB".repeat(32) },
+    { name: "NuvioTV-webOS-1.6.0.ipk", size: 8554882, sha256: null }
   ]);
+  assert.deepEqual(knownTizenAsset(release), { size: 8915503, sha256: "AB".repeat(32) });
+  assert.equal(knownTizenAsset({ assets: [{ name: "NuvioTV-Tizen-1.6.0.wgt" }] }), null);
   assert.deepEqual(parseLatestRelease({ tag_name: "1.6.0" }).assets, []);
 });
 
@@ -161,6 +215,21 @@ test("the certificate sign-in sends the phone page's strings", async () => {
   assert.equal(session.state, "waiting");
   assert.equal(session.phoneUrl, "http://192.0.2.10:2712/nuvio-sign-in/c0de");
   assert.deepEqual(calls.at(-1).payload, { action: "identity-begin", strings: { title: "T" } });
+});
+
+test("the sign-in tells the service the TV's address on its active connection", async () => {
+  answer = () => ({ returnValue: true, state: "waiting" });
+  globalThis.webapis = { network: { getIp: () => "192.0.2.10" } };
+  try {
+    await TizenAppUpdate.beginIdentity({ title: "T" });
+    assert.deepEqual(calls.at(-1).payload, {
+      action: "identity-begin",
+      strings: { title: "T" },
+      address: "192.0.2.10"
+    });
+  } finally {
+    delete globalThis.webapis;
+  }
 });
 
 test("a TV that needs keys gets them from WebCrypto before the sign-in opens", async () => {

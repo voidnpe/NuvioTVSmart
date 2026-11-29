@@ -362,7 +362,12 @@ async function resolveAnimeSkipShowIds(anilistId, clientId, lookup = null) {
     },
     lookup
   );
-  if (!data) {
+  // GraphQL reports a bad client id or an exhausted quota as `errors` in a 200
+  // answer: that is a failed request, not "no show".
+  if (!data || data.errors?.length) {
+    if (data && lookup) {
+      lookup.failed = true;
+    }
     return [];
   }
   const ids = (data?.data?.findShowsByExternalId || [])
@@ -398,6 +403,9 @@ async function fetchFromAnimeSkip(anilistId, episode, season = null, lookup = nu
         },
         lookup
       );
+      if (data?.errors?.length && lookup) {
+        lookup.failed = true;
+      }
       const episodes = data?.data?.findEpisodesByShowId;
       if (!Array.isArray(episodes) || !episodes.length) {
         continue;
@@ -456,29 +464,55 @@ export const skipIntroRepository = {
     // IntroDB does not depend on the anime ids: start it while Simkl resolves.
     // IntroDB counts in the route's season and episode, not in the anime id's.
     const introDbEpisode = Number(episode || 0);
-    const introDbPromise =
+    let introDbPromise =
       normalizedImdbId && seasonNumber > 0 && introDbEpisode > 0
         ? fetchFromIntroDb(normalizedImdbId, seasonNumber, introDbEpisode, lookup)
         : Promise.resolve([]);
     const animeIds = await animeIdResolver
-      .resolveAnimeIds({
-        imdbId: normalizedImdbId,
-        contentId: options.contentId || "",
-        videoId: options.videoId || "",
-        // An anime id already names the right entry; the season would pick a sibling.
-        season: direct ? null : seasonNumber
-      })
-      .catch(() => null);
+      .resolveAnimeIds(
+        {
+          imdbId: normalizedImdbId,
+          contentId: options.contentId || "",
+          videoId: options.videoId || "",
+          // An anime id already names the right entry; the season would pick a sibling.
+          season: direct ? null : seasonNumber
+        },
+        lookup
+      )
+      .catch(() => {
+        lookup.failed = true;
+        return null;
+      });
     const animeEpisode =
       !direct && animeIds?.simklId != null
         ? await animeIdResolver
-            .resolveAnimeEpisode({
-              simklId: animeIds.simklId,
-              season: seasonNumber,
-              episode: episodeNumber
+            .resolveAnimeEpisode(
+              {
+                simklId: animeIds.simklId,
+                season: seasonNumber,
+                episode: episodeNumber
+              },
+              lookup
+            )
+            .catch(() => {
+              lookup.failed = true;
+              return episodeNumber;
             })
-            .catch(() => episodeNumber)
         : episodeNumber;
+    // An anime id without a route season: IntroDB needs the TVDB numbering, which
+    // Simkl's episode list gives, as Android's getSkipIntervalsForKitsu/Mal do.
+    const introDbImdbId = normalizedImdbId || normalizeImdbId(animeIds?.imdb);
+    if (direct && seasonNumber <= 0 && introDbImdbId && animeIds?.simklId != null) {
+      const tvdb = await animeIdResolver
+        .resolveEpisodeTvdb({ simklId: animeIds.simklId, episode: episodeNumber }, lookup)
+        .catch(() => {
+          lookup.failed = true;
+          return null;
+        });
+      if (tvdb) {
+        introDbPromise = fetchFromIntroDb(introDbImdbId, tvdb.season, tvdb.episode, lookup);
+      }
+    }
 
     const [introDb, aniSkip, animeSkip] = await Promise.all([
       introDbPromise,

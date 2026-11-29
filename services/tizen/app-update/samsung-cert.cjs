@@ -203,25 +203,43 @@ function post(request, url, form, callback) {
     "Content-Type": "multipart/form-data; boundary=" + form.boundary,
     "Content-Length": String(form.body.length)
   };
+  var answered = false;
+  function finish(error, leaf) {
+    if (answered) return;
+    answered = true;
+    callback(error, leaf);
+  }
   request(url, { headers: headers }, form.body, function (error, response) {
     if (error) {
-      callback(error);
+      finish(error);
       return;
     }
     var chunks = [];
     var received = 0;
+    // The request's idle timeout also covers a body that stalls after the
+    // headers; it aborts the response, which then never ends.
+    var stalled = setTimeout(function () {
+      if (typeof response.destroy === "function") response.destroy();
+      finish(certError("CERT_REQUEST_FAILED", "Samsung's answer stalled"));
+    }, REQUEST_TIMEOUT_MS);
     response.on("data", function (chunk) {
       received += chunk.length;
       if (received <= MAX_ANSWER_BYTES) chunks.push(chunk);
     });
     response.on("error", function (streamError) {
-      callback(certError("CERT_REQUEST_FAILED", String(streamError.message || streamError)));
+      clearTimeout(stalled);
+      finish(certError("CERT_REQUEST_FAILED", String(streamError.message || streamError)));
+    });
+    response.on("aborted", function () {
+      clearTimeout(stalled);
+      finish(certError("CERT_REQUEST_FAILED", "The connection to Samsung was lost"));
     });
     response.on("end", function () {
+      clearTimeout(stalled);
       var text = Buffer.concat(chunks).toString("utf8");
       var leaf = response.statusCode === 200 ? firstPemCertificate(text) : null;
       if (!leaf) {
-        callback(
+        finish(
           certError(
             "CERT_REFUSED",
             "Samsung refused the certificate request (HTTP " +
@@ -232,7 +250,7 @@ function post(request, url, form, callback) {
         );
         return;
       }
-      callback(null, leaf);
+      finish(null, leaf);
     });
   });
 }

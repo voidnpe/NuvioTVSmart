@@ -216,7 +216,8 @@ async function checkForAppUpdateOnStartup(outcome = null) {
     }
     const onClose = () => LocalStore.set(UPDATE_DISMISSED_TAG_KEY, update.tag);
     if (TizenAppUpdate.isEnabled()) {
-      showAppUpdateFlow(update, { onClose });
+      // The TV's reason for refusing the last install comes first.
+      showAppUpdateFlow(update, { onClose, failureCode: force ? outcome.code : null });
     } else {
       showAppUpdatePrompt(update, { onClose });
     }
