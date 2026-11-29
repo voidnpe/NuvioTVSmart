@@ -166,11 +166,9 @@ function cacheIdentity(scope) {
   return `${scopeKey(scope)}:${LocalStore.revision(KEY)}:${LocalStore.revision(PLAYBACK_KEY)}:${MdbListAccount.user(scope.profileId)?.id}`;
 }
 function setSnapshotMap(key, profileId, value) {
-  const all = LocalStore.get(key, {}),
-    before = LocalStore.revision(key);
+  const all = LocalStore.get(key, {});
   all[profileId] = value;
-  LocalStore.set(key, all);
-  if (LocalStore.revision(key) === before) throw new Error("mdblist_storage_unavailable");
+  if (!LocalStore.set(key, all)) throw new Error("mdblist_storage_unavailable");
 }
 function save(scope, snapshot) {
   MdbListAccount.check(scope);
