@@ -28,25 +28,28 @@ test("a trailer that has looped no longer counts as playing", () => {
   );
 });
 
-test("each screen's trailer lists are looked up once and stay live", () => {
-  const videos = [];
-  const frames = [];
-  let lookups = 0;
-  const container = {
-    // Live lists, as the DOM's: the same arrays change as trailers come and go.
-    getElementsByClassName: (name) => {
-      lookups += 1;
-      return name === "home-inline-trailer-video" ? videos : frames;
-    },
-    querySelectorAll: () => assert.fail("no selector query on every tick")
+test("on Home only the mounted trailer layers are searched", () => {
+  const playing = video();
+  let searched = 0;
+  const layer = {
+    isConnected: true,
+    querySelectorAll: () => {
+      searched += 1;
+      return [playing];
+    }
   };
-  const screen = { container };
-  assert.equal(isAmbientTrailerPlaying(screen), false);
-  videos.push(video());
-  assert.equal(isAmbientTrailerPlaying(screen), true);
-  videos.length = 0;
-  frames.push(frame({ ambientTrailerPlaying: "true" }));
-  assert.equal(isAmbientTrailerPlaying(screen), true);
-  for (let tick = 0; tick < 10; tick += 1) isAmbientTrailerPlaying(screen);
-  assert.equal(lookups, 2);
+  const home = {
+    getHomeTrailerLayers() {},
+    container: { querySelectorAll: () => assert.fail("no query over the whole screen") }
+  };
+  // No layer mounted yet: no trailer, nothing searched.
+  assert.equal(isAmbientTrailerPlaying(home), false);
+  home.mountedHomeTrailerLayers = new Set([
+    layer,
+    { isConnected: false, querySelectorAll: () => assert.fail("detached") }
+  ]);
+  assert.equal(isAmbientTrailerPlaying(home), true);
+  playing.paused = true;
+  assert.equal(isAmbientTrailerPlaying(home), false);
+  assert.equal(searched, 2);
 });
