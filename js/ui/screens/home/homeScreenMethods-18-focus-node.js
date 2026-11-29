@@ -28,6 +28,11 @@ export function createHomeScreenMethods18() {
       const scrollAdjustments = this.getExpandedPosterScrollAdjustments(current, target, direction);
       const shouldInstantCollapseExpandedPoster =
         this.layoutMode === "modern" && (direction === "left" || direction === "right" || this.shouldUseImmediateFocusScroll());
+      // Read before writing: the track's position, and focus(), which brings
+      // style up to date. Done after the class changes below, each forced
+      // another style and layout pass on every key.
+      const targetTrackScrollLeft = Number(target?.closest?.(".home-track")?.scrollLeft || 0);
+      this.focusWithoutAutoScroll(target, { suppressDelegatedFocus: true });
       if (this.layoutMode === "modern" && this.expandedPosterNode && this.expandedPosterNode !== target) {
         this.collapseFocusedPoster(this.expandedPosterNode, {
           instant: shouldInstantCollapseExpandedPoster
@@ -35,7 +40,6 @@ export function createHomeScreenMethods18() {
       }
       current.classList.remove("focused");
       target.classList.add("focused");
-      this.focusWithoutAutoScroll(target, { suppressDelegatedFocus: true });
       this.setCurrentFocusedNode(target);
       const deferHomeArtworkUntilSettle =
         direction === "up" ||
@@ -101,7 +105,7 @@ export function createHomeScreenMethods18() {
           isVerticalMove &&
           !scrollAdjustments.horizontal &&
           targetNavCol === 0 &&
-          Number(target?.closest?.(".home-track")?.scrollLeft || 0) <= 1;
+          targetTrackScrollLeft <= 1;
         // A row with a single mounted card cannot be paginated by moving right,
         // so only skip the redundant origin fetch when another card exists.
         const canSkipOriginPagination =
