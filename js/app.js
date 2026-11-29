@@ -30,10 +30,7 @@ import { runAfterFirstHomePaint } from "./runtime/startupScheduler.js";
 import { Platform } from "./platform/index.js";
 import { TizenCapabilities } from "./platform/tizen/tizenCapabilities.js";
 import { PluginServiceClient } from "./platform/pluginServiceClient.js";
-import {
-  getTvRuntimePerformanceProfile,
-  resetTvRuntimePerformanceProfile
-} from "./platform/tvRuntimePerformance.js";
+import { getTvRuntimePerformanceProfile } from "./platform/tvRuntimePerformance.js";
 import {
   createFramePaceMonitor,
   storeMeasuredTvTier,
@@ -321,8 +318,8 @@ function applyPerformanceMode() {
 }
 
 // A TV on the full profile is watched after every key press; one that cannot
-// hold its frame rate is moved to the constrained profile, now and on the next
-// launches of this build.
+// hold its frame rate is moved to the constrained profile from the next launch
+// of this build on.
 function watchTvFramePace() {
   const profile = getTvRuntimePerformanceProfile();
   if (!profile.isTvRuntime || profile.isPerformanceConstrained) {
@@ -354,10 +351,13 @@ function watchTvFramePace() {
     policy: pacePolicy,
     onSlow: (lostMs) => {
       detachListener();
+      // The verdict applies from the next launch of this build. Switching now
+      // would change scrolling, layers and the hero under the user's hands in
+      // the middle of a session.
       storeMeasuredTvTier({ tier: "constrained", appVersion: APP_VERSION, lostMs });
-      resetTvRuntimePerformanceProfile();
-      applyPerformanceMode();
-      console.warn(`TV moved to the constrained profile (${Math.round(lostMs)} ms lost per key)`);
+      console.warn(
+        `TV measured slow (${Math.round(lostMs)} ms lost per key): constrained profile from the next launch`
+      );
     }
   });
   // Readable from the remote inspector when a set's tier is in question.
