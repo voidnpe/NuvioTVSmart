@@ -232,3 +232,32 @@ test("snapshot store round-trips, expires and clears by profile", async () => {
     delete globalThis.indexedDB;
   }
 });
+
+test("a compact row serializes each item once and keeps today's record", () => {
+  let serialized = 0;
+  const items = Array.from({ length: 150 }, (_, index) => ({
+    id: `tt${index}`,
+    name: `Title ${index}`,
+    toJSON() {
+      serialized += 1;
+      return { id: this.id, name: this.name };
+    }
+  }));
+  const data = { addonId: "a", items, hasMore: true, nextSkip: 100, note: undefined };
+  const source = {
+    homeCatalogKey: "a:movie:top",
+    type: "movie",
+    result: { status: "success", data }
+  };
+  const [compact] = compactHomeCatalogRows([source]);
+  assert.equal(serialized, 60, "only the kept items are serialized, once each");
+
+  // The record as it was built before: the whole data cloned, items replaced.
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const expected = {
+    ...clone({ homeCatalogKey: "a:movie:top", type: "movie" }),
+    result: { status: "success", data: { ...clone(data), items: clone(items.slice(0, 60)) } },
+    loadingItems: null
+  };
+  assert.equal(JSON.stringify(compact), JSON.stringify(expected), "same record, same key order");
+});
