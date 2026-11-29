@@ -83,3 +83,47 @@ test("a TV asks a resizing poster service for card-sized artwork, nobody else do
     Platform.current = null;
   }
 });
+
+async function onTizenAtPixelRatioOne(run) {
+  const { Platform } = await import("../../platform/index.js");
+  const { resetPreferredTmdbCardPosterSizeForTests } = await import("../tmdb/tmdbImageUrl.js");
+  const previous = globalThis.__NUVIO_PLATFORM__;
+  globalThis.__NUVIO_PLATFORM__ = "tizen";
+  Platform.current = null;
+  resetPreferredTmdbCardPosterSizeForTests();
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete globalThis.__NUVIO_PLATFORM__;
+    else globalThis.__NUVIO_PLATFORM__ = previous;
+    Platform.current = null;
+    resetPreferredTmdbCardPosterSizeForTests();
+  }
+}
+
+test("a TV poster card takes w342, a landscape card keeps a w500 poster", async () => {
+  await onTizenAtPixelRatioOne(() => {
+    const item = {
+      id: "tt1",
+      poster: "https://image.tmdb.org/t/p/w600_and_h900_bestv2/poster.jpg"
+    };
+    assert.equal(
+      customPosterForItem(item, "home", "poster", SETTINGS).poster,
+      "https://image.tmdb.org/t/p/w342/poster.jpg"
+    );
+    assert.equal(
+      customPosterForItem(
+        { ...item, poster: "https://image.tmdb.org/t/p/original/poster.jpg" },
+        "home",
+        "landscape",
+        SETTINGS
+      ).poster,
+      "https://image.tmdb.org/t/p/w500/poster.jpg"
+    );
+    assert.equal(
+      customPosterForItem(item, "home", "landscape", SETTINGS).poster,
+      item.poster,
+      "a landscape card leaves the add-on's own poster size alone"
+    );
+  });
+});

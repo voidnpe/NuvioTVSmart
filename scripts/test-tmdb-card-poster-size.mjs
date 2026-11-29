@@ -6,7 +6,8 @@ const {
   normalizeTmdbBackdropUrl,
   normalizeTmdbPosterUrl,
   preferredTmdbCardPosterSize,
-  resetPreferredTmdbCardPosterSizeForTests
+  resetPreferredTmdbCardPosterSizeForTests,
+  TMDB_CARD_POSTER_SIZE
 } = await import("../js/core/tmdb/tmdbImageUrl.js");
 const { mdbMedia } = await import("../js/data/repository/mdbListTrackingCodec.js");
 const { decodeMdbListItems } = await import("../js/data/repository/mdbListLibraryCodec.js");
@@ -153,15 +154,43 @@ for (const platform of ["tizen", "webos"]) {
     );
   });
 
-  test(`${platform} with OffscreenCanvas keeps w500 card posters`, () => {
+  test(`${platform} with OffscreenCanvas serves w342 TMDB card posters too`, () => {
+    // The rescaler decodes the whole source before drawing the card box, so a
+    // smaller source is the cheaper decode there as well.
     withRuntime({ platform, offscreenCanvas: true }, () => {
+      assert.equal(preferredTmdbCardPosterSize(), "w342");
+      for (const size of ["original", "w500", "w780", "w600_and_h900_bestv2"]) {
+        assert.equal(
+          normalizeTmdbPosterUrl(`https://image.tmdb.org/t/p/${size}/poster.jpg`),
+          "https://image.tmdb.org/t/p/w342/poster.jpg",
+          size
+        );
+      }
+      for (const kept of ["w185", "w342", "w300_and_h450_bestv2"]) {
+        const url = `https://image.tmdb.org/t/p/${kept}/poster.jpg`;
+        assert.equal(normalizeTmdbPosterUrl(url), url, kept);
+      }
+      assert.equal(
+        mdbMedia({ ids: { imdb: "tt0001" }, poster: "/p.jpg" }).poster,
+        "https://image.tmdb.org/t/p/w342/p.jpg"
+      );
+    });
+  });
+
+  test(`${platform} with OffscreenCanvas on a 4K panel keeps w500 card posters`, () => {
+    withRuntime({ platform, offscreenCanvas: true, screenWidth: 3840, devicePixelRatio: 2 }, () => {
       assert.equal(preferredTmdbCardPosterSize(), "w500");
       assert.equal(normalizeTmdbPosterUrl(ORIGINAL_POSTER), W500_POSTER);
       assert.equal(normalizeTmdbPosterUrl(W500_POSTER), W500_POSTER);
-      assert.equal(
-        mdbMedia({ ids: { imdb: "tt0001" }, poster: "/p.jpg" }).poster,
-        "https://image.tmdb.org/t/p/w500/p.jpg"
-      );
+      const bestv2 = "https://image.tmdb.org/t/p/w600_and_h900_bestv2/poster.jpg";
+      assert.equal(normalizeTmdbPosterUrl(bestv2), bestv2);
+    });
+  });
+
+  test(`${platform} keeps w500 for a poster painted into a wider box`, () => {
+    withRuntime({ platform, offscreenCanvas: true }, () => {
+      assert.equal(normalizeTmdbPosterUrl(ORIGINAL_POSTER, TMDB_CARD_POSTER_SIZE), W500_POSTER);
+      assert.equal(normalizeTmdbPosterUrl(W500_POSTER, TMDB_CARD_POSTER_SIZE), W500_POSTER);
     });
   });
 }
@@ -203,9 +232,10 @@ test("backdrops still resolve to w1280 on TVs without the rescaler", () => {
 });
 
 test("the card poster size is computed once until reset", () => {
-  withRuntime({ platform: "tizen", offscreenCanvas: false }, () => {
+  withRuntime({ platform: "tizen" }, () => {
     assert.equal(preferredTmdbCardPosterSize(), "w342");
-    globalThis.OffscreenCanvas = class OffscreenCanvasStub {};
+    globalThis.devicePixelRatio = 2;
+    globalThis.screen = { width: 3840 };
     assert.equal(preferredTmdbCardPosterSize(), "w342", "cached until reset");
     resetPreferredTmdbCardPosterSizeForTests();
     assert.equal(preferredTmdbCardPosterSize(), "w500");
