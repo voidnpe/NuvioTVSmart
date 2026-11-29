@@ -93,6 +93,8 @@ export function flattenStreams(streamResult) {
     return [];
   }
   const flattened = [];
+  // One read for the whole chunk: each read clones the debrid settings.
+  const debridSettings = DebridSettingsStore.get();
   (streamResult.data || []).forEach((group) => {
     const groupName = group.addonName || "Addon";
     (group.streams || []).forEach((stream, index) => {
@@ -152,7 +154,7 @@ export function flattenStreams(streamResult) {
       };
       if (
         canResolveMediaServerStream(entry) ||
-        DirectDebridResolver.shouldListStream(entry) ||
+        DirectDebridResolver.shouldListStream(entry, debridSettings) ||
         WebOsEngineFsResolver.canResolveStream(entry) ||
         TizenStreamingServerResolver.canResolveStream(entry)
       ) {
