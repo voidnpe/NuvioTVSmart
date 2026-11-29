@@ -2,6 +2,11 @@ import { activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStor
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
 
+// The chip of a source (or "all") as the chip row shows it now.
+function shownChipIndex(chips, filter) {
+  return chips.findIndex((chip) => String(chip?.dataset?.addon || "") === String(filter || "all"));
+}
+
 export function createStreamScreenMethods10() {
   const {
     Router,
@@ -179,6 +184,16 @@ export function createStreamScreenMethods10() {
       }
       return false;
     },
+    // Left and Right on a stream switch to the next source, and, as on
+    // Android, focus goes to that source's chip: the chip row scrolls to it
+    // and the chip with the focus is the source the list shows. The step
+    // follows the chips on screen, which a render still pending while
+    // sources answer has not reordered yet.
+    focusNeighbourSourceChip(chips, step) {
+      const current = Math.max(1, shownChipIndex(chips, this.addonFilter));
+      const nextIndex = clamp(current + step, 1, Math.max(1, chips.length - 1));
+      this.setAddonFilter(String(chips[nextIndex]?.dataset?.addon || "all"), "filter", nextIndex);
+    },
     onKeyDown(event) {
       // Any key during the auto-play countdown hands control back to the user.
       // Back just cancels and stays on the picker; other keys cancel and then do
@@ -262,10 +277,7 @@ export function createStreamScreenMethods10() {
               this.applyFocus();
               return;
             }
-            this.focusState = {
-              zone: "filter",
-              index: 1 + Math.max(0, ["all", ...this.getOrderedFilterNames()].indexOf(this.addonFilter))
-            };
+            this.focusState = { zone: "filter", index: Math.max(1, shownChipIndex(chips, this.addonFilter)) };
             this.applyFocus();
             return;
           }
@@ -287,10 +299,7 @@ export function createStreamScreenMethods10() {
               this.applyFocus();
               return;
             }
-            const ordered = ["all", ...this.getOrderedFilterNames()];
-            const currentIndex = Math.max(0, ordered.indexOf(this.addonFilter));
-            const nextFilter = ordered[clamp(currentIndex - 1, 0, ordered.length - 1)] || "all";
-            this.setAddonFilter(nextFilter, "card", rowIndex);
+            this.focusNeighbourSourceChip(chips, -1);
             return;
           }
           if (direction === "right") {
@@ -299,10 +308,7 @@ export function createStreamScreenMethods10() {
               this.applyFocus();
               return;
             }
-            const ordered = ["all", ...this.getOrderedFilterNames()];
-            const currentIndex = Math.max(0, ordered.indexOf(this.addonFilter));
-            const nextFilter = ordered[clamp(currentIndex + 1, 0, ordered.length - 1)] || "all";
-            this.setAddonFilter(nextFilter, "card", rowIndex);
+            this.focusNeighbourSourceChip(chips, 1);
             return;
           }
         }
