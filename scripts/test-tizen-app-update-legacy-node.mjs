@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -102,4 +103,24 @@ test("signing still matches the installer on the legacy runtime", () => {
     .inflateEntry(signed.find((entry) => entry.name === "signature1.xml"))
     .toString("utf8");
   assert.equal(xml, readFileSync(path.join(fixtureDir, "signer", "signature1.xml"), "utf8"));
+});
+
+test("the service secret is made and written on the legacy runtime", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-legacy-private-"));
+  try {
+    const packageDir = path.join(dir, "wgt");
+    const dataDir = path.join(dir, "apps_rw", "NuvioTV001", "data");
+    mkdirSync(packageDir);
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(
+      path.join(packageDir, "config.xml"),
+      '<widget><tizen:application id="NuvioTV001.NuvioTV" package="NuvioTV001"/></widget>'
+    );
+    const { createServiceToken } = legacyLoader()(path.join(appUpdateDir, "private-data.cjs"));
+    const token = createServiceToken({ packageDir, roots: [path.join(dir, "apps_rw")] });
+    assert.match(token, /^[0-9a-f]{32}$/);
+    assert.equal(readFileSync(path.join(dataDir, "app-update-token"), "utf8"), token);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
