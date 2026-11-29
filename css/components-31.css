@@ -96,23 +96,31 @@
   background: rgba(255, 255, 255, 0.45);
 }
 
+/* The bars span the track and move by transform (the compositor animates
+   them; a width animation relaid out the bar over the video). The buffered
+   bar slides in from the left, so its rounded end is the one a width gave
+   it. The fill's clip slides the same way and carries the rounded end; the
+   fill inside it stays at the track's start, scaled, so the accent gradient
+   spans the played part as it did with a width. */
 .player-progress-buffered,
-.player-progress-fill {
+.player-progress-fill-clip {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  width: 0%;
+  width: 100%;
   height: 100%;
   border-radius: 3px;
+  will-change: transform;
 }
 
 .player-progress-buffered {
   z-index: 1;
   background: var(--player-secondary);
   opacity: 0;
+  transform: translateX(-100%);
   transition:
-    width 250ms linear,
+    transform 250ms linear,
     opacity 120ms ease;
 }
 
@@ -120,10 +128,24 @@
   opacity: 0.35;
 }
 
-.player-progress-fill {
+.player-progress-fill-clip {
   z-index: 2;
+  overflow: hidden;
+  transform: translateX(-100%);
+  transition: transform 150ms linear;
+}
+
+.player-progress-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   background: var(--player-accent-gradient, var(--player-secondary));
-  transition: width 150ms linear;
+  transform: translateX(100%) scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 150ms linear;
+  will-change: transform;
 }
 
 .player-controls-row {

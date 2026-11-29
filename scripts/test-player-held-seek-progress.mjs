@@ -70,8 +70,8 @@ test("A held seek redraws the controls bar and time on every step, like Android'
       `${Math.floor(expected / 60)}:${String(expected % 60).padStart(2, "0")} / 60:00`
     );
     assert.equal(
-      screen.uiRefs.progressFill.style.width,
-      `${Math.round((expected / 3600) * 10000) / 100}%`
+      screen.uiRefs.progressFill.style.transform,
+      `translateX(${Math.round((1 - Math.round((expected / 3600) * 10000) / 10000) * 10000) / 100}%) scaleX(${Math.round((expected / 3600) * 10000) / 10000})`
     );
     seen.push(expected);
   }
