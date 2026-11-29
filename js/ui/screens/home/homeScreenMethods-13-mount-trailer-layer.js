@@ -407,14 +407,13 @@ export function createHomeScreenMethods13() {
       if (node instanceof HTMLElement && node !== excludeNode) {
         targets.add(node);
       }
-      Array.from(
-        this.container?.querySelectorAll(".home-main .home-poster-card.is-expanded, .home-main .home-poster-card.is-trailer-active") || []
-      ).forEach((card) => {
+      this.getExpandedPosterCards().forEach((card) => {
         if (card !== excludeNode) {
           targets.add(card);
         }
       });
       targets.forEach((target) => {
+        this.expandedPosterCards?.delete(target);
         const frame = target?.querySelector?.(".home-poster-frame") || null;
         const previousCardTransition = instant && target instanceof HTMLElement ? target.style.transition : "";
         const previousFrameTransition = instant && frame instanceof HTMLElement ? frame.style.transition : "";
@@ -452,17 +451,34 @@ export function createHomeScreenMethods13() {
         this.expandedPosterNode = null;
       }
     },
+    // Cards carrying is-expanded or is-trailer-active. Only expandFocusedPoster,
+    // the expanded-card trailer and a full render that draws the focused card
+    // expanded add those classes, and each records the card here, so a focus
+    // move does not search all of Home for them (34 ms over 20 keys on a TV).
+    trackExpandedPosterCard(card) {
+      (this.expandedPosterCards ||= new Set()).add(card);
+    },
+    getExpandedPosterCards() {
+      const cards = [];
+      this.expandedPosterCards?.forEach((card) => {
+        if (card.classList.contains("is-expanded") || card.classList.contains("is-trailer-active")) {
+          cards.push(card);
+        } else {
+          this.expandedPosterCards.delete(card);
+        }
+      });
+      return cards;
+    },
     expandFocusedPoster(node) {
       if (!this.isModernPosterNode(node)) {
         return;
       }
-      const hasOtherExpandedPosters = Array.from(
-        this.container?.querySelectorAll(".home-main .home-poster-card.is-expanded, .home-main .home-poster-card.is-trailer-active") || []
-      ).some((card) => card !== node);
+      const hasOtherExpandedPosters = this.getExpandedPosterCards().some((card) => card !== node);
       if ((this.expandedPosterNode && this.expandedPosterNode !== node) || hasOtherExpandedPosters) {
         this.collapseFocusedPoster(this.expandedPosterNode, { excludeNode: node });
       }
       node.classList.add("is-expanded");
+      this.trackExpandedPosterCard(node);
       this.hydrateFocusedPosterAssets(node);
       this.expandedPosterNode = node;
       requestAnimationFrame(() => {
