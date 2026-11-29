@@ -409,10 +409,13 @@ test("install builds the Nuvio Updater with its plan inside and hands off", asyn
     ]);
     const { plan } = t.helperBuilds[0];
     assert.match(plan.planId, new RegExp(`^${jobId}-[0-9a-f]{8}$`));
+    // A new secret for the Updater's page with every plan.
+    assert.match(plan.token, /^[0-9a-f]{32}$/);
     assert.deepEqual(
-      { ...plan, planId: null },
+      { ...plan, planId: null, token: null },
       {
         planId: null,
+        token: null,
         jobId,
         mode: "replace",
         tag: "1.6.0",

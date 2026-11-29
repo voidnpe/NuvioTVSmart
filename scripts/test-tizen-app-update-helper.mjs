@@ -73,6 +73,22 @@ test("the helper page is built in the app's language", () => {
       .toString("utf8");
   const englishPage = pageOf(null);
   assert.match(englishPage, /var builtStrings = null; \/\/ @@STRINGS@@/);
+  const withToken = wgtZip
+    .inflateEntry(
+      wgtZip
+        .readZip(
+          buildHelperWgt({
+            identity,
+            version: "1.6.0",
+            packageDir: rootDir,
+            plan: { ...basePlan, stagedPath: "/x" }
+          })
+        )
+        .find((entry) => entry.name === "index.html")
+    )
+    .toString("utf8");
+  assert.match(withToken, new RegExp(`var TOKEN = "${basePlan.token}";`));
+  assert.match(englishPage, /var TOKEN = ""; \/\/ @@TOKEN@@/);
   const page = pageOf({
     title: "Nuvio wird aktualisiert",
     errors: { SERVICE_UNAVAILABLE: "</script>\u2028" }
@@ -188,8 +204,11 @@ const basePlan = {
   tag: "1.6.0",
   packageId: "NuvioTV001",
   appId: "NuvioTV001.NuvioTV",
-  stagedSha256: crypto.createHash("sha256").update(STAGED).digest("hex")
+  stagedSha256: crypto.createHash("sha256").update(STAGED).digest("hex"),
+  token: "0123456789abcdef0123456789abcdef"
 };
+const retryUrl = `/retry?token=${basePlan.token}`;
+const closeUrl = `/close?token=${basePlan.token}`;
 
 function settle(updater, step) {
   return new Promise((resolve, reject) => {
@@ -253,12 +272,12 @@ test("an install failure keeps the Updater, and a retry does not uninstall again
     assert.ok(existsSync(paths.carry));
 
     sdb.commands.length = 0;
-    assert.equal(call(updater, { url: "/retry", method: "POST" }).status, 200);
+    assert.equal(call(updater, { url: retryUrl, method: "POST" }).status, 200);
     await settle(updater, "failed");
     assert.deepEqual(sdb.commands, [`0 vd_appinstall NuvioTV001 ${plan.stagedPath}`]);
 
     // Closing after the failure gives the update up, and the data with it.
-    assert.equal(call(updater, { url: "/close", method: "POST" }).status, 200);
+    assert.equal(call(updater, { url: closeUrl, method: "POST" }).status, 200);
     assert.equal(existsSync(paths.carry), false);
   }));
 
@@ -344,7 +363,9 @@ test("a missing or unexpected plan is refused before anything reaches sdbd", asy
     { packageId: "NuvioTV001; reboot" },
     { appId: "OtherApp01.Other" },
     { stagedSha256: "" },
-    { planId: undefined }
+    { planId: undefined },
+    { token: undefined },
+    { token: "short" }
   ]) {
     await withPlan({ ...basePlan, ...bad }, async (paths) => {
       const sdb = fakeSdb();
@@ -366,7 +387,32 @@ test("the state endpoint answers loopback pages only", () =>
     // A plugin's fetch through Nuvio's proxy carries this header.
     const marked = { "x-nuvio-plugin-fetch": "1" };
     assert.equal(call(updater, { url: "/state", headers: marked }).status, 403);
-    assert.equal(call(updater, { url: "/retry", method: "POST", headers: marked }).status, 403);
+    assert.equal(call(updater, { url: retryUrl, method: "POST", headers: marked }).status, 403);
+  }));
+
+test("Retry and Close need the token built into the Updater's page", () =>
+  withPlan({ ...basePlan, mode: "replace" }, async (paths) => {
+    const sdb = fakeSdb({ vd_appinstall: { ok: false, code: "INSTALL_FAILED" } });
+    const updater = makeUpdater({ sdb, paths, setTimeout: () => {} });
+    updater.run();
+    await settle(updater, "failed");
+    sdb.commands.length = 0;
+    for (const route of ["/retry", "/close"]) {
+      for (const url of [
+        route,
+        `${route}?token=`,
+        `${route}?token=${basePlan.token.slice(1)}`,
+        `${route}?token=${"f".repeat(32)}`
+      ]) {
+        assert.equal(call(updater, { url, method: "POST" }).status, 403, url);
+        assert.equal(call(updater, { url, method: "POST", origin: "file://" }).status, 403, url);
+      }
+    }
+    // Neither a retry nor the carried data given up.
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(sdb.commands, []);
+    assert.ok(existsSync(paths.carry));
+    assert.equal(call(updater, { url: "/state?token=x" }).status, 200);
   }));
 
 // Runs the Updater page's script with a fake TV: `version` is what
@@ -491,6 +537,6 @@ test("Try again starts a service that never answered again, Close tells a runnin
   page.press(39); // Close
   page.press(13);
   page.advance(100);
-  assert.ok(page.requests.includes("POST http://127.0.0.1:2713/close"));
+  assert.ok(page.requests.includes("POST http://127.0.0.1:2713/close?token="));
   assert.equal(page.starts.at(-1), "exit");
 });
