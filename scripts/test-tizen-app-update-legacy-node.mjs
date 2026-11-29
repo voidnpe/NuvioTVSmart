@@ -153,3 +153,26 @@ test("the Updater refuses Retry without its token on the legacy runtime", () => 
   );
   assert.equal(status, 403);
 });
+
+test("an identity in the share folder moves into the private folder on the legacy runtime", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-legacy-identity-"));
+  try {
+    const packageDir = path.join(dir, "wgt");
+    const dataDir = path.join(dir, "apps_rw", "NuvioTV001", "data");
+    mkdirSync(packageDir);
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(
+      path.join(packageDir, "config.xml"),
+      '<widget><tizen:application id="NuvioTV001.NuvioTV" package="NuvioTV001"/></widget>'
+    );
+    const sharedFile = path.join(dir, "tizen-signing-identity.json");
+    writeFileSync(sharedFile, "IDENTITY");
+    const { defaultFiles } = legacyLoader()(path.join(appUpdateDir, "identity.cjs"));
+    const files = defaultFiles({ packageDir, roots: [path.join(dir, "apps_rw")], sharedFile });
+    assert.equal(files.nuvio, path.join(dataDir, "tizen-signing-identity.json"));
+    assert.equal(readFileSync(files.nuvio, "utf8"), "IDENTITY");
+    assert.throws(() => readFileSync(sharedFile), { code: "ENOENT" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
