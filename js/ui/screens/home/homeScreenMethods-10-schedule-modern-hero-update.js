@@ -96,7 +96,7 @@ export function createHomeScreenMethods10() {
           if (buildHeroIdentity(focusedHero) !== scheduledHeroIdentity) {
             return;
           }
-          void preloadHeroAssets(focusedHero, "modern");
+          void preloadHeroAssets(focusedHero, "modern", this.layoutPrefs);
         });
       }, preloadDelay);
       const commitHeroWhenSettled = () => {
@@ -160,7 +160,7 @@ export function createHomeScreenMethods10() {
           this.applyHeroToDom();
 
           if (shouldEnrichHero && effectiveEnrichDelayMs > 0) {
-            void preloadHeroAssets(focusedHero, "modern");
+            void preloadHeroAssets(focusedHero, "modern", this.layoutPrefs);
             const scheduleEnrichAfterCamera = () => {
               this.heroEnrichDwellTimer = null;
               if (Number(this.heroFocusToken || 0) !== focusToken) {
@@ -182,7 +182,7 @@ export function createHomeScreenMethods10() {
 
           // Each media layer starts/reuses its own guarded preload before
           // swapping, matching Android's independent AsyncImage loading path.
-          void preloadHeroAssets(focusedHero, "modern");
+          void preloadHeroAssets(focusedHero, "modern", this.layoutPrefs);
           if (Number(this.heroFocusToken || 0) !== focusToken) {
             return;
           }

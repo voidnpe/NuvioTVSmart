@@ -957,8 +957,11 @@ export function preloadImageSource(src) {
   return preload;
 }
 
-export function preloadHeroAssets(hero, layoutMode = "modern") {
-  const display = layoutMode === "modern" ? buildModernHeroPresentation(hero) : buildHeroDisplayModel(hero, layoutMode);
+// Callers pass the screen's layout preferences: without them the modern
+// presentation reads LayoutPreferences.get(), a deep copy of the profile store,
+// on every hero preload.
+export function preloadHeroAssets(hero, layoutMode = "modern", layoutPrefs = null) {
+  const display = layoutMode === "modern" ? buildModernHeroPresentation(hero, layoutPrefs) : buildHeroDisplayModel(hero, layoutMode);
   return Promise.all([preloadHeroBackdrop(display?.backdrop), preloadHeroLogo(display?.logo)]);
 }
 
