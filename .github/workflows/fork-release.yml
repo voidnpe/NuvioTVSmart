@@ -54,8 +54,10 @@ jobs:
       - name: Bump the fork version
         id: version
         run: |
-          git fetch --no-tags https://github.com/NuvioMedia/NuvioTVSmart.git main
-          UPSTREAM=$(git show FETCH_HEAD:package.json | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+          # The upstream version this release contains (the upstream commit
+          # the fork merged last), not upstream's latest, which the fork may
+          # not have merged yet.
+          UPSTREAM=$(git show "$(git merge-base HEAD origin/main)":package.json | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
           CURRENT=$(node -p 'require("./package.json").version')
           NEXT=$(node .github/fork/sync.mjs next-version "$CURRENT" "$UPSTREAM")
           node .github/fork/sync.mjs bump "$NEXT"
