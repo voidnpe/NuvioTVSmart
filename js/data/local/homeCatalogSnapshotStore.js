@@ -217,7 +217,9 @@ export const HomeCatalogSnapshotStore = {
       if (record) await transaction("readwrite", (store) => store.delete(normalizedKey));
       return null;
     }
-    return cloneJson(record.rows) || [];
+    // IndexedDB hands back a copy of its own; no second one on the way to
+    // the first Home paint.
+    return Array.isArray(record.rows) ? record.rows : [];
   },
 
   async write({ profileId = null, key = null, rows = [] } = {}) {
@@ -261,3 +263,37 @@ export const HomeCatalogSnapshotStore = {
     return result.ok;
   }
 };
+
+// Writing the snapshot copies Home's rows (a long task on a TV) to speed up
+// the next start, so it waits for a moment without remote input. getRows is
+// read when the write happens; isCurrent() false (another Home load) drops it.
+// Returns a cancel function.
+export function scheduleHomeCatalogSnapshotWrite({
+  key,
+  getRows,
+  isCurrent = () => true,
+  lastInputAt = () => 0,
+  delayMs = 3000,
+  quietMs = 1500,
+  now = () => Date.now(),
+  setTimer = (callback, ms) => setTimeout(callback, ms),
+  clearTimer = (timer) => clearTimeout(timer),
+  write = (options) => HomeCatalogSnapshotStore.write(options)
+} = {}) {
+  let timer = null;
+  const attempt = () => {
+    timer = null;
+    if (!isCurrent()) return;
+    const quietFor = now() - Number(lastInputAt() || 0);
+    if (quietFor < quietMs) {
+      timer = setTimer(attempt, quietMs - quietFor);
+      return;
+    }
+    void Promise.resolve(write({ key, rows: getRows() })).catch(() => {});
+  };
+  timer = setTimer(attempt, delayMs);
+  return () => {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  };
+}
