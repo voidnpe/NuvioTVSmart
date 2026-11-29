@@ -278,6 +278,10 @@ export function createPlayerScreenMethods29() {
       if (!overlay) {
         return;
       }
+      if (this.controlsVisible && !wasControlsVisible) {
+        // Nothing was written to the bar while it was hidden (updateUiTick).
+        this.renderControlsTick?.();
+      }
       if (this.controlsVisible) {
         // Android hides the seek overlay when opening controls, keeping any pending seek.
         if (this.seekOverlayTimer) {
