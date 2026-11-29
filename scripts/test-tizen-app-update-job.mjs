@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync
@@ -42,6 +43,10 @@ function setup(overrides = {}) {
   const packageDir = path.join(dir, "package");
   mkdirSync(packageDir);
   writeFileSync(path.join(packageDir, "config.xml"), overrides.config || CONFIG);
+  // Nuvio's private data folder, with the identity Nuvio made in it.
+  const identityPath = path.join(dir, "data", "tizen-signing-identity.json");
+  mkdirSync(path.dirname(identityPath));
+  writeFileSync(identityPath, "NUVIO IDENTITY");
   const commands = [];
   const downloads = [];
   const helperBuilds = [];
@@ -99,6 +104,7 @@ function setup(overrides = {}) {
       }
     },
     updaterResultPath: path.join(dir, "updater-result.json"),
+    identityPath: () => identityPath,
     now: () => (overrides.clock ? overrides.clock() : Date.now()),
     signIn: {
       begin: (payload, reply) => reply(200, { returnValue: true, state: "waiting", payload }),
@@ -118,6 +124,7 @@ function setup(overrides = {}) {
     helperBuilds,
     readinessCalls,
     carryPath: path.join(dir, "share", "carry-NuvioTV001.json"),
+    identityPath,
     staged: (jobId) => path.join(dir, "staging", `nuvio-update-${jobId}.wgt`),
     finishDownload: (error) => finishDownload(error),
     // The Updater's result for the job handed off last.
@@ -683,6 +690,7 @@ test("carry-put is only taken for the staged replace job it names", async () => 
     assert.equal(carry.packageId, "NuvioTV001");
     assert.equal(carry.jobId, started.body.jobId);
     assert.equal(carry.version, "1.6.0");
+    assert.equal(carry.identity, "NUVIO IDENTITY", "the replace wipes the private copy");
   } finally {
     t.cleanup();
   }
@@ -704,12 +712,16 @@ test("carried data goes out once, to the version the Updater installed", async (
     await t.call({ action: "install", jobId });
     t.writeResult();
     reinstalled(t);
+    // The uninstall wiped Nuvio's private folder.
+    rmSync(t.identityPath);
     const fresh = createAppUpdate(t.deps);
     const take = () =>
       new Promise((resolve) =>
         fresh({ action: "carry-take" }, (status, body) => resolve(body.data))
       );
     assert.equal(await take(), '{"a":"1"}');
+    assert.equal(readFileSync(t.identityPath, "utf8"), "NUVIO IDENTITY");
+    assert.equal(statSync(t.identityPath).mode & 0o777, 0o600);
     assert.equal(await take(), null, "read once: a second start restores nothing");
     assert.equal(existsSync(t.carryPath), false);
   } finally {
@@ -733,12 +745,14 @@ test("a carry without a matching, successful replace is dropped unread", async (
       await t.call({ action: "install", jobId });
       t.writeResult();
       reinstalled(t);
+      rmSync(t.identityPath);
       prepare(t);
       const fresh = createAppUpdate(t.deps);
       const data = await new Promise((resolve) =>
         fresh({ action: "carry-take" }, (status, body) => resolve(body.data))
       );
       assert.equal(data, null, label);
+      assert.equal(existsSync(t.identityPath), false, label);
       assert.equal(existsSync(t.carryPath), false, label);
     } finally {
       t.cleanup();
