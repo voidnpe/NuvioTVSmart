@@ -3,6 +3,7 @@ import { PluginProviderPlaysStore } from "../../data/local/pluginProviderPlaysSt
 import { queueProfileSettingsCloudSync } from "../../data/local/profileScopedStore.js";
 import { PluginCodeStore } from "../../data/local/pluginCodeStore.js";
 import { ProfileManager } from "../profile/profileManager.js";
+import { LocalStore } from "../storage/localStore.js";
 import { PluginRuntime } from "./pluginRuntime.js";
 import { PluginExecutionFlight } from "./pluginExecutionFlight.js";
 import { PluginServiceClient } from "../../platform/pluginServiceClient.js";
@@ -63,6 +64,24 @@ function withReconcileLock(task) {
 
 function currentState(profileId = null) {
   return normalizePluginState(profileId == null ? PluginStore.get() : PluginStore.get(profileId));
+}
+
+// A scraper's own settings and the two global switches are read for every
+// scraper and every stream chunk, and each currentState() clones the stored
+// state. These read-only lookups share one normalized copy until the plugin
+// state, or the profile list that decides whose plugins apply, is written
+// again. Nothing that hands state out uses it; they keep currentState().
+let readOnlyStateMemo = null;
+function readOnlyState(profileId = null) {
+  const key = [
+    profileId == null ? ProfileManager.getActiveProfileId() : profileId,
+    LocalStore.revision("pluginState"),
+    LocalStore.revision("profiles")
+  ].join("|");
+  if (readOnlyStateMemo?.key !== key) {
+    readOnlyStateMemo = { key, state: currentState(profileId) };
+  }
+  return readOnlyStateMemo.state;
 }
 
 function diagnosticError(error) {
@@ -1106,8 +1125,9 @@ async function executeOne(
     code = await PluginCodeStore.get(scraper.id, executionProfileId);
   }
   if (!code?.code) return [];
-  const executionSettings =
-    currentState(executionProfileId).settings.scraperSettings?.[scraper.id] || {};
+  const executionSettings = {
+    ...(readOnlyState(executionProfileId).settings.scraperSettings?.[scraper.id] || {})
+  };
   const scraperArgs = {
     ...args,
     mediaType: jsPluginMediaType(args.mediaType, scraper.supportedTypes, args.season, args.episode)
@@ -1159,11 +1179,11 @@ async function executeOne(
 
 export const PluginManager = {
   get pluginsEnabled() {
-    return currentState().settings.pluginsEnabled !== false;
+    return readOnlyState().settings.pluginsEnabled !== false;
   },
 
   get groupStreamsByRepository() {
-    return currentState().settings.groupStreamsByRepository === true;
+    return readOnlyState().settings.groupStreamsByRepository === true;
   },
 
   getEffectiveProfileId() {
