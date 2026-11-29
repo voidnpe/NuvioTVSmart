@@ -29,7 +29,8 @@ function scriptLiteral(value) {
 // Nuvio's WGT root, strings the Updater page's texts in the app's language.
 // They are written into the page, so it is in that language even when the
 // Updater's service never answers. The plan (see helper/service.cjs) is
-// built into the package, where no other app can change it.
+// built into the package, where no other app can change it, and its token
+// into the page, which the service requires on /retry and /close.
 function buildHelperWgt(options) {
   var config = fs
     .readFileSync(path.join(HELPER_DIR, "config.xml"), "utf8")
@@ -37,6 +38,9 @@ function buildHelperWgt(options) {
   var page = fs.readFileSync(path.join(HELPER_DIR, "index.html"), "utf8");
   if (options.strings && typeof options.strings === "object") {
     page = page.replace("null; // @@STRINGS@@", scriptLiteral(options.strings) + ";");
+  }
+  if (options.plan && options.plan.token) {
+    page = page.replace('""; // @@TOKEN@@', scriptLiteral(options.plan.token) + ";");
   }
   var files = [
     { name: "config.xml", data: buffers.fromString(config) },

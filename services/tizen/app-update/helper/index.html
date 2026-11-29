@@ -123,8 +123,12 @@
         "use strict";
         var SERVICE_ID = "NuvioUpdtr.Service";
         var STATE_URL = "http://127.0.0.1:2713/state";
-        var RETRY_URL = "http://127.0.0.1:2713/retry";
-        var CLOSE_URL = "http://127.0.0.1:2713/close";
+        // The service does only what this package's own page asks: the secret
+        // is built into both by helper-build.cjs. As a query, not a header,
+        // so the request needs no preflight.
+        var TOKEN = ""; // @@TOKEN@@
+        var RETRY_URL = "http://127.0.0.1:2713/retry?token=" + TOKEN;
+        var CLOSE_URL = "http://127.0.0.1:2713/close?token=" + TOKEN;
         var POLL_MS = 700;
         // While the service does not answer, the next way to start it is
         // tried this often, and the page gives up after the last one.

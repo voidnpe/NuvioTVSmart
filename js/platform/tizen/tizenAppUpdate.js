@@ -17,6 +17,12 @@ const CARRY_TIMEOUT_MS = 30000;
 // request body, in UTF-8 bytes (plugin-http.cjs APP_UPDATE_MAX_REQUEST_BYTES).
 const CARRY_MAX_CHARS = 8 * 1024 * 1024;
 const CARRY_MAX_REQUEST_BYTES = 9 * 1024 * 1024;
+// The Plugin Service writes a new secret into the app's private data folder
+// each time it starts (services/tizen/app-update/private-data.cjs), and
+// /app-update answers only requests that carry it. The page reads that
+// folder as tizen.filesystem's "wgt-private" root; no other package can.
+const SERVICE_TOKEN_FILE = "wgt-private/app-update-token";
+const SERVICE_TOKEN_HEADER = "X-Nuvio-Service-Token";
 
 // Readiness check id -> what to tell the user when it fails.
 export const TIZEN_APP_UPDATE_CHECK_KEYS = Object.freeze({
@@ -70,6 +76,10 @@ export const TIZEN_APP_UPDATE_ERROR_KEYS = Object.freeze({
   CARRY_MISSING: INSTALL,
   // App side: the saved data does not fit in what carry-put accepts.
   CARRY_TOO_LARGE: "update_tizen_error_carry_too_large",
+  // App side: the service's secret cannot be read on this TV.
+  TOKEN_UNREADABLE: "update_tizen_check_service",
+  // Plugin Service (plugin-http.cjs): the secret was missing or stale twice.
+  TOKEN_REJECTED: "update_tizen_check_service",
   INSTALL_BUSY: "update_tizen_installing",
   CANCELLED: null,
   LOST: "update_tizen_error_lost"
@@ -109,8 +119,64 @@ function errorCodeOf(error) {
   return String(error?.result?.errorCode || error?.code || "LOST");
 }
 
+// The secret's text, or null. FileHandle (openFile) where the TV has it,
+// the older File API otherwise.
+export function readServiceToken(filesystem = globalThis.tizen?.filesystem) {
+  const text = (value) => String(value || "").trim() || null;
+  return new Promise((resolve) => {
+    try {
+      if (typeof filesystem.openFile === "function") {
+        const handle = filesystem.openFile(SERVICE_TOKEN_FILE, "r");
+        try {
+          resolve(text(handle.readString()));
+        } finally {
+          handle.close();
+        }
+        return;
+      }
+      filesystem.resolve(
+        SERVICE_TOKEN_FILE,
+        (file) =>
+          file.readAsText(
+            (value) => resolve(text(value)),
+            () => resolve(null)
+          ),
+        () => resolve(null),
+        "r"
+      );
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+let serviceToken = null;
+
+// The secret is first read once the service has started (and written a new
+// one). A 401 means the service started again since: read it once more.
 async function call(action, payload = {}, timeoutMs = ACTION_TIMEOUT_MS) {
-  return TizenPluginService.request("app-update", { action, ...payload }, { timeoutMs });
+  const send = () =>
+    TizenPluginService.request(
+      "app-update",
+      { action, ...payload },
+      { timeoutMs, headers: serviceToken ? { [SERVICE_TOKEN_HEADER]: serviceToken } : null }
+    );
+  if (!serviceToken) {
+    await TizenPluginService.ensureStarted();
+    serviceToken = await readServiceToken();
+  }
+  try {
+    return await send();
+  } catch (error) {
+    if (error?.status !== 401) throw error;
+    serviceToken = await readServiceToken();
+    if (!serviceToken) {
+      throw Object.assign(new Error("The update service's secret cannot be read"), {
+        result: { returnValue: false, errorCode: "TOKEN_UNREADABLE" }
+      });
+    }
+    return send();
+  }
 }
 
 function toBase64(buffer) {

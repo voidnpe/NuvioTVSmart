@@ -8,7 +8,8 @@
 //   status { jobId } / cancel { jobId }
 //   install { jobId, strings }      build and start the Nuvio Updater
 //   result-take               the Updater's result, once
-//   carry-put { jobId, data } / carry-take   data kept across a replace
+//   carry-put { jobId, data } / carry-take   data kept across a replace, with
+//                             the signing identity Nuvio keeps privately
 //   identity-begin { strings, keys } / identity-status / identity-cancel
 //                             create a signing identity after a Samsung sign-in
 //
@@ -136,7 +137,7 @@ function knownAsset(value) {
 
 // deps (tests only): { packageDir, stagingDir, shareDir, checkReadiness,
 // resolveRelease, downloadAsset, checkArchive, verifyWgt, findIdentity, signWgt,
-// buildHelperWgt, sdb, updaterResultPath, now, signIn }
+// buildHelperWgt, sdb, updaterResultPath, now, signIn, identityPath() }
 function createAppUpdate(deps) {
   var settings = deps || {};
   var packageDir = settings.packageDir || identityModule.defaultPackageDir();
@@ -153,6 +154,11 @@ function createAppUpdate(deps) {
   var sdbClient = settings.sdb || sdb;
   var updaterResultPath = settings.updaterResultPath || UPDATER_RESULT_PATH;
   var signIn = settings.signIn || signInModule.createSignIn();
+  var identityPath =
+    settings.identityPath ||
+    function () {
+      return identityModule.nuvioIdentityPath({ packageDir: packageDir });
+    };
   var now =
     settings.now ||
     function () {
@@ -200,6 +206,26 @@ function createAppUpdate(deps) {
       return JSON.parse(fs.readFileSync(filePath, "utf8"));
     } catch (_) {
       return null;
+    }
+  }
+
+  function readText(filePath) {
+    try {
+      return filePath ? fs.readFileSync(filePath, "utf8") : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // The reinstalled Nuvio gets back the identity its update was signed
+  // with, so its next update is an update again, not another replace.
+  function restoreIdentity(text) {
+    var target = identityPath();
+    if (!target) return;
+    try {
+      shareFile.writeFile(target, text, PRIVATE_FILE_MODE);
+    } catch (_) {
+      // A new identity can be made from the TV again.
     }
   }
 
@@ -528,7 +554,9 @@ function createAppUpdate(deps) {
       appId: current.installed.appId,
       stagedPath: current.stagedPath,
       stagedSha256: current.stagedSha256,
-      strings: strings
+      strings: strings,
+      // Built into the Updater's page too: only that page may retry or close.
+      token: crypto.randomBytes(16).toString("hex")
     };
     try {
       shareFile.writeFile(
@@ -632,7 +660,11 @@ function createAppUpdate(deps) {
           jobId: current.id,
           version: current.version,
           createdAt: now(),
-          data: data
+          data: data,
+          // The replace wipes Nuvio's private folder, and the identity in it.
+          // In the share folder from here until the reinstalled Nuvio's
+          // first start, and never longer than the carry.
+          identity: readText(identityPath())
         }),
         PRIVATE_FILE_MODE
       );
@@ -676,6 +708,7 @@ function createAppUpdate(deps) {
       reply(200, none);
       return;
     }
+    if (typeof carry.identity === "string") restoreIdentity(carry.identity);
     reply(200, { returnValue: true, data: carry.data });
   }
 

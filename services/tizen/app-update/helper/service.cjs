@@ -10,9 +10,9 @@
 // Starting the Updater puts Nuvio in the background, where the TV freezes
 // its page and its services. Nuvio therefore builds this package with the
 // plan inside it (service/plan.json): which package and version to install,
-// from which staged file and with which SHA-256. Nothing outside the
-// package can change the plan, and a plan from an earlier run cannot be
-// picked up. The Updater's own progress and the result are files under
+// from which staged file and with which SHA-256, and the token the page
+// built with it sends on /retry and /close. Nothing outside the package can
+// change the plan, and a plan from an earlier run cannot be picked up. The Updater's own progress and the result are files under
 // /home/owner/share, which every app of this user can read.
 
 var crypto = require("crypto");
@@ -53,6 +53,16 @@ function send(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
+// Compares in a time that does not depend on where the texts differ
+// (Node 4 has no crypto.timingSafeEqual). An empty secret never matches.
+function sameSecret(expected, given) {
+  var a = String(expected || "");
+  var b = String(given || "");
+  var difference = a.length ^ b.length;
+  for (var i = 0; i < a.length; i += 1) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return a.length > 0 && difference === 0;
+}
+
 function validPlan(plan, paths) {
   var staged = String(plan && plan.stagedPath);
   return Boolean(
@@ -65,6 +75,7 @@ function validPlan(plan, paths) {
     /^[A-Za-z0-9]{10}$/.test(String(plan.packageId)) &&
     new RegExp("^" + plan.packageId + "\\.[A-Za-z0-9_]+$").test(String(plan.appId)) &&
     /^[0-9a-f]{64}$/.test(String(plan.stagedSha256)) &&
+    /^[0-9a-f]{32}$/.test(String(plan.token)) &&
     staged.indexOf(paths.staging + "/") === 0 &&
     /^[A-Za-z0-9._-]+\.wgt$/.test(staged.slice(paths.staging.length + 1))
   );
@@ -228,6 +239,14 @@ function createUpdater(options) {
       setStep("failed", "PLAN_MISSING");
       return;
     }
+    // The plan is built into this package and stays after it succeeded: run
+    // again (a second start of this service), it would find the staged
+    // package gone and overwrite the good result with a failure.
+    var done = readJson(paths.result);
+    if (done && done.ok === true && done.planId === plan.planId) {
+      setStep("done");
+      return;
+    }
     running = true;
     current = plan;
     state.tag = plan.tag;
@@ -275,7 +294,18 @@ function createUpdater(options) {
       send(response, 403, { returnValue: false });
       return;
     }
-    if (request.url === "/state" && request.method === "GET") {
+    var route = String(request.url || "").split("?")[0];
+    var given = /[?&]token=([^&]*)/.exec(String(request.url || ""));
+    // Retry and Close act on the plan: only for the page built with its
+    // token (helper-build.cjs), never another app that reaches the port.
+    if (
+      (route === "/retry" || route === "/close") &&
+      !(current && sameSecret(current.token, given ? given[1] : ""))
+    ) {
+      send(response, 403, { returnValue: false });
+      return;
+    }
+    if (route === "/state" && request.method === "GET") {
       send(response, 200, {
         returnValue: true,
         step: state.step,
@@ -284,10 +314,10 @@ function createUpdater(options) {
         errorCode: state.errorCode,
         strings: state.strings
       });
-    } else if (request.url === "/retry" && request.method === "POST") {
+    } else if (route === "/retry" && request.method === "POST") {
       run();
       send(response, 200, { returnValue: true });
-    } else if (request.url === "/close" && request.method === "POST") {
+    } else if (route === "/close" && request.method === "POST") {
       close();
       send(response, 200, { returnValue: true });
     } else {
@@ -307,16 +337,26 @@ function createUpdater(options) {
 var updater = null;
 var server = null;
 
-function start() {
-  if (!updater) updater = createUpdater();
-  if (!server) {
-    server = http.createServer(updater.handle);
-    server.on("error", function () {
-      server = null;
-    });
-    server.listen(PORT);
+// Only the instance that holds the port runs the plan. The page may start
+// the service more than once (Tizen 9 acknowledges a start that has not
+// run yet, so the next method is tried), and two instances must never
+// install at the same time.
+// options (tests only): { updater, port }
+function start(options) {
+  var settings = options || {};
+  if (!updater) updater = settings.updater || createUpdater();
+  if (server) {
+    updater.run();
+    return;
   }
-  updater.run();
+  server = http.createServer(updater.handle);
+  server.on("error", function () {
+    // Another instance holds the port, and the plan.
+    server = null;
+  });
+  server.listen(settings.port === undefined ? PORT : settings.port, function () {
+    updater.run();
+  });
 }
 
 function stop() {
@@ -325,6 +365,9 @@ function stop() {
 }
 
 module.exports.createUpdater = createUpdater;
-module.exports.onStart = start;
+module.exports.onStart = function () {
+  start();
+};
+module.exports.start = start;
 module.exports.onStop = stop;
 module.exports.onExit = stop;

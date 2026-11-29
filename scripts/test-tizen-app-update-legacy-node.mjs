@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -102,4 +103,76 @@ test("signing still matches the installer on the legacy runtime", () => {
     .inflateEntry(signed.find((entry) => entry.name === "signature1.xml"))
     .toString("utf8");
   assert.equal(xml, readFileSync(path.join(fixtureDir, "signer", "signature1.xml"), "utf8"));
+});
+
+test("the service secret is made and written on the legacy runtime", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-legacy-private-"));
+  try {
+    const packageDir = path.join(dir, "wgt");
+    const dataDir = path.join(dir, "apps_rw", "NuvioTV001", "data");
+    mkdirSync(packageDir);
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(
+      path.join(packageDir, "config.xml"),
+      '<widget><tizen:application id="NuvioTV001.NuvioTV" package="NuvioTV001"/></widget>'
+    );
+    const { createServiceToken } = legacyLoader()(path.join(appUpdateDir, "private-data.cjs"));
+    const token = createServiceToken({ packageDir, roots: [path.join(dir, "apps_rw")] });
+    assert.match(token, /^[0-9a-f]{32}$/);
+    assert.equal(readFileSync(path.join(dataDir, "app-update-token"), "utf8"), token);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the Updater refuses Retry without its token on the legacy runtime", () => {
+  const load = legacyLoader();
+  const { createUpdater } = load(path.join(appUpdateDir, "helper", "service.cjs"));
+  const missing = path.join(os.tmpdir(), "nuvio-legacy-no-plan");
+  const updater = createUpdater({
+    sdb: { packageCommand() {} },
+    shareFile: load(path.join(appUpdateDir, "share-file.cjs")),
+    paths: {
+      plan: path.join(missing, "plan.json"),
+      dir: missing,
+      result: path.join(missing, "result.json"),
+      share: missing,
+      staging: missing
+    }
+  });
+  updater.run();
+  let status = 0;
+  updater.handle(
+    { url: "/retry?token=x", method: "POST", headers: {}, socket: { remoteAddress: "127.0.0.1" } },
+    {
+      writeHead(code) {
+        status = code;
+      },
+      end() {}
+    }
+  );
+  assert.equal(status, 403);
+});
+
+test("an identity in the share folder moves into the private folder on the legacy runtime", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "nuvio-legacy-identity-"));
+  try {
+    const packageDir = path.join(dir, "wgt");
+    const dataDir = path.join(dir, "apps_rw", "NuvioTV001", "data");
+    mkdirSync(packageDir);
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(
+      path.join(packageDir, "config.xml"),
+      '<widget><tizen:application id="NuvioTV001.NuvioTV" package="NuvioTV001"/></widget>'
+    );
+    const sharedFile = path.join(dir, "tizen-signing-identity.json");
+    writeFileSync(sharedFile, "IDENTITY");
+    const { defaultFiles } = legacyLoader()(path.join(appUpdateDir, "identity.cjs"));
+    const files = defaultFiles({ packageDir, roots: [path.join(dir, "apps_rw")], sharedFile });
+    assert.equal(files.nuvio, path.join(dataDir, "tizen-signing-identity.json"));
+    assert.equal(readFileSync(files.nuvio, "utf8"), "IDENTITY");
+    assert.throws(() => readFileSync(sharedFile), { code: "ENOENT" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
