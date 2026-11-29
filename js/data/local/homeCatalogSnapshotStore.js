@@ -151,12 +151,28 @@ function compactRow(row = {}) {
     result: {
       status: "success",
       data: {
-        ...cloneJson(result.data),
+        ...cloneDataWithoutItems(result.data),
         items
       }
     },
     loadingItems: null
   };
+}
+
+// The rest of result.data, cloned without its items: those were just cloned
+// (bounded) above, and cloning all of them again here only to replace them
+// was the larger half of the snapshot's cost. The items key keeps its place,
+// so the record is the same object, key order included.
+function cloneDataWithoutItems(data) {
+  try {
+    return JSON.parse(
+      JSON.stringify(data, function (key, value) {
+        return this === data && key === "items" ? null : value;
+      })
+    );
+  } catch (_) {
+    return null;
+  }
 }
 
 /** Bound what is written to disk; Home still owns the full in-memory rows. */
