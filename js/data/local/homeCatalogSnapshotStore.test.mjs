@@ -5,7 +5,8 @@ import {
   buildHomeCatalogSnapshotKey,
   compactHomeCatalogRows,
   HomeCatalogSnapshotStore,
-  isHomeCatalogSnapshotFresh
+  isHomeCatalogSnapshotFresh,
+  scheduleHomeCatalogSnapshotWrite
 } from "./homeCatalogSnapshotStore.js";
 
 const descriptors = [
@@ -231,4 +232,47 @@ test("snapshot store round-trips, expires and clears by profile", async () => {
   } finally {
     delete globalThis.indexedDB;
   }
+});
+
+test("the snapshot is written once remote input has been quiet, with the rows of that moment", () => {
+  let clock = 0;
+  let lastInput = 0;
+  const timers = [];
+  const writes = [];
+  let rows = ["first"];
+  scheduleHomeCatalogSnapshotWrite({
+    key: "k",
+    getRows: () => rows,
+    lastInputAt: () => lastInput,
+    now: () => clock,
+    setTimer: (callback, ms) => timers.push({ at: clock + ms, callback }),
+    clearTimer: () => {},
+    write: (options) => writes.push(options)
+  });
+  const runNext = () => {
+    const timer = timers.shift();
+    clock = timer.at;
+    timer.callback();
+  };
+  // The viewer presses a key just before the delay ends: wait until quiet.
+  lastInput = 2900;
+  runNext();
+  assert.equal(writes.length, 0);
+  rows = ["later"];
+  runNext();
+  assert.deepEqual(writes, [{ key: "k", rows: ["later"] }]);
+  assert.ok(clock >= 2900 + 1500);
+
+  // A newer Home load drops the pending write; cancelling stops it too.
+  const cancel = scheduleHomeCatalogSnapshotWrite({
+    key: "k",
+    getRows: () => rows,
+    isCurrent: () => false,
+    now: () => clock,
+    setTimer: (callback, ms) => timers.push({ at: clock + ms, callback }),
+    write: (options) => writes.push(options)
+  });
+  runNext();
+  assert.equal(writes.length, 1);
+  assert.equal(typeof cancel, "function");
 });

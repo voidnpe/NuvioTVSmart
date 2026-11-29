@@ -1,6 +1,10 @@
 import * as internals from "./homeScreenContext.js";
 import { startHomeContinueWatchingLoad } from "./homeContinueWatchingLoad.js";
-import { HomeCatalogSnapshotStore, buildHomeCatalogSnapshotKey } from "../../../data/local/homeCatalogSnapshotStore.js";
+import {
+  HomeCatalogSnapshotStore,
+  buildHomeCatalogSnapshotKey,
+  scheduleHomeCatalogSnapshotWrite
+} from "../../../data/local/homeCatalogSnapshotStore.js";
 
 const SNAPSHOT_READ_TIMEOUT_MS = 500;
 const SNAPSHOT_WRITE_INTERVAL_MS = 60 * 1000;
@@ -30,7 +34,16 @@ function persistHomeCatalogSnapshot(screen, token, { force = false } = {}) {
     return;
   }
   screen.lastHomeCatalogSnapshotWriteAt = now;
-  void HomeCatalogSnapshotStore.write({ key, rows: screen.rows }).catch(() => {});
+  // Copying the rows for disk was a long task on a TV in the middle of the
+  // Home load, while the viewer was already moving; it is only a cache for
+  // the next start.
+  screen.cancelHomeCatalogSnapshotWrite?.();
+  screen.cancelHomeCatalogSnapshotWrite = scheduleHomeCatalogSnapshotWrite({
+    key,
+    getRows: () => screen.rows,
+    isCurrent: () => token === screen.homeLoadToken,
+    lastInputAt: () => screen.lastHomeInputAt
+  });
 }
 
 export function createHomeScreenMethods21() {
