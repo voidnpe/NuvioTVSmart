@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
   statuses: write
+  actions: write
+
+# gh prefers a remote named upstream as its default repository.
+env:
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   topics:
@@ -30,6 +35,19 @@ jobs:
           TOPICS=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate \
             -q '[.[] | select(.name | test("^(feat|fix|ci)/")) | {name: .name, sha: .commit.sha}]' | jq -cs 'add // []')
           echo "topics=$TOPICS" >> "$GITHUB_OUTPUT"
+
+      # The sync's topic pushes enable upstream's workflows again and leave
+      # pull request runs waiting for an approval nobody gives. The topics
+      # are checked here instead, so those runs are dropped.
+      - name: Keep upstream workflows quiet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for WORKFLOW in pr-template-check.yml release-platform-artifacts.yml; do
+            gh workflow disable "$WORKFLOW" || true
+          done
+          gh run list --status action_required --limit 100 --json databaseId -q '.[].databaseId' |
+            while read -r RUN; do gh run delete "$RUN" || true; done
 
   check:
     needs: topics
