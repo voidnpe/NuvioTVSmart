@@ -73,9 +73,9 @@ test("no Continue Watching style gets a source smaller than its box", async () =
       tmdb("w780", "backdrop")
     );
 
-    // The landscape card keeps its backdrops and stills, and a poster
-    // standing in for a missing backdrop keeps w500.
-    assert.equal(render({ backdrop: tmdb("w780", "backdrop") }, "card"), tmdb("w1280", "backdrop"));
+    // The landscape card (at most 558x315) takes w780 backdrops, keeps its
+    // stills, and a poster standing in for a missing backdrop keeps w500.
+    assert.equal(render({ backdrop: tmdb("w780", "backdrop") }, "card"), tmdb("w780", "backdrop"));
     assert.equal(render(episode, "card"), still);
     assert.equal(render({ poster: tmdb("w500", "poster") }, "card"), tmdb("w500", "poster"));
   });
