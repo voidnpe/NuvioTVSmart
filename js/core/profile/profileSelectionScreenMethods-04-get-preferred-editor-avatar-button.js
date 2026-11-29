@@ -205,6 +205,13 @@ export function createProfileSelectionScreenMethods04() {
       focusWithoutScroll(cards[nextIndex]);
       return true;
     },
+    // The screen colour follows the focused profile over 520 ms. Two
+    // permanent full-screen layers hold the gradient: the new one is painted
+    // once, on the layer that is hidden, and the top layer's opacity is
+    // animated by the compositor on the same curve. The gradient is linear in
+    // the profile colour and the bottom layer is opaque, so every frame of the
+    // cross-fade shows the gradient of the interpolated colour, as the old
+    // per-frame repaint did, without repainting the screen on every frame.
     updateBackground(colorHex) {
       const screen = this.container?.querySelector(".profile-screen");
       if (!screen) return;
@@ -215,54 +222,94 @@ export function createProfileSelectionScreenMethods04() {
       if (!screenChanged && colorsEqual(this._bgTargetColor, targetColor)) {
         return;
       }
-      if (!this._bgAnimRaf && colorsEqual(this._bgCurrentColor, targetColor)) {
+      const now = performance.now();
+      const fading = this.isBackgroundFading(now);
+      if (!fading && colorsEqual(this._bgCurrentColor, targetColor)) {
         this._bgTargetColor = targetColor;
         if (screenChanged) {
-          screen.style.background = this.buildBackgroundStyleFromColor(targetColor, this.getBackgroundThemeColors());
+          this.showBackgroundColor(screen, targetColor, this.getBackgroundThemeColors());
         }
         return;
       }
       this._bgTargetColor = targetColor;
       const themeColors = this.getBackgroundThemeColors();
 
-      if (this._bgAnimRaf) {
-        cancelAnimationFrame(this._bgAnimRaf);
-        this._bgAnimRaf = null;
-      }
-
       if (
         getTvRuntimePerformanceProfile().isPerformanceConstrained ||
         globalThis.document?.body?.classList?.contains("performance-constrained")
       ) {
-        this._bgCurrentColor = targetColor;
-        screen.style.background = this.buildBackgroundStyleFromColor(targetColor, themeColors);
+        this.showBackgroundColor(screen, targetColor, themeColors);
         return;
       }
 
-      const fromColor = this._bgCurrentColor || targetColor;
-      this._bgCurrentColor = fromColor;
-
-      const startTime = performance.now();
-
-      const tick = (now) => {
-        const elapsed = now - startTime;
-        const t = Math.min(elapsed / PROFILE_BACKGROUND_ANIMATION_MS, 1);
-        const eased = fastOutSlowIn(t);
-        const animatedColor = {
-          r: Math.round(fromColor.r + (targetColor.r - fromColor.r) * eased),
-          g: Math.round(fromColor.g + (targetColor.g - fromColor.g) * eased),
-          b: Math.round(fromColor.b + (targetColor.b - fromColor.b) * eased)
-        };
-        this._bgCurrentColor = animatedColor;
-        screen.style.background = this.buildBackgroundStyleFromColor(animatedColor, themeColors);
-        if (t < 1) {
-          this._bgAnimRaf = requestAnimationFrame(tick);
-        } else {
-          this._bgAnimRaf = null;
-        }
+      const fromColor = this.getBackgroundColorAt(now) || targetColor;
+      const base = screen.querySelector("[data-role='profile-screen-tint-base']");
+      const top = screen.querySelector("[data-role='profile-screen-tint-top']");
+      if (!base || !top) {
+        this.showBackgroundColor(screen, targetColor, themeColors);
+        return;
+      }
+      const topShown = !screenChanged && this._bgTopShown === true;
+      if (fading || screenChanged) {
+        // Mid-fade (or on a new screen) neither layer shows the current colour
+        // alone: hold it underneath and fade the new one in from nothing.
+        base.style.background = this.buildBackgroundStyleFromColor(fromColor, themeColors);
+        top.style.background = this.buildBackgroundStyleFromColor(targetColor, themeColors);
+        this.setBackgroundTopOpacity(top, 0, false);
+        this.setBackgroundTopOpacity(top, 1, true);
+        this._bgTopShown = true;
+      } else if (topShown) {
+        base.style.background = this.buildBackgroundStyleFromColor(targetColor, themeColors);
+        this.setBackgroundTopOpacity(top, 0, true);
+        this._bgTopShown = false;
+      } else {
+        top.style.background = this.buildBackgroundStyleFromColor(targetColor, themeColors);
+        this.setBackgroundTopOpacity(top, 1, true);
+        this._bgTopShown = true;
+      }
+      this._bgFade = { startedAt: now, from: fromColor, to: targetColor };
+      this._bgCurrentColor = targetColor;
+    },
+    isBackgroundFading(now) {
+      return Boolean(this._bgFade) && now - this._bgFade.startedAt < PROFILE_BACKGROUND_ANIMATION_MS;
+    },
+    // The colour on screen at `now`: the fade's colour while it runs.
+    getBackgroundColorAt(now) {
+      if (!this.isBackgroundFading(now)) {
+        return this._bgCurrentColor;
+      }
+      const { startedAt, from, to } = this._bgFade;
+      const eased = fastOutSlowIn(Math.min((now - startedAt) / PROFILE_BACKGROUND_ANIMATION_MS, 1));
+      return {
+        r: Math.round(from.r + (to.r - from.r) * eased),
+        g: Math.round(from.g + (to.g - from.g) * eased),
+        b: Math.round(from.b + (to.b - from.b) * eased)
       };
-
-      this._bgAnimRaf = requestAnimationFrame(tick);
+    },
+    showBackgroundColor(screen, color, themeColors) {
+      this._bgFade = null;
+      this._bgCurrentColor = color;
+      const base = screen.querySelector("[data-role='profile-screen-tint-base']");
+      const top = screen.querySelector("[data-role='profile-screen-tint-top']");
+      const style = this.buildBackgroundStyleFromColor(color, themeColors);
+      if (!base || !top) {
+        screen.style.background = style;
+        return;
+      }
+      base.style.background = style;
+      this.setBackgroundTopOpacity(top, 0, false);
+      this._bgTopShown = false;
+    },
+    // Animated by the stylesheet's transition, or set at once.
+    setBackgroundTopOpacity(top, opacity, animate) {
+      if (animate) {
+        top.style.opacity = String(opacity);
+        return;
+      }
+      top.style.transition = "none";
+      top.style.opacity = String(opacity);
+      void getComputedStyle(top).opacity;
+      top.style.transition = "";
     },
     updateProfileBackground(profile) {
       const layer = this.container?.querySelector("[data-role='profile-screen-background']");

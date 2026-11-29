@@ -369,6 +369,268 @@
   }
 }
 
+/* Tizen rasterizes in software. Growing the focus ring by width, height and
+   border-width relaid out and repainted the cards on every frame of the
+   210 ms. Here the cards keep their resting layout: the resting ring and the
+   focus ring are two pre-sized rings cross-faded with opacity, the focus
+   ring grows by transform, and the avatar (drawn at its focused size), the
+   name and the badge move by transform to where the larger ring put them.
+   Both end states match the rules above pixel for pixel; only the stroke of
+   the growing ring is thinner while it grows. None of these is a permanent
+   layer: the focused card is scaled, and a layer would show it blurred. */
+.tizen-tv .profile-avatar-ring,
+.tizen-tv .profile-card-add .profile-avatar-ring,
+.tizen-tv .profile-card.focused .profile-avatar-ring,
+.tizen-tv .profile-card.focused.profile-card-add .profile-avatar-ring,
+.tizen-tv .profile-card.is-activating .profile-avatar-ring {
+  border-width: 2px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
+
+.tizen-tv .profile-card.focused .profile-avatar-ring {
+  width: 228px;
+  height: 228px;
+}
+
+.tizen-tv .profile-grid-compact .profile-card.focused .profile-avatar-ring {
+  width: 174px;
+  height: 174px;
+}
+
+.tizen-tv .profile-avatar-ring::before,
+.tizen-tv .profile-avatar-ring::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  box-sizing: border-box;
+  border-radius: 999px;
+  pointer-events: none;
+  transition:
+    opacity 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tizen-tv .profile-avatar-ring::before {
+  top: -2px;
+  right: -2px;
+  bottom: -2px;
+  left: -2px;
+  border: 2px solid rgba(51, 51, 51, 0.75);
+}
+
+.tizen-tv .profile-avatar-ring::after {
+  top: -2px;
+  left: -10px;
+  width: 244px;
+  height: 244px;
+  border: 6px solid var(--focus-color);
+  opacity: 0;
+  transform: scale(0.934426);
+  transform-origin: 50% 0;
+}
+
+.tizen-tv .profile-grid-compact .profile-avatar-ring::after {
+  left: -8px;
+  width: 186px;
+  height: 186px;
+  transform: scale(0.935484);
+}
+
+.tizen-tv .profile-card.focused .profile-avatar-ring::before {
+  opacity: 0;
+}
+
+.tizen-tv .profile-card.focused .profile-avatar-ring::after {
+  opacity: 1;
+  transform: none;
+}
+
+.tizen-tv .profile-card-add .profile-avatar-ring::before {
+  border-color: rgba(51, 51, 51, 0.5);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tizen-tv .profile-card-add .profile-avatar-ring::after {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.tizen-tv .profile-card.is-activating .profile-avatar-ring::before,
+.tizen-tv .profile-card.is-activating .profile-avatar-ring::after {
+  border-color: var(--focus-color);
+  box-shadow: 0 0 0 3px rgba(var(--focus-color-rgb-legacy), 0.35);
+}
+
+.tizen-tv .profile-avatar,
+.tizen-tv .profile-card.focused .profile-avatar {
+  width: 204px;
+  height: 204px;
+  font-size: 82px;
+  transform: translateY(0) scale(0.941176);
+  transition:
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 210ms ease;
+}
+
+.tizen-tv .profile-grid-compact .profile-avatar,
+.tizen-tv .profile-grid-compact .profile-card.focused .profile-avatar {
+  width: 156px;
+  height: 156px;
+  font-size: 62px;
+  transform: translateY(0) scale(0.935897);
+}
+
+.tizen-tv .profile-card.focused .profile-avatar {
+  transform: translateY(8px) scale(1);
+}
+
+.tizen-tv .profile-grid-compact .profile-card.focused .profile-avatar {
+  transform: translateY(6px) scale(1);
+}
+
+/* The add card's plus keeps its size: only its centre follows the ring. */
+.tizen-tv .profile-avatar.profile-avatar-add,
+.tizen-tv .profile-grid-compact .profile-avatar.profile-avatar-add {
+  transform: translateY(0);
+  transition:
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tizen-tv .profile-card.focused .profile-avatar.profile-avatar-add {
+  transform: translateY(8px);
+}
+
+.tizen-tv .profile-grid-compact .profile-card.focused .profile-avatar.profile-avatar-add {
+  transform: translateY(6px);
+}
+
+/* The focused card is scaled about its centre, which the larger ring used to
+   move down by half the growth. */
+.tizen-tv .profile-card.focused {
+  transform-origin: 50% calc(50% + 8px);
+}
+
+.tizen-tv .profile-grid-compact .profile-card.focused {
+  transform-origin: 50% calc(50% + 6px);
+}
+
+.tizen-tv .profile-name {
+  transition:
+    color 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tizen-tv .profile-badge,
+.tizen-tv .profile-primary-dot {
+  transition: transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tizen-tv .profile-card.focused .profile-name,
+.tizen-tv .profile-card.focused .profile-badge {
+  transform: translateY(16px);
+}
+
+.tizen-tv .profile-grid-compact .profile-card.focused .profile-name,
+.tizen-tv .profile-grid-compact .profile-card.focused .profile-badge {
+  transform: translateY(12px);
+}
+
+/* The dot hangs off the ring's corner: the larger, thicker ring moved it. */
+.tizen-tv .profile-card.focused .profile-primary-dot {
+  transform: translate(4px, 12px);
+}
+
+.tizen-tv .profile-grid-compact .profile-card.focused .profile-primary-dot {
+  transform: translate(2px, 8px);
+}
+
+@media (max-width: 1280px), (max-height: 820px) {
+  .tizen-tv .profile-card.focused {
+    transform-origin: 50% calc(50% + 7px);
+  }
+
+  .tizen-tv .profile-grid-compact .profile-card.focused {
+    transform-origin: 50% calc(50% + 4px);
+  }
+
+  .tizen-tv .profile-card.focused .profile-avatar-ring {
+    width: 198px;
+    height: 198px;
+  }
+
+  .tizen-tv .profile-grid-compact .profile-card.focused .profile-avatar-ring {
+    width: 112px;
+    height: 112px;
+  }
+
+  .tizen-tv .profile-avatar-ring::after {
+    left: -9px;
+    width: 212px;
+    height: 212px;
+    transform: scale(0.933962);
+  }
+
+  .tizen-tv .profile-grid-compact .profile-avatar-ring::after {
+    left: -6px;
+    width: 120px;
+    height: 120px;
+    transform: scale(0.933333);
+  }
+
+  .tizen-tv .profile-avatar,
+  .tizen-tv .profile-card.focused .profile-avatar {
+    width: 178px;
+    height: 178px;
+    font-size: 72px;
+    transform: translateY(0) scale(0.938202);
+  }
+
+  .tizen-tv .profile-grid-compact .profile-avatar,
+  .tizen-tv .profile-grid-compact .profile-card.focused .profile-avatar {
+    width: 100px;
+    height: 100px;
+    font-size: 40px;
+    transform: translateY(0) scale(0.94);
+  }
+
+  .tizen-tv .profile-card.focused .profile-avatar {
+    transform: translateY(7px) scale(1);
+  }
+
+  .tizen-tv .profile-grid-compact .profile-card.focused .profile-avatar {
+    transform: translateY(4px) scale(1);
+  }
+
+  .tizen-tv .profile-card.focused .profile-avatar.profile-avatar-add {
+    transform: translateY(7px);
+  }
+
+  .tizen-tv .profile-grid-compact .profile-card.focused .profile-avatar.profile-avatar-add {
+    transform: translateY(4px);
+  }
+
+  .tizen-tv .profile-card.focused .profile-name,
+  .tizen-tv .profile-card.focused .profile-badge {
+    transform: translateY(14px);
+  }
+
+  .tizen-tv .profile-grid-compact .profile-card.focused .profile-name,
+  .tizen-tv .profile-grid-compact .profile-card.focused .profile-badge {
+    transform: translateY(8px);
+  }
+
+  .tizen-tv .profile-card.focused .profile-primary-dot {
+    transform: translate(3px, 10px);
+  }
+
+  .tizen-tv .profile-grid-compact .profile-card.focused .profile-primary-dot {
+    transform: translate(0, 4px);
+  }
+}
+
 .profile-editor-backdrop,
 .profile-dialog-backdrop {
   position: fixed;
