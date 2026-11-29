@@ -205,10 +205,27 @@ export {
   pushProfileSettingsUnlocked
 };
 
+const HOME_INPUT_FEATURES = [
+  "theme_settings",
+  "layout_settings",
+  "experience_settings",
+  "trailer_settings",
+  "tmdb_settings",
+  "mdblist_settings",
+  "trakt_settings",
+  "stream_badge_settings"
+];
+
 export const ProfileSettingsSyncService = {
   ...createProfileSettingsSyncServiceMethods01(),
   getHomeInputSignature(profileId = null) {
-    const comparableFeatures = buildComparableFeaturesFromLocal(resolveProfileId(profileId));
+    // Only what Home is built from; the player, debrid, plugin and other
+    // settings were exported on every call too (before and after each
+    // startup pull), for nothing.
+    const comparableFeatures = buildComparableFeaturesFromLocal(
+      resolveProfileId(profileId),
+      HOME_INPUT_FEATURES
+    );
     return stableStringify({
       theme: comparableFeatures.theme_settings,
       layout: comparableFeatures.layout_settings,
