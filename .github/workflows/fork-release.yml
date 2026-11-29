@@ -130,7 +130,7 @@ jobs:
               [ -n "$FORK_LINES" ] || echo "## Changes"
               echo "- Changes from NuvioTVSmart upstream"
             fi
-          } > release-notes.md
+          } > "$RUNNER_TEMP/release-notes.md"
           git commit -am "chore(release): $VERSION"
           # The tag records each topic's fingerprint for the next release.
           { echo "Fork release $VERSION"; echo; sort "$RUNNER_TEMP/topics"; } > "$RUNNER_TEMP/tag-message"
@@ -150,4 +150,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: gh release create "$VERSION" "NuvioTV-Tizen-$VERSION.wgt" --title "$VERSION" --notes-file release-notes.md --target fork
+        run: gh release create "$VERSION" "NuvioTV-Tizen-$VERSION.wgt" --title "$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" --target fork
