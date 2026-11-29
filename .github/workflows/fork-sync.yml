@@ -18,6 +18,11 @@ concurrency:
   group: fork-sync
   cancel-in-progress: false
 
+# gh prefers a remote named upstream as its default repository; every gh call
+# here is about the fork.
+env:
+  GH_REPO: ${{ github.repository }}
+
 jobs:
   sync:
     runs-on: ubuntu-latest
