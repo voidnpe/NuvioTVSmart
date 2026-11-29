@@ -239,6 +239,14 @@ function createUpdater(options) {
       setStep("failed", "PLAN_MISSING");
       return;
     }
+    // The plan is built into this package and stays after it succeeded: run
+    // again (a second start of this service), it would find the staged
+    // package gone and overwrite the good result with a failure.
+    var done = readJson(paths.result);
+    if (done && done.ok === true && done.planId === plan.planId) {
+      setStep("done");
+      return;
+    }
     running = true;
     current = plan;
     state.tag = plan.tag;
@@ -329,16 +337,26 @@ function createUpdater(options) {
 var updater = null;
 var server = null;
 
-function start() {
-  if (!updater) updater = createUpdater();
-  if (!server) {
-    server = http.createServer(updater.handle);
-    server.on("error", function () {
-      server = null;
-    });
-    server.listen(PORT);
+// Only the instance that holds the port runs the plan. The page may start
+// the service more than once (Tizen 9 acknowledges a start that has not
+// run yet, so the next method is tried), and two instances must never
+// install at the same time.
+// options (tests only): { updater, port }
+function start(options) {
+  var settings = options || {};
+  if (!updater) updater = settings.updater || createUpdater();
+  if (server) {
+    updater.run();
+    return;
   }
-  updater.run();
+  server = http.createServer(updater.handle);
+  server.on("error", function () {
+    // Another instance holds the port, and the plan.
+    server = null;
+  });
+  server.listen(settings.port === undefined ? PORT : settings.port, function () {
+    updater.run();
+  });
 }
 
 function stop() {
@@ -347,6 +365,9 @@ function stop() {
 }
 
 module.exports.createUpdater = createUpdater;
-module.exports.onStart = start;
+module.exports.onStart = function () {
+  start();
+};
+module.exports.start = start;
 module.exports.onStop = stop;
 module.exports.onExit = stop;
