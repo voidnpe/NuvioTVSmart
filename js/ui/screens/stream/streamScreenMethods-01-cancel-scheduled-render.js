@@ -253,7 +253,7 @@ export function createStreamScreenMethods01() {
         this.streamVirtualMeasureFrame = setTimeout(run, 0);
       }
     },
-    observeStreamVirtualRows(windowNode) {
+    observeStreamVirtualRows(windowNode, observed = null) {
       if (typeof ResizeObserver !== "function" || !windowNode) {
         return;
       }
@@ -262,9 +262,15 @@ export function createStreamScreenMethods01() {
           this.requestStreamVirtualMeasure();
         });
       }
-      this.streamVirtualResizeObserver.disconnect();
+      // Rows kept from the previous window (observed.from..to) are still observed.
+      if (!observed) {
+        this.streamVirtualResizeObserver.disconnect();
+      }
       windowNode.querySelectorAll(".stream-route-card-row[data-stream-row]").forEach((row) => {
-        this.streamVirtualResizeObserver.observe(row);
+        const index = Number(row.dataset.streamRow);
+        if (!observed || index < observed.from || index > observed.to) {
+          this.streamVirtualResizeObserver.observe(row);
+        }
       });
     },
     getMountedStreamVirtualRow(index) {
@@ -290,6 +296,7 @@ export function createStreamScreenMethods01() {
         return false;
       }
       const streams = this.getFilteredStreams();
+      const sameStreams = this.streamVirtualItems === streams;
       this.streamVirtualItems = streams;
       const model = this.getStreamVirtualModel(streams);
       const previousScrollTop = this.getListScrollTop(list);
@@ -316,16 +323,46 @@ export function createStreamScreenMethods01() {
       const streamBadgesEnabled = DebridSettingsStore.get().streamBadgesEnabled !== false;
       const badgeSettings = StreamBadgeSettingsStore.snapshot();
       this.streamListDomChanged = true;
-      windowNode.innerHTML = Array.from({ length: Math.max(0, virtualWindow.end - virtualWindow.start + 1) }, (_, offset) => {
-        const index = virtualWindow.start + offset;
-        return this.renderStreamCard(streams[index], index, streamBadgesEnabled, badgeSettings, {
-          streamKey: model.keys[index],
-          virtualized: true,
-          virtualRowGap: model.rowGap,
-          virtualLast: index === streams.length - 1,
-          previousStream: streams[index - 1] || null
+      const renderRows = (from, to) =>
+        Array.from({ length: Math.max(0, to - from + 1) }, (_, offset) => {
+          const index = from + offset;
+          return this.renderStreamCard(streams[index], index, streamBadgesEnabled, badgeSettings, {
+            streamKey: model.keys[index],
+            virtualized: true,
+            virtualRowGap: model.rowGap,
+            virtualLast: index === streams.length - 1,
+            previousStream: streams[index - 1] || null
+          });
+        }).join("");
+      // A D-pad step moves the window by a card or two. Writing the whole
+      // window parsed, laid out and repainted a dozen cards per step; the
+      // cards still inside it are the same streams at the same rows (same
+      // list, same keys), so only the rows that enter are written and the
+      // rows that leave are removed. A forced sync (new heights, a jump to an
+      // unmounted row) or any other list writes the window whole.
+      const rows = windowNode.children;
+      const keepFrom = previousWindow ? Math.max(previousWindow.start, virtualWindow.start) : 0;
+      const keepTo = previousWindow ? Math.min(previousWindow.end, virtualWindow.end) : -1;
+      const keepsRows =
+        !force &&
+        sameStreams &&
+        keepFrom <= keepTo &&
+        rows.length === previousWindow.end - previousWindow.start + 1 &&
+        rows[0].dataset.streamRow === String(previousWindow.start) &&
+        rows[rows.length - 1].dataset.streamRow === String(previousWindow.end);
+      if (keepsRows) {
+        Array.from(rows).forEach((row) => {
+          const index = Number(row.dataset.streamRow);
+          if (index < keepFrom || index > keepTo) {
+            this.streamVirtualResizeObserver?.unobserve(row);
+            row.remove();
+          }
         });
-      }).join("");
+        windowNode.insertAdjacentHTML("afterbegin", renderRows(virtualWindow.start, keepFrom - 1));
+        windowNode.insertAdjacentHTML("beforeend", renderRows(keepTo + 1, virtualWindow.end));
+      } else {
+        windowNode.innerHTML = renderRows(virtualWindow.start, virtualWindow.end);
+      }
       const topSpacer = track.querySelector('[data-stream-virtual-spacer="top"]');
       const bottomSpacer = track.querySelector('[data-stream-virtual-spacer="bottom"]');
       if (topSpacer) {
@@ -343,7 +380,7 @@ export function createStreamScreenMethods01() {
       ScreenUtils.indexFocusables(this.container, ".focusable:not([hidden])");
       this.hydrateVisibleStreamBadges();
       this.bindAddonLogoFallbacks();
-      this.observeStreamVirtualRows(windowNode);
+      this.observeStreamVirtualRows(windowNode, keepsRows ? { from: keepFrom, to: keepTo } : null);
       this.requestStreamVirtualMeasure();
 
       if (restoreFocusedAction) {
