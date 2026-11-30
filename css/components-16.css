@@ -378,6 +378,14 @@
   opacity: 0;
 }
 
+/* Tizen rasterizes in software. The hero logo fades in with each focused
+   title; without a layer of its own the fade made a layer for the logo and
+   dropped it again on every change (a layer birth per key). Kept as a layer
+   while Home is shown, a new logo is only redrawn. */
+.tizen-tv .home-screen-shell.home-layout-modern .home-hero-logo {
+  will-change: opacity;
+}
+
 .home-screen-shell.home-layout-modern .home-hero-title-text {
   max-width: min(100%, var(--modern-hero-title-max-width));
   font-size: var(--modern-hero-title-size);
