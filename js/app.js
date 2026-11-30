@@ -33,6 +33,7 @@ import { PluginServiceClient } from "./platform/pluginServiceClient.js";
 import { getTvRuntimePerformanceProfile } from "./platform/tvRuntimePerformance.js";
 import {
   createFramePaceMonitor,
+  readMeasuredTvVerdict,
   storeMeasuredTvTier,
   TV_FRAME_PACE_POLICY
 } from "./platform/tvAdaptiveTier.js";
@@ -308,6 +309,12 @@ function watchTvFramePace() {
   if (!profile.isTvRuntime || profile.isPerformanceConstrained) {
     return;
   }
+  // Watching costs a requestAnimationFrame loop after each key, which makes
+  // every frame a main-thread frame: once this build has a verdict on this TV
+  // it is not watched again.
+  if (readMeasuredTvVerdict(APP_VERSION)) {
+    return;
+  }
   const FAST_BURST_KEY_GAP_MS = 380;
   const FAST_BURST_SUPPRESS_MS = 450;
   let lastHomeKeyAt = 0;
@@ -341,6 +348,10 @@ function watchTvFramePace() {
       console.warn(
         `TV measured slow (${Math.round(lostMs)} ms lost per key): constrained profile from the next launch`
       );
+    },
+    onFast: (lostMs) => {
+      detachListener();
+      storeMeasuredTvTier({ tier: "full", appVersion: APP_VERSION, lostMs });
     }
   });
   // Readable from the remote inspector when a set's tier is in question.
