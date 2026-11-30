@@ -122,3 +122,19 @@ test("a second route return replaces the pending settle timer", async () => {
   assert.equal(calls.continueWatching, 1);
   assert.equal(calls.catalogs, 1);
 });
+
+test("D-pad presses after Back hold the refresh until a pause", async () => {
+  const { screen, calls } = buildScreen();
+  screen.lastHomeInputAt = Date.now();
+  const pending = screen.refreshHomeAfterRouteReturn();
+  // Keys every 100 ms for 400 ms: the refresh does not start between them.
+  for (let key = 0; key < 4; key += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    screen.lastHomeInputAt = Date.now();
+    assert.equal(calls.signature, 0, `no refresh while keys come (${key})`);
+  }
+  const lastKeyAt = screen.lastHomeInputAt;
+  await pending;
+  assert.equal(calls.signature, 1);
+  assert.ok(Date.now() - lastKeyAt >= 590, "it waited for the pause after the last key");
+});

@@ -83,6 +83,11 @@ function mergeHomeCatalogRefreshRow(currentRow, freshRow, { rowHasFocus = false,
   };
 }
 
+// A Home return's refresh waits for this long without a key after Back,
+// but no longer than the cap (see refreshHomeAfterRouteReturn).
+const ROUTE_RETURN_REFRESH_QUIET_MS = 600;
+const ROUTE_RETURN_REFRESH_MAX_DEFER_MS = 4000;
+
 export function createHomeScreenMethods04() {
   const {
     Router,
@@ -516,14 +521,27 @@ export function createHomeScreenMethods04() {
         clearTimeout(this.homeRouteReturnRefreshTimer);
         this.homeRouteReturnRefreshTimer = null;
       }
-      await new Promise((resolve) => {
-        this.homeRouteReturnRefreshTimer = setTimeout(() => {
-          this.homeRouteReturnRefreshTimer = null;
-          resolve();
-        }, HOME_ROUTE_RETURN_SETTLE_MS);
-      });
-      if (token !== this.homeLoadToken || Router.getCurrent() !== "home") {
-        return false;
+      const wait = (ms) =>
+        new Promise((resolve) => {
+          this.homeRouteReturnRefreshTimer = setTimeout(() => {
+            this.homeRouteReturnRefreshTimer = null;
+            resolve();
+          }, ms);
+        });
+      await wait(HOME_ROUTE_RETURN_SETTLE_MS);
+      // The refresh is one long task on a TV (signatures, Continue Watching,
+      // watched state). While the D-pad is in use after Back it waits for a
+      // pause, for a few seconds at most, so it does not hold the next key.
+      const deadline = Date.now() + ROUTE_RETURN_REFRESH_MAX_DEFER_MS;
+      for (;;) {
+        if (token !== this.homeLoadToken || Router.getCurrent() !== "home") {
+          return false;
+        }
+        const quietFor = Date.now() - Number(this.lastHomeInputAt || 0);
+        if (quietFor >= ROUTE_RETURN_REFRESH_QUIET_MS || Date.now() >= deadline) {
+          break;
+        }
+        await wait(Math.min(ROUTE_RETURN_REFRESH_QUIET_MS - quietFor, Math.max(1, deadline - Date.now())));
       }
       // Android retains Home's rows on resume. Rebuild only for changed inputs
       // or an interrupted catalog load; otherwise reconcile watch state and
