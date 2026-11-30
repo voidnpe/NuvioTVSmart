@@ -4,12 +4,14 @@
 // they can be exercised without a TV DOM or a browser-specific observer API.
 
 // A list is windowed from its first render once it is longer than about two
-// screens of cards, and a window mounts a dozen. Every write of the list (a
-// late source, a chip move) parses and lays out what is mounted; on a TV
-// that rasterizes in software and lays out on a slow core, a hundred eager
-// cards or a twenty-card window cost several frames per key.
+// screens of cards. Every write of the list (a late source, a chip move)
+// parses and lays out what is mounted; on a TV that rasterizes in software
+// and lays out on a slow core, a hundred eager cards or a twenty-card window
+// cost several frames per key. The window is the pixel overscan around the
+// viewport (two to three cards on each side, so the next card is always
+// mounted) and at least six cards, about two screens.
 export const STREAM_VIRTUALIZATION_THRESHOLD = 12;
-export const STREAM_VIRTUALIZATION_MIN_WINDOW = 12;
+export const STREAM_VIRTUALIZATION_MIN_WINDOW = 6;
 export const STREAM_VIRTUALIZATION_OVERSCAN_PX = 720;
 export const STREAM_VIRTUALIZATION_DEFAULT_ROW_EXTENT = 232;
 
