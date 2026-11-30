@@ -235,6 +235,7 @@ export function createStreamScreenMethods06() {
       return Number(listNode.scrollTop || 0);
     },
     updateManualListScrollTransform(listNode, scrollTop) {
+      this.streamListDomChanged = true;
       if (!listNode) {
         return;
       }
