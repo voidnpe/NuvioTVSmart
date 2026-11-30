@@ -307,3 +307,45 @@ test("windowed Stream list leaves filter focus alone when late results arrive", 
 
   assert.deepEqual(screen.focusState, { zone: "filter", index: 1 });
 });
+
+test("a chip move back to a source puts its cards back instead of parsing them", () => {
+  const container = mountedContainer();
+  // The list node keeps the parsed cards as child nodes.
+  const { list } = container;
+  let parsed = 0;
+  let html = "";
+  Object.defineProperty(list, "innerHTML", {
+    get: () => html,
+    set(value) {
+      container.writes.push("list");
+      html = value;
+      parsed += 1;
+      list.childNodes = [{ markup: value }];
+    }
+  });
+  list.childNodes = [];
+  list.querySelectorAll = () => [];
+  list.replaceChildren = (...nodes) => {
+    container.writes.push("list-kept");
+    list.childNodes = nodes;
+    html = nodes[0]?.markup || "";
+  };
+  const screen = createScreen({ zone: "filter", index: 1 });
+  screen.container = container;
+  const [a, b, c] = ["A", "B", "C"].map(stream);
+  renderWith(screen, [c]); // the route, written whole
+  renderWith(screen, [c]);
+  renderWith(screen, [a, b]); // a source
+  const firstCards = list.childNodes;
+  renderWith(screen, [c]); // the next source
+  renderWith(screen, [a, b]); // and back
+  assert.equal(list.childNodes[0], firstCards[0], "the same card nodes");
+  assert.equal(container.writes.at(-1), "list-kept");
+  assert.equal(parsed, 2, "each list parsed once");
+
+  // After a virtual window rebind the list is no longer what its markup made.
+  screen.streamListDomChanged = true;
+  renderWith(screen, [c]);
+  renderWith(screen, [a, b]);
+  assert.equal(container.writes.at(-1), "list", "a changed list is not kept");
+});

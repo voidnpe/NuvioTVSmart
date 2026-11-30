@@ -1,6 +1,10 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
 import { bindCachedBadgeImages } from "../../../core/media/cachedBadgeImages.js";
+import { stopStreamBadgeMarquee } from "./streamBadgeMarquee.js";
+
+// Source lists kept for a return by chip (writeStreamListBody).
+const STREAM_LIST_DOM_CACHE_LIMIT = 6;
 
 // Stand-ins for the parts of the route that a late source or a chip move
 // changes: the shell's class (loading, stable), the chip track and the list.
@@ -233,7 +237,7 @@ export function createStreamScreenMethods09() {
             chipTrack.scrollLeft = 0;
           }
           if (list && (!domMatchesParts || previousParts.body !== body)) {
-            list.innerHTML = body;
+            this.writeStreamListBody(list, body, domMatchesParts ? previousParts.body : null);
           }
         } else {
           this.container.innerHTML = nextMarkup;
@@ -275,6 +279,38 @@ export function createStreamScreenMethods09() {
       }
       this.streamVirtualFocusReset = false;
       this.hasRenderedStreamRouteShell = true;
+    },
+    // A chip move writes the list window of the next source, and moving back
+    // writes the previous one again: parsing a dozen cards per key. The list's
+    // nodes are kept per exact markup (a few sources), so a return to a source
+    // puts its cards back instead. Only a list that is still exactly what that
+    // markup produced is kept: an in-place filter or a virtual window rebind
+    // changes it (renderedMarkup reset, streamListDomChanged).
+    writeStreamListBody(list, body, previousBody) {
+      if (!(this.streamListDomCache instanceof Map)) {
+        this.streamListDomCache = new Map();
+      }
+      const cache = this.streamListDomCache;
+      if (previousBody != null && !this.streamListDomChanged && list.childNodes?.length) {
+        // Leave nothing focused or animating in the kept cards.
+        list.querySelectorAll?.(".focused")?.forEach((node) => {
+          stopStreamBadgeMarquee(node.closest?.(".stream-route-card-row"));
+          node.classList.remove("focused");
+        });
+        cache.delete(previousBody);
+        cache.set(previousBody, Array.from(list.childNodes));
+        while (cache.size > STREAM_LIST_DOM_CACHE_LIMIT) {
+          cache.delete(cache.keys().next().value);
+        }
+      }
+      const kept = cache.get(body);
+      if (kept) {
+        cache.delete(body);
+        list.replaceChildren(...kept);
+      } else {
+        list.innerHTML = body;
+      }
+      this.streamListDomChanged = false;
     },
     bindListScrollState() {
       const list = this.container?.querySelector(".stream-route-list");
