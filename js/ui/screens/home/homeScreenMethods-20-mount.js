@@ -2,6 +2,32 @@ import { nextShuffleVisit } from "../../../core/player/episodeShuffle.js";
 import * as internals from "./homeScreenContext.js";
 import { HOME_FIRST_ROWS_BELOW_FOCUS } from "./homeFirstSeconds.js";
 
+// What the watched-title projection depends on in the watched items: which
+// titles and episodes, and when (a re-watch or a remote sync changes it).
+const WATCHED_PROJECTION_MAX_AGE_MS = 10 * 60 * 1000;
+
+// The catalog fields the pass reads: a title's type and id, and for a series
+// its other ids (matching and metadata lookups) and its own episode list.
+function buildCatalogSignature(items) {
+  let signature = String(items.length);
+  for (const item of items) {
+    signature += `|${item?.type ?? item?.apiType ?? ""}:${item?.id ?? item?.contentId ?? ""}`;
+    if (/series|tv|anime|show/i.test(String(item?.type ?? item?.apiType ?? ""))) {
+      const ids = item.ids || item.externalIds || item.external_ids || {};
+      signature += `,${item.imdbId ?? item.imdb_id ?? ids.imdb ?? ""},${item.tmdbId ?? item.tmdb_id ?? ids.tmdb ?? ""},${item.traktId ?? item.trakt_id ?? ids.trakt ?? ""},${item.tvdbId ?? item.tvdb_id ?? ids.tvdb ?? ""},${Array.isArray(item.videos) ? item.videos.length : ""}`;
+    }
+  }
+  return signature;
+}
+
+function buildWatchedItemsSignature(items) {
+  let signature = String(items.length);
+  for (const item of items) {
+    signature += `|${item?.contentId ?? item?.id ?? ""},${item?.contentType ?? item?.type ?? ""},${item?.season ?? ""},${item?.episode ?? ""},${item?.watchedAt ?? ""}`;
+  }
+  return signature;
+}
+
 export function createHomeScreenMethods20() {
   const {
     Router,
@@ -301,19 +327,70 @@ export function createHomeScreenMethods20() {
       const requestId = Number(this.watchedTitleProjectionRequestId || 0) + 1;
       this.watchedTitleProjectionRequestId = requestId;
       const baseWatchedItems = this.watchedItems;
-      const catalogItems = (this.rows || []).flatMap((row) => (Array.isArray(row?.result?.data?.items) ? row.result.data.items : []));
+      const catalogLists = (this.rows || []).map((row) => (Array.isArray(row?.result?.data?.items) ? row.result.data.items : null));
+      const catalogItems = catalogLists.flatMap((items) => items || []);
       if (!catalogItems.length || !Array.isArray(this.watchedItems)) {
         return;
       }
-      const projectedItems = await watchedTitleStateRepository
-        .getTitleWatchedItems(catalogItems, {
-          baseWatchedItems,
-          limit: 2000
-        })
-        .catch((error) => {
-          console.warn("Home watched title projection failed", error);
-          return baseWatchedItems;
-        });
+      // A Home return re-reads the watched items and the catalogs and asks
+      // again. The pass runs over every catalog item (about 0.6 s on a TV, in
+      // one task right when the first D-pad presses after Back arrive), so
+      // when the catalog titles and the watched items are what the last pass
+      // saw, its result stands, as Android refreshes the badges only on a
+      // change. Titles, not row objects: a refreshed catalog page with the
+      // same titles is a new array.
+      const last = this.lastWatchedTitleProjection;
+      const inputsKey = watchedTitleStateRepository.getProjectionInputsKey?.() ?? "";
+      // The same row arrays need no signature (thousands of titles).
+      const sameLists = Boolean(
+        last && last.catalogLists.length === catalogLists.length && last.catalogLists.every((items, index) => items === catalogLists[index])
+      );
+      const catalogSignature = sameLists ? last.catalogSignature : buildCatalogSignature(catalogItems);
+      const watchedSignature =
+        last && baseWatchedItems === last.projectedItems ? last.projectedSignature : buildWatchedItemsSignature(baseWatchedItems);
+      // A request made after a pass may hand back that pass's own result
+      // (the base items plus its "fully watched" markers): also unchanged.
+      // The pass also reads Trakt's watched shows and each series' released
+      // episodes, which change without the inputs above: it runs again at
+      // least every ten minutes.
+      const unchangedInputs = Boolean(
+        last &&
+        Date.now() - last.at < WATCHED_PROJECTION_MAX_AGE_MS &&
+        last.inputsKey === inputsKey &&
+        (last.watchedSignature === watchedSignature || last.projectedSignature === watchedSignature) &&
+        last.catalogSignature === catalogSignature
+      );
+      if (unchangedInputs && !sameLists) {
+        last.catalogLists = catalogLists;
+      }
+      let projected = true;
+      // Only a full pass is kept: one whose Trakt or metadata requests failed
+      // or timed out runs again on the next request.
+      const report = { complete: true };
+      const projectedItems = unchangedInputs
+        ? last.projectedItems
+        : await watchedTitleStateRepository
+            .getTitleWatchedItems(catalogItems, {
+              baseWatchedItems,
+              limit: 2000,
+              report
+            })
+            .catch((error) => {
+              console.warn("Home watched title projection failed", error);
+              projected = false;
+              return baseWatchedItems;
+            });
+      if (!unchangedInputs && projected && report.complete && Array.isArray(projectedItems)) {
+        this.lastWatchedTitleProjection = {
+          at: Date.now(),
+          inputsKey,
+          catalogLists,
+          catalogSignature,
+          watchedSignature,
+          projectedSignature: buildWatchedItemsSignature(projectedItems),
+          projectedItems
+        };
+      }
       if (
         token !== this.homeLoadToken ||
         requestId !== this.watchedTitleProjectionRequestId ||
