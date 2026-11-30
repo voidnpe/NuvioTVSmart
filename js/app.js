@@ -34,6 +34,7 @@ import { getTvRuntimePerformanceProfile } from "./platform/tvRuntimePerformance.
 import {
   createFramePaceMonitor,
   readMeasuredTvVerdict,
+  readStoredTvVerdict,
   storeMeasuredTvTier,
   TV_FRAME_PACE_POLICY
 } from "./platform/tvAdaptiveTier.js";
@@ -352,6 +353,20 @@ function watchTvFramePace() {
     onFast: (lostMs) => {
       detachListener();
       storeMeasuredTvTier({ tier: "full", appVersion: APP_VERSION, lostMs });
+    },
+    onUndecided: () => {
+      detachListener();
+      // Keys came too quickly to measure one window. What an earlier build
+      // measured on this TV stays in force for this one; with nothing
+      // measured yet, the next launch watches again.
+      const previous = readStoredTvVerdict();
+      if (previous) {
+        storeMeasuredTvTier({
+          tier: previous.tier,
+          appVersion: APP_VERSION,
+          lostMs: previous.lostMs
+        });
+      }
     }
   });
   // Readable from the remote inspector when a set's tier is in question.
