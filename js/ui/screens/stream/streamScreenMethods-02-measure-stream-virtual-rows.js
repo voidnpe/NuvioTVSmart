@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
+import { normalizeTmdbBackdropUrl } from "../../../core/tmdb/tmdbImageUrl.js";
 
 export function createStreamScreenMethods02() {
   const {
@@ -223,8 +224,11 @@ export function createStreamScreenMethods02() {
         });
       }, 0);
     },
+    // Shown dimmed behind the list, and passed on to the player: TMDB's w1280,
+    // as Details shows it, instead of the original (often 4K, decoded to tens
+    // of megabytes, and downloaded once here and once more in the player).
     getBackdropUrl() {
-      return this.params?.backdrop || this.params?.landscapePoster || this.params?.poster || "";
+      return normalizeTmdbBackdropUrl(this.params?.backdrop || this.params?.landscapePoster || this.params?.poster || "");
     },
     getRouteStateKey(params = {}) {
       const itemType = normalizeType(params?.itemType);
