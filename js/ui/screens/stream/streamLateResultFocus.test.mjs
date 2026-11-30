@@ -162,12 +162,18 @@ function mountedContainer() {
       }
     };
   };
-  const shell = {};
+  const backdrop = { style: { transition: "" } };
+  const shell = {
+    className: "",
+    querySelector: (selector) => (selector === ".stream-route-backdrop" ? backdrop : null)
+  };
   const chipTrack = node("chips");
   const list = node("list");
   let routeHtml = "";
   return {
     writes,
+    shell,
+    backdrop,
     chipTrack,
     list,
     get innerHTML() {
@@ -196,9 +202,10 @@ test("a late source rewrites the list, not the whole route", () => {
   let chips = '<button class="stream-route-chip">All</button>';
   screen.buildSourceChipMarkup = () => chips;
   renderWith(screen, [a, b]);
-  // The second render marks the shell stable (no entrance animation): whole.
+  // The second render marks the shell stable (no entrance animation).
   renderWith(screen, [a, b]);
-  assert.deepEqual(container.writes, ["route", "route"]);
+  assert.deepEqual(container.writes, ["route"]);
+  assert.equal(container.shell.className, "stream-route-shell stable");
   container.writes.length = 0;
 
   renderWith(screen, [c, a, b]);
@@ -215,11 +222,29 @@ test("a late source rewrites the list, not the whole route", () => {
   renderWith(screen, [c, a, b]);
   assert.equal(container.writes.length, 2, "unchanged markup writes nothing");
 
+  // In-place filter changes reset renderedMarkup: both parts are written again.
   screen.renderedMarkup = null;
-  renderWith(screen, [a, c, b]);
-  assert.equal(container.writes.at(-1), "route", "a reset render is written whole");
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes.slice(2), ["chips", "list"], "the shell stays");
 
+  container.writes.length = 0;
   screen.hasPendingSourceLoads = () => true;
-  renderWith(screen, [a, c, b, stream("D")]);
-  assert.equal(container.writes.at(-1), "route", "a change outside the list is written whole");
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, [], "the loading class changes in place");
+  assert.equal(container.shell.className, "stream-route-shell stable is-loading");
+  assert.equal(container.backdrop.style.transition, "", "the backdrop keeps its own transition");
+
+  screen.getHeaderMeta = () => ({
+    isSeries: false,
+    title: "Demo",
+    resumeLabel: "Resume from 10:00"
+  });
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, ["route"], "a change outside the parts is written whole");
+
+  // As after cleanup and mount.
+  screen.renderedMarkup = null;
+  screen.renderedStreamParts = null;
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, ["route", "route"], "a new visit is written whole");
 });
