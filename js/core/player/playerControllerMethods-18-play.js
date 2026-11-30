@@ -61,7 +61,8 @@ export function createPlayerControllerMethods18() {
         streamIdentity = null,
         cloudSessionToken = null,
         preserveTrackSelections = false,
-        forceLocalProxy = false
+        forceLocalProxy = false,
+        startPositionSeconds = 0
       } = {}
     ) {
       this.cancelProxyRedirectObservation?.();
@@ -113,6 +114,9 @@ export function createPlayerControllerMethods18() {
         this.currentEpisodeTitle = episodeTitle || null;
         this.currentStreamIdentity = streamIdentity || null;
         this.currentPlaybackUrl = requestedUrl;
+        // Where a resumed play starts; hls.js loads from there instead of from
+        // the beginning followed by a seek (buildHlsConfig).
+        this.requestedStartPositionSeconds = Math.max(0, Number(startPositionSeconds) || 0);
         this.currentPlaybackHeaders = { ...(requestHeaders || {}) };
         this.currentClearKeys = normalizeClearKeys(clearKeys);
         if (this.currentClearKeys) {
