@@ -62,8 +62,6 @@ export function createStreamScreenMethods09() {
       } else {
         this.streamVirtualPendingAnchor = null;
       }
-      // Rebuilt markup means the memoised filtered-stream list may be stale.
-      this._filteredStreamsCache = null;
       const { isSeries, title, subtitle, episodeLabel, detailLine, resumeLabel } = this.getHeaderMeta();
       const backdrop = this.getBackdropUrl();
       const safeBackdrop = backdrop ? escapeHtml(String(backdrop).replace(/'/g, "%27")) : "";
