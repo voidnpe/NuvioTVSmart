@@ -280,6 +280,7 @@ export function initializePlayerMountState(params, initialStreamUrl) {
   this.skipIntervals = [];
   this.chapterSkipIntervalsLoaded = false;
   this.chapterSkipIntervalsRetryAt = 0;
+  this.chapterProbeTimeouts = 0;
   this.chaptersRequestToken = 0;
   this.chaptersFetchInFlight = false;
   this.skipIntroApiIntervals = [];
@@ -408,5 +409,8 @@ export function initializePlayerMountState(params, initialStreamUrl) {
   this.hdrPlaybackFirstCheckedAt = 0;
   this.hdrPlaybackCheckedAt = 0;
   this.currentPlaybackIsHdr = undefined;
+  this.hdrDimApplied = false;
+  this.hdrAwaitingStreamStart = false;
+  this.hdrAwaitingStreamStartToken = 0;
   this.hdrPresentationSignature = "";
 }

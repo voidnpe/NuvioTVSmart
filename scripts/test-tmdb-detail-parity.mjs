@@ -62,7 +62,7 @@ async function setup() {
         setup(b) {
           b.onLoad({ filter: /detailEpisodeShuffle\.js$/ }, () => ({
             contents:
-              "export const detailShuffleSettings = () => ({}); export const selectDetailShuffle = () => null; export const detailShuffleResume = () => null;",
+              "export const detailShuffleSettings = () => ({}); export const canShuffleDetailEpisodes = () => false; export const selectDetailShuffle = () => null; export const detailShuffleResume = () => null;",
             loader: "js"
           }));
           b.onLoad(
@@ -406,6 +406,57 @@ test("special episodes and per-field opt-outs preserve addon data", async () => 
   api.fixtures.settings.useEpisodes = false;
   const disabled = await api.createMetaDetailsScreenMethods06().enrichMeta.call({}, meta);
   assert.equal(disabled.videos, meta.videos);
+});
+
+test("season posters load with episodes off without applying episode fields", async () => {
+  const api = await setup();
+  const meta = {
+    id: "7",
+    type: "series",
+    name: "Addon",
+    videos: [{ season: 1, episode: 1, title: "Addon title" }]
+  };
+  Object.assign(api.fixtures.settings, { useEpisodes: false, useSeasonPosters: true });
+  api.fixtures.respond = async (url) =>
+    url.pathname.endsWith("/season/1")
+      ? { poster_path: "/season1.jpg", episodes: [{ episode_number: 1, name: "TMDB title" }] }
+      : tvData();
+
+  const result = await api
+    .createMetaDetailsScreenMethods06()
+    .enrichMeta.call({ params: { itemId: "7", itemType: "series" } }, meta);
+
+  assert.equal(result.videos[0].title, "Addon title");
+  assert.equal(
+    api.TmdbMetadataService.seasonPoster("7", 1),
+    "https://image.tmdb.org/t/p/w500/season1.jpg"
+  );
+});
+
+test("season posters are fetched and cached while Episodes is off, like Android TV", async () => {
+  const api = await setup();
+  const { TmdbMetadataService, fixtures, calls } = api;
+  fixtures.settings.useEpisodes = false;
+  fixtures.settings.useSeasonPosters = true;
+  fixtures.respond = async () => ({
+    poster_path: "/season1.jpg",
+    episodes: [{ episode_number: 1, name: "Pilot", overview: "Plot" }]
+  });
+  const episodes = await TmdbMetadataService.fetchEpisodeEnrichment({
+    tmdbId: "1000",
+    seasonNumbers: [1]
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(episodes.size, 0);
+  assert.equal(
+    TmdbMetadataService.seasonPoster("1000", 1),
+    "https://image.tmdb.org/t/p/w500/season1.jpg"
+  );
+
+  fixtures.settings.useSeasonPosters = false;
+  await TmdbMetadataService.fetchEpisodeEnrichment({ tmdbId: "1001", seasonNumbers: [1] });
+  assert.equal(calls.length, 1);
+  assert.equal(TmdbMetadataService.seasonPoster("1001", 1), "");
 });
 
 async function loadScreen(
