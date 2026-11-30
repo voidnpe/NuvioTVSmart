@@ -278,28 +278,27 @@ export function createStreamScreenMethods05() {
       // this on every move via badge hydration) does not re-sort and re-parse
       // the whole source list each keypress. The cache is keyed on the inputs
       // that affect the result and is cleared in render() when data changes.
-      const cache = this._filteredStreamsCache;
-      // The party host's shared link is listed first in every filter (Android).
+      // The source order is shared by every filter: a render asks for the
+      // selected filter and for "all", and a chip move for the next one, and
+      // each used to sort the whole list again (thousands of streams).
       const shared = this.getPartySharedEntry();
-      if (
-        cache &&
-        cache.streams === this.streams &&
-        cache.chips === this.sourceChips &&
-        cache.filter === filter &&
-        cache.shared === shared
-      ) {
-        return cache.result;
+      let cache = this._filteredStreamsCache;
+      if (!cache || cache.streams !== this.streams || cache.chips !== this.sourceChips || cache.shared !== shared) {
+        cache = this._filteredStreamsCache = {
+          streams: this.streams,
+          chips: this.sourceChips,
+          shared,
+          ordered: sortStreamsByAddonOrder(this.streams, this.sourceChips),
+          results: new Map()
+        };
       }
-      const orderedStreams = sortStreamsByAddonOrder(this.streams, this.sourceChips);
-      const filtered = filter === "all" ? orderedStreams : orderedStreams.filter((stream) => stream.addonName === filter);
-      const result = shared ? [shared, ...filtered] : filtered;
-      this._filteredStreamsCache = {
-        streams: this.streams,
-        chips: this.sourceChips,
-        filter,
-        shared,
-        result
-      };
+      let result = cache.results.get(filter);
+      if (!result) {
+        // The party host's shared link is listed first in every filter (Android).
+        const filtered = filter === "all" ? cache.ordered : cache.ordered.filter((stream) => stream.addonName === filter);
+        result = shared ? [shared, ...filtered] : filtered;
+        cache.results.set(filter, result);
+      }
       return result;
     },
     hasPendingSourceLoads(filter = this.addonFilter) {

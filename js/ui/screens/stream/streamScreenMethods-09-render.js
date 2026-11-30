@@ -2,6 +2,13 @@
 import * as internals from "./streamScreen.js";
 import { bindCachedBadgeImages } from "../../../core/media/cachedBadgeImages.js";
 
+// Stand-ins for the parts of the route that a late source or a chip move
+// changes: the shell's class (loading, stable), the chip track and the list.
+// The generated text around them is escaped, so it cannot contain a comment.
+const SHELL_CLASS_SLOT = "<!--stream-shell-class-->";
+const CHIPS_SLOT = "<!--stream-chips-->";
+const LIST_SLOT = "<!--stream-list-->";
+
 export function createStreamScreenMethods09() {
   const {
     Router,
@@ -162,18 +169,18 @@ export function createStreamScreenMethods09() {
                   <div class="stream-route-panel-header">
                     ${resumeLabel ? `<div class="stream-route-resume-label">${escapeHtml(resumeLabel)}</div>` : ""}
                     <div class="stream-route-chip-wrap">
-                      <div class="stream-route-chip-track">${chips}</div>
+                      <div class="stream-route-chip-track">${CHIPS_SLOT}</div>
                     </div>
                   </div>
                   <div class="stream-route-panel">
-                    <div class="stream-route-list">${body}</div>
+                    <div class="stream-route-list">${LIST_SLOT}</div>
                   </div>
                 </div>
               </section>
             </div>`;
 
-      const nextMarkup = `
-          <div class="stream-route-shell${shellStableClass}${hasPendingForAllSources ? " is-loading" : ""}">
+      const shellMarkup = `
+          <div class="${SHELL_CLASS_SLOT}">
             <div class="stream-route-backdrop"${safeBackdrop ? ` style="background-image:url('${safeBackdrop}')"` : ""}></div>
             <div class="stream-route-backdrop-dim"></div>
             <div class="stream-route-left-gradient"></div>
@@ -191,15 +198,62 @@ export function createStreamScreenMethods09() {
       // Keep the exact generated markup. Fixed-width hashes are not sufficient
       // here because stream/addon text is part of the string and collisions could
       // otherwise cause a genuinely changed list to retain stale DOM.
-      const shellMounted = Boolean(this.container.querySelector(".stream-route-shell"));
-      const markupUnchanged = shellMounted && this.renderedMarkup === nextMarkup;
+      const shellClassName = `stream-route-shell${shellStableClass}${hasPendingForAllSources ? " is-loading" : ""}`;
+      const nextMarkup = shellMarkup
+        .replace(SHELL_CLASS_SLOT, () => shellClassName)
+        .replace(CHIPS_SLOT, () => chips)
+        .replace(LIST_SLOT, () => body);
+      const shell = this.container.querySelector(".stream-route-shell");
+      const markupUnchanged = Boolean(shell) && this.renderedMarkup === nextMarkup;
+      // Each settling source and each chip move renders again, and the
+      // difference is the list, the chips or the shell's loading class.
+      // Writing the whole route rebuilt the backdrop, header and panel too
+      // (about 1 s on a 407-source list) and repainted the whole screen. When
+      // everything else is the shell this screen already mounted, only the
+      // changed parts are written. Code that edits the list or chips in place
+      // resets renderedMarkup, so then both are written again. Any other
+      // difference (header, overlays) or a new visit is written whole.
+      const previousParts = shell ? this.renderedStreamParts : null;
+      const chipTrack = previousParts ? this.container.querySelector(".stream-route-chip-track") : null;
+      const list = previousParts ? this.container.querySelector(".stream-route-list") : null;
+      const patchesInPlace = Boolean(
+        previousParts && previousParts.shellMarkup === shellMarkup && (!shellMarkup.includes(CHIPS_SLOT) || (chipTrack && list))
+      );
 
       if (!markupUnchanged) {
-        this.container.innerHTML = nextMarkup;
+        if (patchesInPlace) {
+          const domMatchesParts = this.renderedMarkup === previousParts.markup;
+          if (previousParts.shellClassName !== shellClassName) {
+            // The loading class dims the backdrop. A whole write showed the
+            // settled opacity at once; keep it so, rather than starting the
+            // backdrop's opacity transition on the mounted node.
+            const backdrop = shell.querySelector(".stream-route-backdrop");
+            if (backdrop) backdrop.style.transition = "none";
+            shell.className = shellClassName;
+            if (backdrop) {
+              if (typeof getComputedStyle === "function") void getComputedStyle(backdrop).opacity;
+              backdrop.style.transition = "";
+            }
+          }
+          if (chipTrack && (!domMatchesParts || previousParts.chips !== chips)) {
+            chipTrack.innerHTML = chips;
+          }
+          // A full write gave a fresh chip row scrolled to its start, which
+          // applyFocus then scrolls to a focused chip; keep that behaviour.
+          if (chipTrack && chipTrack.scrollLeft) {
+            chipTrack.scrollLeft = 0;
+          }
+          if (list && (!domMatchesParts || previousParts.body !== body)) {
+            list.innerHTML = body;
+          }
+        } else {
+          this.container.innerHTML = nextMarkup;
+        }
         this.renderedMarkup = nextMarkup;
         this.streamFocusDomCache = null;
         this.focusedElement = null;
       }
+      this.renderedStreamParts = { markup: nextMarkup, shellMarkup, shellClassName, chips, body };
 
       this.renderedStreamFocusStreams = filtered;
       this.renderedStreamListStable = stableStreamList;

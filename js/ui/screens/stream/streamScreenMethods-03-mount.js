@@ -47,6 +47,7 @@ export function createStreamScreenMethods03() {
       this.addonLogoLookup = {};
       this.addonFilter = "all";
       this.hasRenderedStreamRouteShell = false;
+      this.renderedStreamParts = null;
       this.renderedStreamListStable = false;
       this.renderedStreamListStreams = null;
       this.renderedStreamFocusStreams = null;
