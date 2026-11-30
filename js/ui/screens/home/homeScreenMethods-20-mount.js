@@ -3,6 +3,8 @@ import * as internals from "./homeScreenContext.js";
 
 // What the watched-title projection depends on in the watched items: which
 // titles and episodes, and when (a re-watch or a remote sync changes it).
+const WATCHED_PROJECTION_MAX_AGE_MS = 10 * 60 * 1000;
+
 function buildCatalogSignature(items) {
   let signature = String(items.length);
   for (const item of items) {
@@ -337,8 +339,12 @@ export function createHomeScreenMethods20() {
         last && baseWatchedItems === last.projectedItems ? last.projectedSignature : buildWatchedItemsSignature(baseWatchedItems);
       // A request made after a pass may hand back that pass's own result
       // (the base items plus its "fully watched" markers): also unchanged.
+      // The pass also reads Trakt's watched shows and each series' released
+      // episodes, which change without the inputs above: it runs again at
+      // least every ten minutes.
       const unchangedInputs = Boolean(
         last &&
+        Date.now() - last.at < WATCHED_PROJECTION_MAX_AGE_MS &&
         (last.watchedSignature === watchedSignature || last.projectedSignature === watchedSignature) &&
         last.catalogSignature === catalogSignature
       );
@@ -360,6 +366,7 @@ export function createHomeScreenMethods20() {
             });
       if (!unchangedInputs && projected && Array.isArray(projectedItems)) {
         this.lastWatchedTitleProjection = {
+          at: Date.now(),
           catalogLists,
           catalogSignature,
           watchedSignature,
