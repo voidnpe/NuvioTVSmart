@@ -141,6 +141,9 @@
 .player-skip-intro.hidden {
   opacity: 0;
   pointer-events: none;
+  /* While hidden it only follows the controls: no layout animation of an
+     invisible element on every show and hide. It still fades out. */
+  transition: opacity 180ms ease;
 }
 
 .player-skip-intro-btn {
@@ -259,6 +262,9 @@
 .player-next-episode-card.hidden {
   opacity: 0;
   pointer-events: none;
+  /* While hidden it only follows the controls: no layout animation of an
+     invisible element on every show and hide. It still fades out. */
+  transition: opacity 180ms ease;
 }
 
 .player-next-episode-card-inner {
