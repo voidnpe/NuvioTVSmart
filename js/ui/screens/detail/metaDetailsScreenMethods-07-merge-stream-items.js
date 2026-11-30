@@ -164,7 +164,7 @@ export function createMetaDetailsScreenMethods07() {
             <div class="series-detail-backdrop" data-backdrop-url="${escapeAttribute(backdrop || "")}"${safeBackdrop ? ` style="background-image:url('${safeBackdrop}')"` : ""}></div>
             <div class="detail-trailer-layer"></div>
             <div class="detail-trailer-loading-spinner" aria-hidden="true">${renderLoadingIndicator({ className: "player-loading-spinner-ring" })}</div>
-            <div class="series-detail-vignette"></div>
+            <div class="series-detail-vignette-fade"><div class="series-detail-vignette"></div></div>
             <div class="detail-bottom-shadow"></div>
 
             <div class="series-detail-content">
