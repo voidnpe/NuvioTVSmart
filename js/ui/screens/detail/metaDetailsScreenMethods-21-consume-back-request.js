@@ -1,5 +1,13 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
+import { streamRepository } from "../../../data/repository/streamRepository.js";
+
+// The add-on part of a movie's source search starts once Details has been open
+// this long, so Streams finds the first results already there (D19).
+const STREAM_PREFETCH_DELAY_MS = 600;
+// Leaving Details for Streams hands the search over; give Streams this long to
+// ask for it before an unclaimed search is cancelled.
+const STREAM_PREFETCH_RELEASE_MS = 3000;
 
 export function createMetaDetailsScreenMethods21() {
   const {
@@ -193,6 +201,35 @@ export function createMetaDetailsScreenMethods21() {
         },
         this.getStreamNavigationOptions()
       );
+    },
+    scheduleStreamPrefetch(token) {
+      this.releaseStreamPrefetch();
+      // Continue Watching and play-on-load open Streams themselves at once.
+      if (this.params?.autoOpenContinueWatching || this.params?.playOnLoad) return;
+      this.streamPrefetchTimer = setTimeout(() => {
+        this.streamPrefetchTimer = null;
+        if (token !== this.detailLoadToken || Router.getCurrent() !== "detail" || !this.meta) return;
+        // The same type and ids navigateToStreamScreenForMovie hands to Streams.
+        const itemType = resolvePlayableDetailType(this.params?.itemType || this.meta?.type, this.meta);
+        const { itemId, videoId } = resolveMovieStreamIdentity(this.meta, this.params);
+        this.streamPrefetch = streamRepository
+          .prefetchStreams(itemType, videoId, { itemId: String(itemId || ""), season: null, episode: null })
+          .catch((error) => {
+            console.warn("Detail source prefetch failed", error);
+            return () => {};
+          });
+      }, STREAM_PREFETCH_DELAY_MS);
+    },
+    releaseStreamPrefetch() {
+      if (this.streamPrefetchTimer) {
+        clearTimeout(this.streamPrefetchTimer);
+        this.streamPrefetchTimer = null;
+      }
+      const prefetch = this.streamPrefetch;
+      this.streamPrefetch = null;
+      if (prefetch) {
+        setTimeout(() => void prefetch.then((cancel) => cancel()), STREAM_PREFETCH_RELEASE_MS);
+      }
     },
     navigateToStreamScreenForMovie(extraParams = {}) {
       const releaseYear = String(this.meta?.releaseInfo || "").match(/\b(19|20)\d{2}\b/)?.[0] || "";

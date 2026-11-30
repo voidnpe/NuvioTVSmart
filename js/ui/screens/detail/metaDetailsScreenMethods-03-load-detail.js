@@ -212,6 +212,9 @@ export function createMetaDetailsScreenMethods03() {
       }
       this.render(meta);
       this.isLoadingDetail = false;
+      if (!isSeriesDetailMeta(meta, this.episodes)) {
+        this.scheduleStreamPrefetch(token);
+      }
       void this.refreshLibraryMembership(token);
       this.refreshRatingSource();
       this.maybeAutoOpenContinueWatchingStream();
