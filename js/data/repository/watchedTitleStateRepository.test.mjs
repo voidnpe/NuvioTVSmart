@@ -246,3 +246,19 @@ test("a failed Trakt fetch is reported as an incomplete pass", async (t) => {
   assert.deepEqual(items, []);
   assert.equal(report.complete, false);
 });
+
+test("the projection inputs key follows the watch progress source and Trakt sign-in", async (t) => {
+  installFixtures(t, { watched: [] });
+  const local = watchedTitleStateRepository.getProjectionInputsKey();
+  TraktSettingsStore.setWatchProgressSource(WatchProgressSource.TRAKT);
+  const originalIsAuthenticated = TraktAuthService.isAuthenticated;
+  TraktAuthService.isAuthenticated = () => true;
+  t.after(() => {
+    TraktAuthService.isAuthenticated = originalIsAuthenticated;
+  });
+  const trakt = watchedTitleStateRepository.getProjectionInputsKey();
+  assert.notEqual(trakt, local);
+  assert.match(trakt, /^trakt\|/);
+  TraktAuthService.isAuthenticated = () => false;
+  assert.notEqual(watchedTitleStateRepository.getProjectionInputsKey(), trakt, "signed out");
+});
