@@ -1,4 +1,5 @@
 import * as internals from "./homeScreenContext.js";
+import { getTrackCardOffsetLeft } from "./homeTrackStrip.js";
 
 export function createHomeScreenMethods15() {
   const {
@@ -304,15 +305,15 @@ export function createHomeScreenMethods15() {
         leftPad = Math.max(0, Number.parseFloat(styles?.paddingLeft || "0") || 0);
         track.dataset.trackPadAlignLeft = String(leftPad);
       }
-      let targetLeft = 0;
-      if (target.offsetParent === track) {
-        // Cards are direct track children in the common layout; their
-        // offsetLeft is already the content coordinate, so no rect reads are
-        // needed on the D-pad hot path.
-        targetLeft = Number(target.offsetLeft || 0);
-      } else {
+      let targetLeft = getTrackCardOffsetLeft(target, track);
+      if (targetLeft == null) {
+        // Cards are track (or strip) children in the common layout; their
+        // offsets give the content coordinate, so no rect reads are needed on
+        // the D-pad hot path. Anything else is measured.
         const trackRect = track.getBoundingClientRect();
-        targetLeft = target.getBoundingClientRect().left - trackRect.left + Number(track.scrollLeft || 0);
+        // The cards' on-screen offset during a compositor camera move (methods-02).
+        const scrollLeft = this.getVisualScroll ? this.getVisualScroll(track, "x") : Number(track.scrollLeft || 0);
+        targetLeft = target.getBoundingClientRect().left - trackRect.left + scrollLeft;
       }
       const maxScrollLeft = Math.max(0, Number(track.scrollWidth || 0) - Number(track.clientWidth || 0));
       return {
