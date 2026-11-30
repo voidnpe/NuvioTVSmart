@@ -11,6 +11,11 @@ const LOCAL_BASE_URLS = ["http://127.0.0.1:2710", "http://localhost:2710"];
 const START_TIMEOUT_MS = 12000;
 const PROBE_TIMEOUT_MS = 2500;
 const SERVICE_START_CALL_TIMEOUT_MS = 4000;
+// A cold service answers its first /settings some seconds after the start
+// call, and play waits for that answer. A refused localhost probe costs a few
+// milliseconds, so a short pause between rounds finds the service as soon as
+// it listens (it used to wait 450 ms, about 230 ms late on average).
+const SETTINGS_WAIT_POLL_MS = 100;
 const TIZEN_DEFAULT_OPERATION = "http://tizen.org/appcontrol/operation/default";
 // Subtitle extraction is optional and falls back to native AVPlay when the
 // service cannot start, so it may attempt the legacy path on TVs that report
@@ -195,21 +200,36 @@ async function requestServiceStart(serviceId) {
 
   for (const attempt of attempts) {
     diagnostic("launcher attempt begin", { serviceId, method: attempt.method });
+    // The health probe runs from the start call on. Service#start() (Tizen
+    // 9/10) stays pending while the service runs, and waiting out its grace
+    // window first made a service that listened sooner wait for it.
+    let attemptOver = false;
+    const reachable = waitForLocalBaseUrl(START_TIMEOUT_MS, () => attemptOver);
+    reachable.catch(() => {});
     try {
-      const startResult = await withTimeout(
+      const startCall = withTimeout(
         attempt.start(),
         SERVICE_START_CALL_TIMEOUT_MS,
         `${attempt.method} service start call timed out`
       );
+      const first = await Promise.race([
+        startCall.then((startResult) => ({ acknowledged: true, startResult })),
+        reachable.then((found) => ({ found }))
+      ]);
+      if (first.found) {
+        startCall.catch(() => {});
+        return { method: attempt.method, reachable: first.found };
+      }
       diagnostic("launcher acknowledged", {
         serviceId,
         method: attempt.method,
-        resultType: startResult === undefined ? "undefined" : typeof startResult
+        resultType: first.startResult === undefined ? "undefined" : typeof first.startResult
       });
       // An acknowledged start call does not guarantee a running service on
       // every firmware, so the health probe decides before trying the next.
-      return { method: attempt.method, reachable: await waitForLocalBaseUrl() };
+      return { method: attempt.method, reachable: await reachable };
     } catch (error) {
+      attemptOver = true;
       diagnostic("launcher attempt failed", {
         serviceId,
         method: attempt.method,
@@ -270,11 +290,11 @@ async function findReachableLocalBaseUrl(timeoutMs = PROBE_TIMEOUT_MS) {
   throw lastError || new Error("No local Tizen EngineFS base URL responded");
 }
 
-async function waitForLocalBaseUrl(timeoutMs = START_TIMEOUT_MS) {
+async function waitForLocalBaseUrl(timeoutMs = START_TIMEOUT_MS, isCancelled = () => false) {
   const startedAt = Date.now();
   let lastError = null;
   diagnostic("settings wait begin", { timeoutMs });
-  while (Date.now() - startedAt < timeoutMs) {
+  while (Date.now() - startedAt < timeoutMs && !isCancelled()) {
     try {
       const reachable = await findReachableLocalBaseUrl(1200);
       diagnostic("settings wait success", {
@@ -284,7 +304,7 @@ async function waitForLocalBaseUrl(timeoutMs = START_TIMEOUT_MS) {
       return reachable;
     } catch (error) {
       lastError = error;
-      await new Promise((resolve) => setTimeout(resolve, 450));
+      await new Promise((resolve) => setTimeout(resolve, SETTINGS_WAIT_POLL_MS));
     }
   }
   diagnostic("settings wait failed", {
