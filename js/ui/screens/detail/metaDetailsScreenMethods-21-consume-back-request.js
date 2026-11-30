@@ -3,6 +3,7 @@ import * as internals from "./metaDetailsScreenContext.js";
 
 export function createMetaDetailsScreenMethods21() {
   const {
+    normalizeTmdbBackdropUrl,
     Router,
     ScreenUtils,
     resolveMovieStreamIdentity,
@@ -107,7 +108,7 @@ export function createMetaDetailsScreenMethods21() {
           ? `S${pending.episode.season}E${pending.episode.episode} - ${pending.episode.title || ""}`.replace(/\s+-\s*$/, "")
           : "",
         playerEpisodeTitle: pending.episode?.title || "",
-        playerBackdropUrl: this.meta?.background || this.meta?.poster || null,
+        playerBackdropUrl: normalizeTmdbBackdropUrl(this.meta?.background || this.meta?.poster || "") || null,
         playerLogoUrl: this.meta?.logo || null,
         parentalWarnings: this.meta?.parentalWarnings || null,
         parentalGuide: this.meta?.parentalGuide || null,
@@ -264,7 +265,7 @@ export function createMetaDetailsScreenMethods21() {
         playerTitle: this.meta?.name || this.params?.fallbackTitle || this.params?.itemId || "Untitled",
         playerSubtitle: "",
         playerReleaseYear: String(this.meta?.releaseInfo || "").match(/\b(19|20)\d{2}\b/)?.[0] || "",
-        playerBackdropUrl: this.meta?.background || this.meta?.poster || null,
+        playerBackdropUrl: normalizeTmdbBackdropUrl(this.meta?.background || this.meta?.poster || "") || null,
         playerLogoUrl: this.meta?.logo || null,
         parentalWarnings: this.meta?.parentalWarnings || null,
         parentalGuide: this.meta?.parentalGuide || null,
