@@ -1,4 +1,7 @@
 import * as internals from "./homeScreenContext.js";
+
+// The expansion's own duration and easing (components-17.css).
+const POSTER_SLIDE_MS = 180;
 import { withResolvedTrailerSource } from "../../../core/media/trailerApi.js";
 import { attachTrailerVideoSource } from "../../../core/media/trailerVideoSource.js";
 
@@ -424,7 +427,12 @@ export function createHomeScreenMethods13() {
         if (instant && frame instanceof HTMLElement) {
           frame.style.setProperty("transition", "none", "important");
         }
-        target.classList.remove("is-expanded", "is-trailer-active", "is-expanded-backdrop-ready");
+        const removeExpandedClasses = () => target.classList.remove("is-expanded", "is-trailer-active", "is-expanded-backdrop-ready");
+        if (instant) {
+          removeExpandedClasses();
+        } else {
+          this.slidePosterCards(target.closest?.(".home-track"), removeExpandedClasses);
+        }
         this.releaseFocusedPosterArtwork(target);
         const trailerLayer = target.querySelector(".home-poster-trailer-layer");
         // Tearing down a YouTube frame blocks the main thread for ~0.4s on TVs;
@@ -459,16 +467,67 @@ export function createHomeScreenMethods13() {
       const hasOtherExpandedPosters = Array.from(
         this.container?.querySelectorAll(".home-main .home-poster-card.is-expanded, .home-main .home-poster-card.is-trailer-active") || []
       ).some((card) => card !== node);
-      if ((this.expandedPosterNode && this.expandedPosterNode !== node) || hasOtherExpandedPosters) {
-        this.collapseFocusedPoster(this.expandedPosterNode, { excludeNode: node });
-      }
-      node.classList.add("is-expanded");
+      this.slidePosterCards(node.closest?.(".home-track"), () => {
+        if ((this.expandedPosterNode && this.expandedPosterNode !== node) || hasOtherExpandedPosters) {
+          this.collapseFocusedPoster(this.expandedPosterNode, { excludeNode: node });
+        }
+        node.classList.add("is-expanded");
+      });
       this.hydrateFocusedPosterAssets(node);
       this.expandedPosterNode = node;
       requestAnimationFrame(() => {
         if (node.classList.contains("focused")) {
           this.revealExpandedPosterTrailingEdge(node);
         }
+      });
+    },
+    // Tizen rasterizes in software. Animating the expanded card's width laid
+    // out and repainted the whole row on every frame of the 180 ms. There the
+    // width changes in one step (CSS) and the cards after it slide from where
+    // they were to their new place by transform, on the compositor, with the
+    // same duration and easing. The end state is the same.
+    // Not on constrained runtimes: their collapse is instant, and the CSS that
+    // drops the width transition is scoped the same way.
+    isTizenPosterSlide() {
+      return Boolean(globalThis.document?.documentElement?.classList?.contains("tizen-tv") && !this.isPerformanceConstrained?.());
+    },
+    // FLIP: read where every card of the row sits, apply the change, read
+    // again, and slide the cards that moved from their old place to the new
+    // one. offsetLeft ignores the row's own scroll transform. One layout
+    // before the change and one after; a nested change (the collapse inside an
+    // expansion) is part of the outer one.
+    slidePosterCards(track, change) {
+      if (this.posterSlideActive || !track || !this.isTizenPosterSlide()) {
+        change();
+        return;
+      }
+      const cards = Array.from(track.children || []);
+      const before = cards.map((card) => Number(card.offsetLeft || 0));
+      this.posterSlideActive = true;
+      try {
+        change();
+      } finally {
+        this.posterSlideActive = false;
+      }
+      const screenRight = Number(globalThis.innerWidth || 1920);
+      cards.forEach((card, index) => {
+        const dx = before[index] - Number(card.offsetLeft || 0);
+        if (!(Math.abs(dx) > 0.5) || typeof card.animate !== "function") {
+          return;
+        }
+        // Only cards on screen at the start or the end of the slide: each one
+        // is a layer for the 180 ms.
+        const rect = card.getBoundingClientRect();
+        const left = Math.min(rect.left, rect.left + dx);
+        const right = Math.max(rect.right, rect.right + dx);
+        if (right <= 0 || left >= screenRight) {
+          return;
+        }
+        card.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }], {
+          duration: POSTER_SLIDE_MS,
+          easing: "ease-out",
+          composite: "add"
+        });
       });
     },
     getExpandedPosterWidth(node) {
