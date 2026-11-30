@@ -25,7 +25,7 @@ async function rules() {
 
 const layers = [
   ".series-detail-backdrop",
-  ".series-detail-vignette",
+  ".series-detail-vignette-fade",
   ".detail-trailer-layer",
   ".series-detail-content"
 ];
@@ -46,5 +46,35 @@ test("Details keeps its faded and scrolled full-screen elements as layers on Tiz
         /will-change:\s*(auto|unset|initial)/.test(rule.body)
     );
     assert.equal(reset, undefined, `no rule drops the ${layer} layer again`);
+  }
+});
+
+test("Details fades the vignette through its wrapper, never the gradient itself", async () => {
+  // Chromium repaints a gradient that uses a custom property whenever the
+  // element's style is recomputed, so no rule may restyle the vignette.
+  const all = await rules();
+  const restyled = all.filter(
+    (rule) =>
+      rule.selectors.some((selector) => selector.endsWith(".series-detail-vignette")) &&
+      /(^|[;\s])(opacity|transition[\w-]*)\s*:/.test(rule.body)
+  );
+  assert.deepEqual(
+    restyled.map((rule) => rule.selectors.join(", ")),
+    [],
+    "no fade on the vignette element"
+  );
+  for (const file of [
+    "metaDetailsScreenMethods-07-merge-stream-items.js",
+    "metaDetailsScreenMethods-08-render-external-ratings-row.js"
+  ]) {
+    const source = await readFile(
+      new URL(`../js/ui/screens/detail/${file}`, import.meta.url),
+      "utf8"
+    );
+    assert.match(
+      source,
+      /<div class="series-detail-vignette-fade"><div class="series-detail-vignette"><\/div><\/div>/,
+      `${file} wraps the vignette`
+    );
   }
 });

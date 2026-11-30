@@ -139,14 +139,30 @@
     rgba(var(--bg-color-rgb-legacy), 0) 78%,
     rgba(var(--bg-color-rgb-legacy), 0) 100%
   );
+}
+
+/* The vignette's gradient takes its colour from a custom property, and
+   Chromium paints such a gradient again each time the element's style is
+   recomputed, even when nothing in it changed. Faded itself, the vignette
+   was repainted in full on every move between the hero and the rows (a
+   full screen of software raster on Tizen); faded by this wrapper, it is
+   never restyled and keeps its paint. */
+.series-detail-vignette-fade {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  z-index: 0;
   transition: opacity 800ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.detail-trailer-active .series-detail-vignette {
+.detail-trailer-active .series-detail-vignette-fade {
   opacity: 0;
 }
 
-.series-detail-shell.detail-scrolled .series-detail-vignette {
+.series-detail-shell.detail-scrolled .series-detail-vignette-fade {
   opacity: 0;
   transition-duration: 300ms;
 }
@@ -192,7 +208,7 @@
    the page and redraws it on every scroll step. Kept as layers for as long
    as Details is open, a fade or a scroll only recomposites them. */
 .tizen-tv .series-detail-backdrop,
-.tizen-tv .series-detail-vignette,
+.tizen-tv .series-detail-vignette-fade,
 .tizen-tv .detail-trailer-layer,
 .tizen-tv .series-detail-content {
   will-change: opacity;
