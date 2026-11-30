@@ -209,10 +209,15 @@
   animation: none !important;
 }
 
+/* Tizen rasterizes in software. As a plain scroller the source list was
+   painted into the page's own layer, so every D-pad step down the list
+   and every chip move redrew the whole screen's tiles under it. With a
+   layer of its own a step is a compositor scroll that draws only the
+   cards coming into view, and a chip move redraws the list alone. */
 .legacy-tizen .stream-route-list {
   -webkit-overflow-scrolling: auto;
   transform: none !important;
-  will-change: auto;
+  will-change: scroll-position;
 }
 
 .legacy-tizen .stream-route-card,
