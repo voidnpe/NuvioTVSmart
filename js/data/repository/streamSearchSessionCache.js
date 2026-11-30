@@ -43,6 +43,20 @@ function normalizeResult(result) {
   };
 }
 
+// What a screen claiming a prefetched search hands to its plugin part: its
+// plain options (e.g. Streams' remembered binge group), not its callbacks or
+// abort signal, which belong to the screen.
+export function claimedPluginOptions(options = {}) {
+  const claimed = {};
+  Object.keys(options || {}).forEach((name) => {
+    const value = options[name];
+    if (typeof value !== "function" && name !== "signal" && name !== "pluginStart") {
+      claimed[name] = value;
+    }
+  });
+  return claimed;
+}
+
 function hasSuccessfulData(result) {
   return result?.status === "success" && Array.isArray(result.data) && result.data.length > 0;
 }
@@ -90,7 +104,8 @@ export class StreamSearchSessionCache {
       onAddon = null,
       onChunk = null,
       onSourceSettled = null,
-      producer
+      producer,
+      pluginOptions = null
     } = {}
   ) {
     if (signal?.aborted) {
@@ -102,6 +117,9 @@ export class StreamSearchSessionCache {
 
     const normalizedKey = normalizeKey(key);
     const selected = this.acquire(normalizedKey, Boolean(forceRefresh), producer);
+    // A screen asking for a prefetched search lets its plugin part start.
+    selected.openPlugins?.(pluginOptions ? claimedPluginOptions(pluginOptions) : true);
+    selected.openPlugins = null;
     const subscriber = { onAddon, onChunk, onSourceSettled };
 
     if (selected.completed) {
@@ -130,6 +148,53 @@ export class StreamSearchSessionCache {
       signal?.removeEventListener?.("abort", abortSubscriber);
       removeSubscriber();
     });
+  }
+
+  /**
+   * Starts a search before a screen asks for it (Details, owner decision D19).
+   * The producer also gets `pluginStart`: a promise that resolves true when a
+   * screen observes the same key, and false when the prefetch is cancelled or
+   * dropped first; a cancelled prefetch is removed, so no search without its
+   * plugin part is kept. Returns the cancel function, or null when a search
+   * for the key is already claimed or kept. A second prefetch of an unclaimed
+   * search (Details opened again, or reloaded) holds it too: it is dropped only
+   * when every holder has cancelled.
+   */
+  prefetch(key, producer) {
+    if (typeof producer !== "function") return null;
+    this.removeExpired();
+    const normalizedKey = normalizeKey(key);
+    const id = keyString(normalizedKey);
+    const existing = this.sessions.get(id);
+    if (existing && !existing.invalidated) {
+      if (!existing.openPlugins) return null;
+      existing.prefetchHolds += 1;
+      return this.prefetchRelease(id, existing);
+    }
+    let openPlugins = null;
+    const pluginStart = new Promise((resolve) => {
+      openPlugins = resolve;
+    });
+    const session = this.createSession(normalizedKey, (context) =>
+      producer({ ...context, pluginStart })
+    );
+    session.openPlugins = openPlugins;
+    session.prefetchHolds = 1;
+    this.sessions.set(id, session);
+    this.trimToSize();
+    return this.prefetchRelease(id, session);
+  }
+
+  prefetchRelease(id, session) {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      session.prefetchHolds -= 1;
+      if (session.prefetchHolds > 0 || !session.openPlugins) return;
+      if (this.sessions.get(id) === session) this.sessions.delete(id);
+      this.invalidate(session);
+    };
   }
 
   acquire(key, forceRefresh, producer) {
@@ -282,6 +347,8 @@ export class StreamSearchSessionCache {
   }
 
   invalidate(session) {
+    session.openPlugins?.(false);
+    session.openPlugins = null;
     if (session.settled) return;
     session.invalidated = true;
     session.completed = true;
