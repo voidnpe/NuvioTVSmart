@@ -548,3 +548,42 @@ test("with an observer on the row scroller, eviction releases far rows without m
   assert.equal(observers.length, 2);
   assert.equal(observer.disconnected, true);
 });
+
+test("a card-sized poster that failed comes back as the full file after eviction", async () => {
+  // The document-level fallback swaps a failed card-sized copy (a TheTVDB
+  // _t.jpg, a resized custom poster) for data-original-poster, once.
+  const listeners = {};
+  const previousDocument = globalThis.document;
+  globalThis.document = { addEventListener: (type, listener) => (listeners[type] = listener) };
+  try {
+    const { installCustomPosterFallback } = await import("../../../core/poster/customPoster.js");
+    installCustomPosterFallback();
+  } finally {
+    globalThis.document = previousDocument;
+  }
+  const thumbnail = "https://artworks.thetvdb.com/banners/posters/81189-10_t.jpg";
+  const full = "https://artworks.thetvdb.com/banners/posters/81189-10.jpg";
+  const context = buildHome({
+    rescale: { enabled: () => true, rescale: () => Promise.resolve(null), release: () => {} }
+  });
+  const row = makeRow(context, { top: 100 });
+  const image = makeImage(context, { row, src: thumbnail });
+  image.tagName = "IMG";
+  image.className = "content-poster";
+  image.dataset.originalPoster = full;
+  image.classList.add = () => {};
+  const screen = makeScreen(context, { rows: [row], images: [image] });
+
+  screen.assignHomeLazyImageSource(image, image.dataset.src);
+  await Promise.resolve();
+  assert.equal(image.src, thumbnail, "the rescaler could not fetch it, the tag tries");
+  listeners.error({ target: image, stopImmediatePropagation() {} });
+  assert.equal(image.src, full, "the 404 falls back to the full poster");
+
+  // Scrolled away and back: the release must hand back the url that loads.
+  screen.releaseHomeLazyImage(image);
+  assert.equal(image.dataset.src, full);
+  screen.assignHomeLazyImageSource(image, image.dataset.src);
+  await Promise.resolve();
+  assert.equal(image.src, full, "the card is not left blank");
+});
