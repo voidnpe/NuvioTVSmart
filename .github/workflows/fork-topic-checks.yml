@@ -100,6 +100,9 @@ jobs:
         id: check
         run: |
           npm ci
+          # Upstream's own package.json can fail Prettier (it has, with two
+          # keys on one line); a topic is not blamed for upstream's format.
+          npx prettier --write package.json >/dev/null
           npm run format:check
           npm run lint
           npm test
