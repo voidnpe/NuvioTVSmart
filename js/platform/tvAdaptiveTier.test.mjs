@@ -89,3 +89,75 @@ test("the forced tier accepts only known values and survives broken storage", ()
   assert.equal(readForcedTvTier(broken), null);
   assert.equal(readMeasuredTvTier("1.0.0", broken), null);
 });
+
+test("probes stop after maxProbes when bursts discard every sample, without a verdict", () => {
+  const policy = {
+    windowMs: 350,
+    sampleKeys: 12,
+    frameMs: 16.7,
+    lateFrameMs: 25,
+    slowLostMs: 90,
+    consecutiveSlowWindows: 2,
+    warmupMs: 0
+  };
+  let started = 0;
+  let clock = 0;
+  const queue = [];
+  const monitor = createFramePaceMonitor({
+    onSlow: () => assert.fail("no verdict expected"),
+    onFast: () => assert.fail("no verdict expected"),
+    now: () => clock,
+    requestFrame: (callback) => queue.push(callback),
+    // Allowed when the probe starts, refused when it ends (a burst came in).
+    shouldSample: () => queue.length === 0 && (started += 1) > 0 && clock % 2 === 0,
+    policy
+  });
+  for (let key = 0; key < 200; key += 1) {
+    clock = key * 1000;
+    monitor.noteKey();
+    while (queue.length) {
+      clock += 17;
+      queue.shift()();
+    }
+  }
+  assert.equal(monitor.getStats().probes, 48);
+  assert.equal(monitor.getStats().windowsCompleted, 0);
+});
+
+test("after maxProbes the windows measured so far decide", () => {
+  const policy = {
+    windowMs: 350,
+    sampleKeys: 2,
+    frameMs: 16.7,
+    lateFrameMs: 25,
+    slowLostMs: 90,
+    consecutiveSlowWindows: 2,
+    warmupMs: 0,
+    maxProbes: 6
+  };
+  let clock = 0;
+  const queue = [];
+  const verdicts = [];
+  // Alternating slow and fast windows never reach two in a row.
+  const frameFor = (probe) => (Math.floor((probe - 1) / 2) % 2 === 0 ? 45 : 17);
+  const monitor = createFramePaceMonitor({
+    onSlow: (typical) => verdicts.push(["slow", typical]),
+    onFast: (typical) => verdicts.push(["fast", typical]),
+    now: () => clock,
+    requestFrame: (callback) => queue.push(callback),
+    policy
+  });
+  for (let key = 0; key < 20; key += 1) {
+    clock = key * 1000;
+    monitor.noteKey();
+    const probe = monitor.getStats().probes;
+    while (queue.length) {
+      clock += frameFor(probe);
+      queue.shift()();
+    }
+  }
+  assert.equal(monitor.getStats().probes, 6);
+  assert.equal(monitor.getStats().windowsCompleted, 3);
+  assert.equal(verdicts.length, 1);
+  assert.equal(verdicts[0][0], "slow");
+});
