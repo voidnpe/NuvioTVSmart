@@ -253,7 +253,7 @@ export function createStreamScreenMethods01() {
         this.streamVirtualMeasureFrame = setTimeout(run, 0);
       }
     },
-    observeStreamVirtualRows(windowNode, observed = null) {
+    observeStreamVirtualRows(windowNode, keepObserved = false) {
       if (typeof ResizeObserver !== "function" || !windowNode) {
         return;
       }
@@ -262,15 +262,12 @@ export function createStreamScreenMethods01() {
           this.requestStreamVirtualMeasure();
         });
       }
-      // Rows kept from the previous window (observed.from..to) are still observed.
-      if (!observed) {
+      // A window shift keeps its rows observed; observe() is a no-op for them.
+      if (!keepObserved) {
         this.streamVirtualResizeObserver.disconnect();
       }
       windowNode.querySelectorAll(".stream-route-card-row[data-stream-row]").forEach((row) => {
-        const index = Number(row.dataset.streamRow);
-        if (!observed || index < observed.from || index > observed.to) {
-          this.streamVirtualResizeObserver.observe(row);
-        }
+        this.streamVirtualResizeObserver.observe(row);
       });
     },
     getMountedStreamVirtualRow(index) {
@@ -380,7 +377,7 @@ export function createStreamScreenMethods01() {
       ScreenUtils.indexFocusables(this.container, ".focusable:not([hidden])");
       this.hydrateVisibleStreamBadges();
       this.bindAddonLogoFallbacks();
-      this.observeStreamVirtualRows(windowNode, keepsRows ? { from: keepFrom, to: keepTo } : null);
+      this.observeStreamVirtualRows(windowNode, keepsRows);
       this.requestStreamVirtualMeasure();
 
       if (restoreFocusedAction) {
