@@ -5,10 +5,16 @@ import * as internals from "./homeScreenContext.js";
 // titles and episodes, and when (a re-watch or a remote sync changes it).
 const WATCHED_PROJECTION_MAX_AGE_MS = 10 * 60 * 1000;
 
+// The catalog fields the pass reads: a title's type and id, and for a series
+// its other ids (matching and metadata lookups) and its own episode list.
 function buildCatalogSignature(items) {
   let signature = String(items.length);
   for (const item of items) {
     signature += `|${item?.type ?? item?.apiType ?? ""}:${item?.id ?? item?.contentId ?? ""}`;
+    if (/series|tv|anime|show/i.test(String(item?.type ?? item?.apiType ?? ""))) {
+      const ids = item.ids || item.externalIds || item.external_ids || {};
+      signature += `,${item.imdbId ?? item.imdb_id ?? ids.imdb ?? ""},${item.tmdbId ?? item.tmdb_id ?? ids.tmdb ?? ""},${item.traktId ?? item.trakt_id ?? ids.trakt ?? ""},${item.tvdbId ?? item.tvdb_id ?? ids.tvdb ?? ""},${Array.isArray(item.videos) ? item.videos.length : ""}`;
+    }
   }
   return signature;
 }
@@ -330,6 +336,7 @@ export function createHomeScreenMethods20() {
       // change. Titles, not row objects: a refreshed catalog page with the
       // same titles is a new array.
       const last = this.lastWatchedTitleProjection;
+      const inputsKey = watchedTitleStateRepository.getProjectionInputsKey?.() ?? "";
       // The same row arrays need no signature (thousands of titles).
       const sameLists = Boolean(
         last && last.catalogLists.length === catalogLists.length && last.catalogLists.every((items, index) => items === catalogLists[index])
@@ -345,6 +352,7 @@ export function createHomeScreenMethods20() {
       const unchangedInputs = Boolean(
         last &&
         Date.now() - last.at < WATCHED_PROJECTION_MAX_AGE_MS &&
+        last.inputsKey === inputsKey &&
         (last.watchedSignature === watchedSignature || last.projectedSignature === watchedSignature) &&
         last.catalogSignature === catalogSignature
       );
@@ -371,6 +379,7 @@ export function createHomeScreenMethods20() {
       if (!unchangedInputs && projected && report.complete && Array.isArray(projectedItems)) {
         this.lastWatchedTitleProjection = {
           at: Date.now(),
+          inputsKey,
           catalogLists,
           catalogSignature,
           watchedSignature,

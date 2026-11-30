@@ -1,6 +1,7 @@
 import { TraktSettingsStore, WatchProgressSource } from "../local/traktSettingsStore.js";
 import { TraktAuthService } from "./traktAuthService.js";
 import { metaRepository } from "./metaRepository.js";
+import { addonRepository } from "./addonRepository.js";
 import { watchedItemsRepository } from "./watchedItemsRepository.js";
 import { getReleasedMainEpisodes, isSeriesType } from "./watchedSeriesReconciliationService.js";
 import { watchedItemIdentityValues, watchedItemsShareIdentity } from "./watchedIdentity.js";
@@ -214,6 +215,19 @@ function buildSyntheticSeriesMarker(item, remoteShows = []) {
  * projection runs for every watch-progress source, as Android does.
  */
 class WatchedTitleStateRepository {
+  // What a pass depends on besides the catalog and watched items: the watch
+  // progress source and Trakt sign-in (which branch it takes) and the
+  // installed add-ons (where series metadata comes from).
+  getProjectionInputsKey() {
+    let addons = "";
+    try {
+      addons = (addonRepository.getInstalledAddonUrls?.() || []).join(" ");
+    } catch (_) {
+      addons = "?";
+    }
+    return `${shouldUseTrakt() ? "trakt" : "local"}|${TraktSettingsStore.get().watchProgressSource}|${addons}`;
+  }
+
   // report (optional): { complete } is set to false when a source failed or
   // timed out, so the caller can tell a full pass from a degraded one; the
   // result is the same as without it.
