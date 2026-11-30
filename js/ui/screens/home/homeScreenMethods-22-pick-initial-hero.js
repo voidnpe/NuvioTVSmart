@@ -52,66 +52,58 @@ export function createHomeScreenMethods22() {
       const timeoutMs = Number(options?.timeoutMs || HOME_ROW_TIMEOUT_MS);
       const loadingCount = this.getLoadingRowItemCount();
       const batchSize = Math.max(0, Number(options?.batchSize || 0));
-      const onBatch = typeof options?.onBatch === "function" ? options.onBatch : null;
       const onRow = typeof options?.onRow === "function" ? options.onRow : null;
-      const fetchedRows = [];
       const normalizedDescriptors = Array.isArray(descriptors) ? descriptors : [];
 
-      const fetchBatch = async (batchDescriptors = []) => {
-        const rowResults = await Promise.all(
-          batchDescriptors.map(async (catalog) => {
-            const result = this.filterUnreleasedResult(
-              await withTimeout(
-                options.prefetchedResults?.get(catalog) ??
-                  catalogRepository.getCatalog({
-                    addonBaseUrl: catalog.addonBaseUrl,
-                    addonId: catalog.addonId,
-                    addonName: catalog.addonName,
-                    catalogId: catalog.catalogId,
-                    catalogName: catalog.catalogName,
-                    type: catalog.type,
-                    skip: 0,
-                    skipStep: catalog.skipStep,
-                    supportsSkip: catalog.supportsSkip !== false,
-                    forceRefresh
-                  }),
-                timeoutMs,
-                { status: "error", message: "timeout" }
-              )
-            );
-            const rowKey = buildModernRowKey(catalog);
-            const row = {
-              ...catalog,
-              result: result?.status === "success" ? result : allowLoading ? { status: "loading" } : result,
-              loadingItems: allowLoading && result?.status !== "success" ? buildCatalogLoadingItems(rowKey, loadingCount) : null,
-              homeCatalogKey: buildCatalogOrderKey(catalog.addonId, catalog.type, catalog.catalogId),
-              homeCatalogDisableKey: buildCatalogDisableKey(catalog.addonBaseUrl, catalog.type, catalog.catalogId, catalog.catalogName)
-            };
-            if (onRow && (row.result?.status === "success" || allowLoading)) {
-              onRow(row);
-            }
-            return row;
-          })
+      const fetchRow = async (catalog) => {
+        const result = this.filterUnreleasedResult(
+          await withTimeout(
+            options.prefetchedResults?.get(catalog) ??
+              catalogRepository.getCatalog({
+                addonBaseUrl: catalog.addonBaseUrl,
+                addonId: catalog.addonId,
+                addonName: catalog.addonName,
+                catalogId: catalog.catalogId,
+                catalogName: catalog.catalogName,
+                type: catalog.type,
+                skip: 0,
+                skipStep: catalog.skipStep,
+                supportsSkip: catalog.supportsSkip !== false,
+                forceRefresh
+              }),
+            timeoutMs,
+            { status: "error", message: "timeout" }
+          )
         );
-        const mappedRows = rowResults.filter((row) => row.result?.status === "success" || allowLoading);
-        fetchedRows.push(...mappedRows);
-        if (onBatch && mappedRows.length) {
-          onBatch(mappedRows);
+        const rowKey = buildModernRowKey(catalog);
+        const row = {
+          ...catalog,
+          result: result?.status === "success" ? result : allowLoading ? { status: "loading" } : result,
+          loadingItems: allowLoading && result?.status !== "success" ? buildCatalogLoadingItems(rowKey, loadingCount) : null,
+          homeCatalogKey: buildCatalogOrderKey(catalog.addonId, catalog.type, catalog.catalogId),
+          homeCatalogDisableKey: buildCatalogDisableKey(catalog.addonBaseUrl, catalog.type, catalog.catalogId, catalog.catalogName)
+        };
+        if (onRow && (row.result?.status === "success" || allowLoading)) {
+          onRow(row);
         }
+        return row;
       };
 
-      if (batchSize > 0 && normalizedDescriptors.length > batchSize) {
-        for (let index = 0; index < normalizedDescriptors.length; index += batchSize) {
-          await fetchBatch(normalizedDescriptors.slice(index, index + batchSize));
-          if (index + batchSize < normalizedDescriptors.length) {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-          }
+      // At most batchSize catalogs in flight, the next one starting as soon as
+      // any finishes: in fixed batches one slow catalog held back every later
+      // row until the whole batch had answered. Rows come back in their order.
+      const limit = batchSize > 0 ? batchSize : normalizedDescriptors.length;
+      const rows = new Array(normalizedDescriptors.length);
+      let nextIndex = 0;
+      const worker = async () => {
+        while (nextIndex < normalizedDescriptors.length) {
+          const index = nextIndex;
+          nextIndex += 1;
+          rows[index] = await fetchRow(normalizedDescriptors[index]);
         }
-        return fetchedRows;
-      }
-
-      await fetchBatch(normalizedDescriptors);
-      return fetchedRows;
+      };
+      await Promise.all(Array.from({ length: Math.min(limit, normalizedDescriptors.length) }, worker));
+      return rows.filter((row) => row.result?.status === "success" || allowLoading);
     },
     sortAndFilterRows(rows = [], collections = []) {
       const collectionRows = (Array.isArray(collections) ? collections : [])
