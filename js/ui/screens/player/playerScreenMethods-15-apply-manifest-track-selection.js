@@ -196,7 +196,7 @@ export function createPlayerScreenMethods15() {
                   <div id="playerProgressShell" class="player-progress-shell focusable${isLivePlayback ? " hidden" : ""}" role="slider" aria-label="${escapeAttribute(t("cd_seek_bar", {}, "Seek bar"))}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" tabindex="-1" data-player-pointer-action="progress">
                     <div class="player-progress-track">
                       <div id="playerProgressBuffered" class="player-progress-buffered"></div>
-                      <div id="playerProgressFill" class="player-progress-fill"></div>
+                      <div id="playerProgressFillClip" class="player-progress-fill-clip"><div id="playerProgressFill" class="player-progress-fill"></div></div>
                       <div id="playerProgressChapterMarks" class="player-chapter-marks"></div>
                     </div>
                   </div>
@@ -280,6 +280,7 @@ export function createPlayerScreenMethods15() {
             endsAt: uiRoot.querySelector("#playerEndsAt"),
             progressBuffered: uiRoot.querySelector("#playerProgressBuffered"),
             progressFill: uiRoot.querySelector("#playerProgressFill"),
+            progressFillClip: uiRoot.querySelector("#playerProgressFillClip"),
             progressChapterMarks: uiRoot.querySelector("#playerProgressChapterMarks"),
             chapterTitle: uiRoot.querySelector("#playerChapterTitle"),
             seekChapterMarks: uiRoot.querySelector("#playerSeekChapterMarks"),
@@ -291,8 +292,8 @@ export function createPlayerScreenMethods15() {
         : null;
       this.lastUiTickState = {
         bufferedVisible: false,
-        bufferedWidth: "",
-        progressWidth: "",
+        bufferedTransform: "",
+        progressTransform: "",
         clockText: "",
         clockMinuteKey: "",
         endsAtText: "",
