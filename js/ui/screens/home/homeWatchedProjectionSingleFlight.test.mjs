@@ -63,3 +63,52 @@ test("watched projections run one at a time, with one follow-up on the latest ro
   assert.ok(screen.watchedItems.some((item) => item.id === "m5"));
   assert.equal(runs.length, 2);
 });
+
+test("a Home return with the same rows and watched items keeps the last projection", async () => {
+  const runs = [];
+  const repository = {
+    getTitleWatchedItems: async (items, { baseWatchedItems }) => {
+      runs.push(items.length);
+      return [...baseWatchedItems, { id: `m${runs.length}` }];
+    }
+  };
+  const items = [{ id: "a" }, { id: "b" }];
+  const watched = () => [
+    { id: "w", contentId: "w", contentType: "series", season: 1, episode: 2, watchedAt: 5 }
+  ];
+  const screen = Object.assign(Object.create(buildMount(repository)), {
+    homeLoadToken: 1,
+    watchedItems: watched(),
+    rows: [{ result: { data: { items } } }],
+    requestBackgroundRender() {}
+  });
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.deepEqual(runs, [2]);
+
+  // Back on Home: the store gives a new array with the same items.
+  screen.watchedItems = watched();
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.deepEqual(runs, [2], "no second pass over the catalog");
+  assert.ok(
+    screen.watchedItems.some((item) => item.id === "m1"),
+    "the last result stands"
+  );
+
+  // A newly watched episode, or a row with other titles, projects again.
+  screen.watchedItems = [
+    ...watched(),
+    { id: "w", contentId: "w", season: 1, episode: 3, watchedAt: 9 }
+  ];
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.deepEqual(runs, [2, 2]);
+  screen.watchedItems = [
+    ...watched(),
+    { id: "w", contentId: "w", season: 1, episode: 3, watchedAt: 9 }
+  ];
+  screen.rows = [{ result: { data: { items: [...items] } } }];
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.deepEqual(runs, [2, 2], "a refreshed page with the same titles keeps it");
+  screen.rows = [{ result: { data: { items: [...items, { id: "c" }] } } }];
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.deepEqual(runs, [2, 2, 3]);
+});
