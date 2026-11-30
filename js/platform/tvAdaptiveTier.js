@@ -47,6 +47,19 @@ export function readMeasuredTvTier(appVersion = "", storage = globalThis.localSt
   }
 }
 
+/** The stored verdict for this app version: "full", "constrained" or null. */
+export function readMeasuredTvVerdict(appVersion = "", storage = globalThis.localStorage) {
+  try {
+    const stored = JSON.parse(readStorage(storage, STORAGE_KEY) || "null");
+    return (stored?.tier === "full" || stored?.tier === "constrained") &&
+      stored.appVersion === String(appVersion)
+      ? stored.tier
+      : null;
+  } catch (_error) {
+    return null;
+  }
+}
+
 export function storeMeasuredTvTier(
   { tier, appVersion = "", lostMs = 0 },
   storage = globalThis.localStorage
@@ -66,8 +79,12 @@ export function median(values) {
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
 }
 
+// onSlow(typical) when the TV falls behind; onFast(typical) after as many
+// smooth windows in a row as a slow verdict needs. Either way the monitor is done and
+// later keys start no frame loop.
 export function createFramePaceMonitor({
   onSlow,
+  onFast,
   policy = TV_FRAME_PACE_POLICY,
   now = () => globalThis.performance.now(),
   requestFrame = (callback) => globalThis.requestAnimationFrame(callback),
@@ -78,6 +95,7 @@ export function createFramePaceMonitor({
   let sampling = false;
   let reported = false;
   let slowWindowStreak = 0;
+  let smoothWindowStreak = 0;
   let windowsCompleted = 0;
   let lastMedianMs = 0;
 
@@ -135,8 +153,15 @@ export function createFramePaceMonitor({
                 reported = true;
                 onSlow?.(typical);
               }
+              smoothWindowStreak = 0;
             } else {
               slowWindowStreak = 0;
+              smoothWindowStreak += 1;
+              // As many smooth windows in a row as a slow verdict needs.
+              if (smoothWindowStreak >= requiredSlowWindows) {
+                reported = true;
+                onFast?.(typical);
+              }
             }
           }
         } else {
@@ -147,9 +172,11 @@ export function createFramePaceMonitor({
             const typical = median(samples);
             windowsCompleted += 1;
             lastMedianMs = typical;
+            reported = true;
             if (typical > policy.slowLostMs) {
-              reported = true;
               onSlow?.(typical);
+            } else {
+              onFast?.(typical);
             }
           }
         }
