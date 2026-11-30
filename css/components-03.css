@@ -517,10 +517,10 @@
   transform-origin: 50% calc(50% + 6px);
 }
 
+/* The name's colour changes at once (D15): a colour transition runs on the
+   main thread and repaints the name for every frame of the fade. */
 .tizen-tv .profile-name {
-  transition:
-    color 210ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tizen-tv .profile-badge,
