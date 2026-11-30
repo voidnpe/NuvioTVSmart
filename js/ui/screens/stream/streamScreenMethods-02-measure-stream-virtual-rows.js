@@ -33,6 +33,8 @@ export function createStreamScreenMethods02() {
       if (!(this.streamVirtualHeights instanceof Map)) {
         this.streamVirtualHeights = new Map();
       }
+      // Rows of the first render are not written by a sync; observe them here.
+      this.observeStreamVirtualRows(windowNode, true);
       let changed = false;
       windowNode.querySelectorAll(".stream-route-card-row[data-stream-row]").forEach((row) => {
         const key = String(row.dataset.streamKey || "");
