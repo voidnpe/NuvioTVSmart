@@ -4,6 +4,7 @@ import * as internals from "./homeScreenContext.js";
 const POSTER_SLIDE_MS = 180;
 import { withResolvedTrailerSource } from "../../../core/media/trailerApi.js";
 import { attachTrailerVideoSource } from "../../../core/media/trailerVideoSource.js";
+import { getHomeTrackCardParent } from "./homeTrackStrip.js";
 
 // YouTube draws its own startup chrome (title, share, transport controls) even
 // with controls=0 and only hides it a few seconds after playback starts. Keep
@@ -481,7 +482,7 @@ export function createHomeScreenMethods13() {
         change();
         return;
       }
-      const cards = Array.from(track.children || []);
+      const cards = Array.from(getHomeTrackCardParent(track).children || []);
       const before = cards.map((card) => Number(card.offsetLeft || 0));
       this.posterSlideActive = true;
       try {
@@ -536,7 +537,10 @@ export function createHomeScreenMethods13() {
       if (overshoot <= 0) {
         return;
       }
-      this.animateScroll(track, "x", Number(track.scrollLeft || 0) + overshoot + 30, this.getScrollDuration(160));
+      // overshoot is measured on screen: add it to where the cards are drawn,
+      // not to scrollLeft, which already holds a running move's target.
+      const shownLeft = this.getVisualScroll ? this.getVisualScroll(track, "x") : Number(track.scrollLeft || 0);
+      this.animateScroll(track, "x", shownLeft + overshoot + 30, this.getScrollDuration(160));
     },
     async getTrailerSourceForItem(item) {
       if (isCollectionFolderItem(item)) {

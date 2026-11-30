@@ -17,6 +17,7 @@ function load(tizen) {
     console,
     innerWidth: 1920,
     internals: {},
+    getHomeTrackCardParent: (track) => track,
     document: {
       documentElement: { classList: { contains: (name) => tizen && name === "tizen-tv" } }
     }
