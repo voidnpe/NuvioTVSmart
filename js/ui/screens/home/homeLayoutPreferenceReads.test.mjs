@@ -48,7 +48,9 @@ function cardStubs(onRead) {
       defer ? `data-src="${src}"` : `src="${src}"`,
     getTvRuntimePerformanceProfile: () => ({ isTvRuntime: false, isPerformanceConstrained: false }),
     buildModernRowKey: (row) => String(row?.catalogId || "row"),
-    isMediaServerResumeRow: () => false
+    isMediaServerResumeRow: () => false,
+    wrapHomeTrackCards: (markup) => markup,
+    getHomeTrackCardParent: (track) => track
   };
 }
 

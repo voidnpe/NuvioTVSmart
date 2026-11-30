@@ -1,4 +1,5 @@
 import * as internals from "./homeScreenContext.js";
+import { getHomeTrackCardParent } from "./homeTrackStrip.js";
 import { registerHomeDomNodes } from "./homeDomUpdate.js";
 
 export function createHomeScreenMethods28() {
@@ -258,7 +259,7 @@ export function createHomeScreenMethods28() {
         card.dataset.navCol = String(startIndex + index);
         card.dataset.navRowKey = rowKey;
       });
-      track.appendChild(fragment);
+      getHomeTrackCardParent(track).appendChild(fragment);
 
       if (navigationRowIndex >= 0 && this.navModel?.rows?.[navigationRowIndex]) {
         this.navModel.rows[navigationRowIndex].push(...appendedCards);
