@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   createFramePaceMonitor,
   readForcedTvTier,
   readMeasuredTvTier,
+  readStoredTvVerdict,
   storeMeasuredTvTier
 } from "./tvAdaptiveTier.js";
 
@@ -102,10 +104,12 @@ test("probes stop after maxProbes when bursts discard every sample, without a ve
   };
   let started = 0;
   let clock = 0;
+  let undecided = 0;
   const queue = [];
   const monitor = createFramePaceMonitor({
     onSlow: () => assert.fail("no verdict expected"),
     onFast: () => assert.fail("no verdict expected"),
+    onUndecided: () => (undecided += 1),
     now: () => clock,
     requestFrame: (callback) => queue.push(callback),
     // Allowed when the probe starts, refused when it ends (a burst came in).
@@ -122,6 +126,26 @@ test("probes stop after maxProbes when bursts discard every sample, without a ve
   }
   assert.equal(monitor.getStats().probes, 48);
   assert.equal(monitor.getStats().windowsCompleted, 0);
+  assert.equal(undecided, 1);
+});
+
+test("a launch left undecided keeps the verdict an earlier build stored", async () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  assert.equal(readStoredTvVerdict(storage), null);
+  storeMeasuredTvTier({ tier: "constrained", appVersion: "1.5.211", lostMs: 120 }, storage);
+  assert.deepEqual(readStoredTvVerdict(storage), { tier: "constrained", lostMs: 120 });
+  assert.equal(readMeasuredTvTier("1.5.212", storage), null, "not this build's own verdict");
+
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  const watch = app.slice(app.indexOf("function watchTvFramePace()"));
+  assert.match(
+    watch,
+    /onUndecided: \(\) => \{\s*detachListener\(\);[^}]*const previous = readStoredTvVerdict\(\);\s*if \(previous\) \{\s*storeMeasuredTvTier\(\{\s*tier: previous\.tier,\s*appVersion: APP_VERSION/
+  );
 });
 
 test("after maxProbes the windows measured so far decide", () => {

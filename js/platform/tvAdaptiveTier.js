@@ -60,6 +60,18 @@ export function readMeasuredTvVerdict(appVersion = "", storage = globalThis.loca
   }
 }
 
+/** The stored verdict of any app version, { tier, lostMs }, or null. */
+export function readStoredTvVerdict(storage = globalThis.localStorage) {
+  try {
+    const stored = JSON.parse(readStorage(storage, STORAGE_KEY) || "null");
+    return stored?.tier === "full" || stored?.tier === "constrained"
+      ? { tier: stored.tier, lostMs: Number(stored.lostMs) || 0 }
+      : null;
+  } catch (_error) {
+    return null;
+  }
+}
+
 export function storeMeasuredTvTier(
   { tier, appVersion = "", lostMs = 0 },
   storage = globalThis.localStorage
@@ -80,11 +92,13 @@ export function median(values) {
 }
 
 // onSlow(typical) when the TV falls behind; onFast(typical) after as many
-// smooth windows in a row as a slow verdict needs. Either way the monitor is done and
-// later keys start no frame loop.
+// smooth windows in a row as a slow verdict needs; onUndecided() when the probes
+// of this launch ran out without one window measured. Either way the monitor is
+// done and later keys start no frame loop.
 export function createFramePaceMonitor({
   onSlow,
   onFast,
+  onUndecided,
   policy = TV_FRAME_PACE_POLICY,
   now = () => globalThis.performance.now(),
   requestFrame = (callback) => globalThis.requestAnimationFrame(callback),
@@ -101,8 +115,7 @@ export function createFramePaceMonitor({
   // Every probe is a frame loop of windowMs. A probe that a burst of keys
   // interrupts gives no sample: the burst's own frames would read as a slow
   // TV. With quick keys the windows might then never fill, so after maxProbes
-  // the monitor decides on the windows it has, or stops for this launch
-  // without a verdict when it has none.
+  // the monitor decides on the windows it has, or reports it has none.
   const requiredWindows = Math.max(1, Number(policy.consecutiveSlowWindows || 1));
   const maxProbes = Number(policy.maxProbes || 2 * policy.sampleKeys * requiredWindows);
   const windowMedians = [];
@@ -134,7 +147,10 @@ export function createFramePaceMonitor({
       const giveUp = () => {
         if (probes < maxProbes || reported) return;
         reported = true;
-        if (!windowMedians.length) return;
+        if (!windowMedians.length) {
+          onUndecided?.();
+          return;
+        }
         const typical = median(windowMedians);
         if (typical > policy.slowLostMs) onSlow?.(typical);
         else onFast?.(typical);
