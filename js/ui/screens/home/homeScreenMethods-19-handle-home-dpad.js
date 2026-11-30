@@ -4,6 +4,15 @@ import * as internals from "./homeScreenContext.js";
 // turn as its mousemove, so this only has to cover that pair.
 const HOME_POINTER_HOVER_GRACE_MS = 250;
 
+// Keys that waited behind a blocked frame are delivered back to back, 15-20 ms
+// apart with no frame between them. A key older than this is one of those: it
+// only advances a pending target, and one focus move is made for the burst.
+const HOME_QUEUED_KEY_AGE_MS = 32;
+// When the burst's focus move runs: false = a zero-delay task, true = the next
+// animation frame. Which one comes after the last queued key depends on the
+// order the TV browser delivers input and tasks in, still to be measured there.
+const HOME_QUEUED_FOCUS_ON_NEXT_FRAME = false;
+
 export function createHomeScreenMethods19() {
   const HOME_BOUNDED_HYDRATION_PACE_QUIET_MS = 230;
   const {
@@ -40,6 +49,23 @@ export function createHomeScreenMethods19() {
         return false;
       }
 
+      const queued = this.isQueuedHomeKey(event);
+      if (this.pendingHomeFocus && (!queued || this.pendingHomeFocus.direction !== direction)) {
+        this.commitQueuedHomeFocus();
+      }
+      if (queued) {
+        if (this.queueHomeFocusStep(direction)) {
+          if (typeof event?.preventDefault === "function") {
+            event.preventDefault();
+          }
+          this.lastHomeInputAt = Date.now();
+          return true;
+        }
+        // The next step needs the full path (sidebar, Continue Watching render
+        // ahead, an edge): settle the burst first, then take it from there.
+        this.commitQueuedHomeFocus();
+      }
+
       const activeFastScroll = this.modernVerticalFastScrollState || null;
       const requestedFastScrollDirection = direction === "down" ? 1 : direction === "up" ? -1 : 0;
       if (
@@ -53,7 +79,12 @@ export function createHomeScreenMethods19() {
       if (!current) {
         return false;
       }
-      if (this.isMainNode(current) && !this.shouldSuspendModernViewportFocusSync() && !this.isNodeWithinMainViewport(current)) {
+      if (
+        this.isMainNode(current) &&
+        !this.queuedHomeFocusAwaitingFrame &&
+        !this.shouldSuspendModernViewportFocusSync() &&
+        !this.isNodeWithinMainViewport(current)
+      ) {
         current = this.syncMainFocusToViewport({ suppressFlows: true }) || current;
       }
       const isSidebar = this.isSidebarNode(current);
@@ -153,6 +184,131 @@ export function createHomeScreenMethods19() {
       }
 
       return false;
+    },
+    isQueuedHomeKey(event) {
+      // A fresh press, a held key's repeat or an event without a usable time
+      // takes the normal path, unchanged. A browser that stamps events in epoch
+      // milliseconds gives a negative age here and never queues.
+      const stamp = eventTime(event);
+      if (!stamp || event?.repeat || typeof performance === "undefined") {
+        return false;
+      }
+      return performance.now() - stamp > HOME_QUEUED_KEY_AGE_MS;
+    },
+    queueHomeFocusStep(direction) {
+      if (this.modernVerticalFastScrollState || this.homeHoldFocusLocked) {
+        return false;
+      }
+      const pending = this.pendingHomeFocus;
+      const from = pending ? pending.target : this.getCurrentFocusedNode();
+      if (!from || !this.isMainNode(from) || from.classList.contains("home-hero-card")) {
+        return false;
+      }
+      if (
+        !pending &&
+        !this.queuedHomeFocusAwaitingFrame &&
+        !this.shouldSuspendModernViewportFocusSync() &&
+        !this.isNodeWithinMainViewport(from)
+      ) {
+        return false;
+      }
+      // The same per-step rules as below, from the pending target.
+      const rows = this.navModel.rows;
+      const row = Number(from.dataset.navRow || 0);
+      const col = Number(from.dataset.navCol || 0);
+      const rowNodes = rows[row] || [];
+      let target = null;
+      if (direction === "left") {
+        target = rowNodes[col - 1] || null;
+      } else if (direction === "right") {
+        target = this.getNodeRowKey(from) === "continue_watching" ? null : rowNodes[col + 1] || null;
+      } else {
+        const targetRowNodes = rows[row + (direction === "up" ? -1 : 1)] || null;
+        target = targetRowNodes?.length ? this.resolvePreferredNodeForRow(targetRowNodes, col) : null;
+      }
+      if (!target || target === from || !this.isMainNode(target) || target.classList.contains("home-hero-card")) {
+        return false;
+      }
+      this.pendingHomeFocus = {
+        origin: pending ? pending.origin : from,
+        target,
+        direction,
+        released: false,
+        // rememberMainRowFocus replaces this object, so the reference is the
+        // memory as it was before the burst, for a dropped burst to restore.
+        rowFocusBefore: pending ? pending.rowFocusBefore : this.lastFocusedItemIndexByRowKey
+      };
+      // focusNode records each card it passes; later steps read it back.
+      this.rememberMainRowFocus(target);
+      if (!pending) {
+        const commit = () => {
+          this.pendingHomeFocusHandle = null;
+          this.commitQueuedHomeFocus();
+        };
+        this.pendingHomeFocusHandle =
+          HOME_QUEUED_FOCUS_ON_NEXT_FRAME && typeof requestAnimationFrame === "function"
+            ? { frame: requestAnimationFrame(commit) }
+            : { timer: setTimeout(commit, 0) };
+      }
+      return true;
+    },
+    takeQueuedHomeFocus() {
+      const pending = this.pendingHomeFocus;
+      this.pendingHomeFocus = null;
+      const handle = this.pendingHomeFocusHandle;
+      this.pendingHomeFocusHandle = null;
+      if (handle?.frame && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(handle.frame);
+      } else if (handle?.timer) {
+        clearTimeout(handle.timer);
+      }
+      return pending;
+    },
+    // Home is leaving (cleanup) or the burst's card is gone: no focus move,
+    // and the rows passed on the way forget it again.
+    dropQueuedHomeFocus() {
+      const pending = this.takeQueuedHomeFocus();
+      if (pending) {
+        this.lastFocusedItemIndexByRowKey = pending.rowFocusBefore;
+      }
+      this.queuedHomeFocusAwaitingFrame = false;
+    },
+    commitQueuedHomeFocus() {
+      const pending = this.pendingHomeFocus;
+      if (!pending) {
+        return;
+      }
+      if (!pending.target.isConnected) {
+        this.dropQueuedHomeFocus();
+        return;
+      }
+      this.takeQueuedHomeFocus();
+      const target = pending.target;
+      const moved = this.focusNode(this.getCurrentFocusedNode() || pending.origin, target, pending.direction, { repeat: false });
+      if (moved && this.layoutMode === "modern") {
+        // onKeyDown pauses trailers when a key moves focus; for the burst that
+        // happens here.
+        this.pauseActiveTrailerLayersForNavigation();
+      }
+      if (moved && typeof requestAnimationFrame === "function") {
+        // Fresh presses come with frames in between, so the camera has moved
+        // to the focused card before the next key. Keys still queued behind
+        // this move arrive before any frame: the card can sit outside the
+        // viewport only because the camera has not started yet, so they must
+        // not pull focus back into the old viewport.
+        this.queuedHomeFocusAwaitingFrame = true;
+        requestAnimationFrame(() => {
+          this.queuedHomeFocusAwaitingFrame = false;
+        });
+      }
+      if (pending.released && this.layoutMode === "modern" && (pending.direction === "left" || pending.direction === "right")) {
+        // The last key's keyup came before this move; it runs for the card it
+        // would have found focused (onKeyUp).
+        if (this.shouldUseImmediateHorizontalScrollForNode(target)) {
+          this.scheduleModernHeroUpdate(target);
+          this.scheduleFocusedPosterFlow(target);
+        }
+      }
     },
     ensureDelegatedEventsBound() {
       if (!this.container) {

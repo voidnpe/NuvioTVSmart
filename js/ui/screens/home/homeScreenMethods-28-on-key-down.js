@@ -19,6 +19,11 @@ export function createHomeScreenMethods28() {
 
   return {
     onKeyDown(event) {
+      // Anything but another arrow settles a burst of queued arrows first
+      // (handleHomeDpad decides for arrows).
+      if (this.pendingHomeFocus && !isDirectionalKeyCode(Number(event?.keyCode || 0))) {
+        this.commitQueuedHomeFocus();
+      }
       const currentFocusedNode = this.getCurrentFocusedNode() || this.container?.querySelector(".focusable") || null;
       const code = Number(event?.keyCode || 0);
       if (code === 13 || isDirectionalKeyCode(code)) {
@@ -136,7 +141,10 @@ export function createHomeScreenMethods28() {
           this.endModernVerticalFastScroll({ land: true });
         }
       }
-      if ((keyCode === 37 || keyCode === 39) && this.layoutMode === "modern") {
+      if (this.pendingHomeFocus && direction === this.pendingHomeFocus.direction) {
+        // The burst's focus move has not run yet; it applies this for its card.
+        this.pendingHomeFocus.released = true;
+      } else if ((keyCode === 37 || keyCode === 39) && this.layoutMode === "modern") {
         const current = this.getCurrentFocusedNode();
         if (this.shouldUseImmediateHorizontalScrollForNode(current)) {
           this.scheduleModernHeroUpdate(current);
