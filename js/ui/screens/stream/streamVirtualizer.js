@@ -3,8 +3,13 @@
 // window is mounted in the DOM. The calculations in this module are pure so
 // they can be exercised without a TV DOM or a browser-specific observer API.
 
-export const STREAM_VIRTUALIZATION_THRESHOLD = 100;
-export const STREAM_VIRTUALIZATION_MIN_WINDOW = 20;
+// A list is windowed from its first render once it is longer than about two
+// screens of cards, and a window mounts a dozen. Every write of the list (a
+// late source, a chip move) parses and lays out what is mounted; on a TV
+// that rasterizes in software and lays out on a slow core, a hundred eager
+// cards or a twenty-card window cost several frames per key.
+export const STREAM_VIRTUALIZATION_THRESHOLD = 12;
+export const STREAM_VIRTUALIZATION_MIN_WINDOW = 12;
 export const STREAM_VIRTUALIZATION_OVERSCAN_PX = 720;
 export const STREAM_VIRTUALIZATION_DEFAULT_ROW_EXTENT = 232;
 
