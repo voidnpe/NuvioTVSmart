@@ -94,3 +94,32 @@ test("every filter of one render shares a single sort of the sources", () => {
   screen.getFilteredStreams("A");
   assert.equal(counter.reads, once.reads * 2);
 });
+
+test("a chip move reuses the order while the streams and chip order stay the same", () => {
+  const counter = { reads: 0 };
+  const screen = screenWith(countedStreams(["A", "B", "A", "B", "A"], counter));
+  screen.getFilteredStreams("all");
+  screen.getOrderedFilterNames();
+  const afterFirst = counter.reads;
+  assert.ok(afterFirst > 0);
+
+  // What a chip move asks for: the next filter, the chip row, "all" again.
+  screen.getFilteredStreams("B");
+  screen.getOrderedFilterNames();
+  screen.getFilteredStreams("all");
+  assert.equal(counter.reads, afterFirst, "nothing is sorted again");
+
+  // A source answering updates its chip in place: its status, not its order.
+  screen.sourceChips[1] = { ...screen.sourceChips[1], status: "loading" };
+  screen.getFilteredStreams("A");
+  assert.equal(counter.reads, afterFirst, "a status change keeps the order");
+
+  // A new chip or a new order index sorts again.
+  screen.sourceChips.push({ name: "C", status: "success" });
+  screen.getFilteredStreams("A");
+  assert.ok(counter.reads > afterFirst);
+  const afterChip = counter.reads;
+  screen.sourceChips[0] = { ...screen.sourceChips[0], orderIndex: 5 };
+  screen.getFilteredStreams("A");
+  assert.ok(counter.reads > afterChip);
+});
