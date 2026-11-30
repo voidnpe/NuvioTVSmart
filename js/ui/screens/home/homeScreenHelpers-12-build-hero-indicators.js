@@ -1,4 +1,5 @@
 import { customPosterForItem, posterFallbackAttributes } from "../../../core/poster/customPoster.js";
+import { wrapHomeTrackCards } from "./homeTrackStrip.js";
 /* eslint-disable no-unused-vars */
 import { Router } from "../../navigation/routerState.js";
 
@@ -445,7 +446,7 @@ export function renderContinueWatchingSection(items = [], options = {}) {
         <h2 class="home-row-title">${escapeHtml(t(options?.titleKey || "home.continueWatching", {}, options?.title || "Continue Watching"))}</h2>
       </div>
       <div class="home-track home-track-continue"${rowKey ? ` data-track-row-key="${escapeAttribute(rowKey)}"` : ""}>
-        ${
+        ${wrapHomeTrackCards(
           renderedItems.length
             ? renderedItems
                 .map((item, index) =>
@@ -456,7 +457,7 @@ export function renderContinueWatchingSection(items = [], options = {}) {
                 )
                 .join("")
             : Array.from({ length: loadingCount }, (_, index) => renderContinueWatchingLoadingCard(index, rowKey)).join("")
-        }
+        )}
       </div>
     </section>
   `;

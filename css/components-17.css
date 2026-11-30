@@ -155,6 +155,22 @@ body:not(.legacy-webos):not(.webos-unpromoted-home-tracks):not(.performance-cons
   will-change: scroll-position;
 }
 
+/* The cards' strip on Tizen (homeTrackStrip.js): the track's only flex item,
+   laying the cards out with the track's own gap and alignment. */
+.home-track-strip {
+  display: flex;
+  flex: none;
+  gap: var(--home-track-gap);
+  align-items: inherit;
+}
+
+/* Tizen moves a track's cards with a compositor transform animation (the
+   camera in homeScreenMethods-02); kept as a layer while the row is shown, a
+   move only recomposites them. */
+.tizen-tv .home-screen-shell.home-layout-modern .home-row:not(.home-row-parked) .home-track-strip {
+  will-change: transform;
+}
+
 .home-screen-shell.home-layout-modern.home-modern-landscape-posters .home-modern-row .home-track {
   align-items: flex-start;
 }

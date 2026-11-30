@@ -15,7 +15,11 @@ const source02 = strip(
   )
 );
 
-function harness({ camera = null } = {}) {
+// Each animation's ready promise; a test can make it reject (a move cancelled
+// before the compositor started it).
+let harnessReady = () => Promise.resolve();
+
+function harness({ camera = null, tizen = true, maxScrollTop = Infinity } = {}) {
   let now = 1000;
   const rafs = new Map();
   let nextRaf = 1;
@@ -35,7 +39,8 @@ function harness({ camera = null } = {}) {
         get currentTime() {
           return now;
         }
-      }
+      },
+      documentElement: { classList: { contains: (name) => tizen && name === "tizen-tv" } }
     },
     localStorage: { getItem: (key) => storage.get(key) ?? null },
     getComputedStyle: (element) => ({ transform: element.currentTransform() }),
@@ -67,7 +72,7 @@ function harness({ camera = null } = {}) {
         options,
         startTime: null,
         cancelled: false,
-        ready: Promise.resolve(),
+        ready: harnessReady(),
         cancel() {
           this.cancelled = true;
         }
@@ -112,7 +117,8 @@ function harness({ camera = null } = {}) {
     },
     set scrollTop(value) {
       writes.push(value);
-      scrollTop = value;
+      // The browser clamps a write to the real end of the content.
+      scrollTop = Math.min(value, maxScrollTop);
     }
   };
   return { screen, container, animations, writes, rafs, advance: (ms) => (now += ms) };
@@ -206,4 +212,147 @@ test("nuvio.debug.camera=off keeps the per-frame JS spring", () => {
   screen.animateSpringScroll(container, "y", 454);
   assert.equal(animations.length, 0);
   assert.equal(rafs.size, 1);
+});
+
+test("a TV track moves its card strip by transform, with one scrollLeft write", async () => {
+  const { screen, container, animations, rafs } = harness();
+  const strip = container.querySelector(".home-modern-rows-scroll");
+  let scrollLeft = 0;
+  const leftWrites = [];
+  const track = {
+    isConnected: true,
+    scrollWidth: 5697,
+    clientWidth: 1884,
+    classList: {
+      names: new Set(["home-track"]),
+      add(name) {
+        this.names.add(name);
+      },
+      remove(name) {
+        this.names.delete(name);
+      },
+      contains(name) {
+        return this.names.has(name);
+      }
+    },
+    querySelector: (selector) => (selector === ":scope > .home-track-strip" ? strip : null),
+    get scrollLeft() {
+      return scrollLeft;
+    },
+    set scrollLeft(value) {
+      leftWrites.push(value);
+      scrollLeft = value;
+    }
+  };
+  screen.animateSpringScroll(track, "x", 253);
+  assert.deepEqual(leftWrites, [253]);
+  assert.equal(rafs.size, 0);
+  assert.equal(animations.length, 1);
+  assert.equal(animations[0].keyframes[0].transform, "translateX(253px)");
+  assert.equal(animations[0].keyframes.at(-1).transform, "translateX(0px)");
+  screen.cancelScrollAnimation(track, "x");
+  assert.equal(animations[0].cancelled, true);
+  assert.equal(leftWrites.at(-1), 0, "stopped where the cards were");
+});
+
+test("the card strip is rendered only where the camera can use it", async () => {
+  const { isHomeTrackStripEnabled, wrapHomeTrackCards, getHomeTrackCardParent } =
+    await import("./homeTrackStrip.js");
+  const root = (...names) => ({ classList: { contains: (name) => names.includes(name) } });
+  assert.equal(isHomeTrackStripEnabled(root("tizen-tv")), true);
+  assert.equal(
+    isHomeTrackStripEnabled(root("tizen-tv", "no-flex-gap")),
+    false,
+    "gap fallbacks need direct children"
+  );
+  assert.equal(isHomeTrackStripEnabled(root("legacy-webos")), false);
+  globalThis.document = { documentElement: root("tizen-tv") };
+  try {
+    assert.equal(wrapHomeTrackCards("<a></a>"), '<div class="home-track-strip"><a></a></div>');
+  } finally {
+    delete globalThis.document;
+  }
+  assert.equal(wrapHomeTrackCards("<a></a>"), "<a></a>");
+  const strip = {};
+  assert.equal(getHomeTrackCardParent({ querySelector: () => strip }), strip);
+  const track = { querySelector: () => null };
+  assert.equal(getHomeTrackCardParent(track), track);
+});
+
+test("other TVs keep the per-frame JS spring (the camera's layers are Tizen rules)", () => {
+  const { screen, container, animations, rafs } = harness({ tizen: false });
+  screen.animateSpringScroll(container, "y", 454);
+  assert.equal(animations.length, 0);
+  assert.equal(rafs.size, 1);
+});
+
+test("a target past the real end starts the move from where the scroller landed", () => {
+  // A move down inflates scrollHeight by its transform: the clamp lets 900
+  // through, the scroller takes 700.
+  const { screen, container, animations, writes } = harness({ maxScrollTop: 700 });
+  screen.animateSpringScroll(container, "y", 900);
+  assert.equal(writes.at(-1), 900);
+  assert.equal(container.scrollTop, 700);
+  assert.equal(
+    animations[0].keyframes[0].transform,
+    "translateY(700px)",
+    "the first frame shows the rows where they were (0), no jump"
+  );
+  assert.equal(screen.getVisualScrollTop(container), 0);
+});
+
+test("a move cancelled before the compositor started it does not reject unhandled", async () => {
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  harnessReady = () => Promise.reject(new Error("AbortError"));
+  try {
+    const { screen, container } = harness();
+    screen.animateSpringScroll(container, "y", 454);
+    screen.cancelScrollAnimation(container, "y");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  } finally {
+    harnessReady = () => Promise.resolve();
+    process.off("unhandledRejection", onUnhandled);
+  }
+  assert.deepEqual(unhandled, []);
+});
+
+test("a card in the strip is placed in its track's content coordinates", async () => {
+  const { getTrackCardOffsetLeft } = await import("./homeTrackStrip.js");
+  const track = {};
+  // The strip (a layer) is the cards' offsetParent; it sits at the track's padding.
+  const strip = {
+    parentNode: track,
+    offsetLeft: 100,
+    classList: { contains: (name) => name === "home-track-strip" }
+  };
+  assert.equal(getTrackCardOffsetLeft({ offsetParent: strip, offsetLeft: 224 }, track), 324);
+  assert.equal(getTrackCardOffsetLeft({ offsetParent: track, offsetLeft: 324 }, track), 324);
+  assert.equal(getTrackCardOffsetLeft({ offsetParent: {}, offsetLeft: 5 }, track), null);
+  assert.equal(getTrackCardOffsetLeft({ offsetParent: null }, track), null);
+});
+
+test("folder detail appends its loaded cards into the strip", async () => {
+  const source = await readFile(
+    new URL(
+      "../collection/folderDetailScreenMethods-04-load-more-follow-layout-row.js",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  assert.match(source, /getHomeTrackCardParent\(track\)\.appendChild\(fragment\)/);
+  assert.doesNotMatch(source, /[^.(]track\.appendChild\(/);
+});
+
+test("the trailing-edge reveal adds its on-screen overshoot to where the cards are drawn", async () => {
+  const source = await readFile(
+    new URL("./homeScreenMethods-13-mount-trailer-layer.js", import.meta.url),
+    "utf8"
+  );
+  const reveal = source.slice(source.indexOf("revealExpandedPosterTrailingEdge(node) {"));
+  assert.match(
+    reveal.slice(0, 1600),
+    /getVisualScroll\(track, "x"\)[\s\S]*shownLeft \+ overshoot \+ 30/
+  );
 });

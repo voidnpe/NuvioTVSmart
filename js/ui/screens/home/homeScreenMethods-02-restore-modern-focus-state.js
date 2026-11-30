@@ -11,9 +11,9 @@ function clearCameraScrollActive(container) {
   container?.classList?.remove?.("is-camera-scrolling");
 }
 
-// Home's vertical camera on TV runs on the compositor. A move sets scrollTop
-// to the target once and animates the rows' transform from the distance still
-// to go down to zero, with one keyframe per frame taken from the same spring
+// Home's camera on TV runs on the compositor. A move sets scrollTop (rows) or
+// scrollLeft (a track) to the target once and animates the content's
+// transform from the distance still to go down to zero, with one keyframe per frame taken from the same spring
 // the per-frame JS loop below integrates (same steps, same settling rule), so
 // the rows are where that loop would put them, frame for frame, without the
 // main thread. "nuvio.debug.camera" = "off" restores the JS loop.
@@ -42,9 +42,10 @@ function simulateCameraSpring(x0, v0, stiffness, precision, velocityEpsilon) {
   return frames;
 }
 
-function cameraKeyframes(frames) {
+function cameraKeyframes(frames, axis) {
   const last = frames.length - 1;
-  return frames.map(({ x }, index) => ({ transform: `translateY(${-Math.round(x)}px)`, offset: index / last }));
+  const translate = axis === "x" ? "translateX" : "translateY";
+  return frames.map(({ x }, index) => ({ transform: `${translate}(${-Math.round(x)}px)`, offset: index / last }));
 }
 
 function isCompositorCameraEnabled() {
@@ -55,10 +56,23 @@ function isCompositorCameraEnabled() {
   }
 }
 
-function getCameraContent(container) {
-  if (!container?.classList?.contains?.("home-modern-rows-viewport")) return null;
-  const content = container.querySelector?.(".home-modern-rows-scroll") || null;
-  return typeof content?.animate === "function" && globalThis.document?.timeline ? content : null;
+// The rows of the Home viewport, or the strip of cards inside a track
+// (rendered only where this camera runs, see homeTrackStrip.js). Tizen only:
+// the rows' and strips' permanent layers (components-17) are Tizen rules, and
+// without them each move would create and drop a layer of all the rows. Other
+// TVs keep the JS spring.
+function getCameraContent(container, axis) {
+  if (typeof globalThis.document?.timeline !== "object" || !globalThis.document.timeline) return null;
+  if (!globalThis.document.documentElement?.classList?.contains?.("tizen-tv")) return null;
+  const content =
+    axis === "x"
+      ? container?.classList?.contains?.("home-track")
+        ? container.querySelector?.(":scope > .home-track-strip") || null
+        : null
+      : container?.classList?.contains?.("home-modern-rows-viewport")
+        ? container.querySelector?.(".home-modern-rows-scroll") || null
+        : null;
+  return typeof content?.animate === "function" ? content : null;
 }
 
 function cameraNow() {
@@ -66,23 +80,27 @@ function cameraNow() {
 }
 
 // Where the rows are on screen now, as a scrollTop, and how fast they move.
+// The offset is added to the scroll position the scroller holds now, not to
+// the requested target: the browser may have clamped that write, and a
+// scroll change made outside the camera during a move moves the content too.
 function getCameraMotion(state, now) {
+  const base = Number(state.container?.[state.property] ?? state.target);
   const at = Math.max(0, now - state.startTime) / CAMERA_FRAME_MS;
   const index = Math.floor(at);
   if (index >= state.frames.length - 1) {
-    return { position: state.target, velocity: 0 };
+    return { position: base, velocity: 0 };
   }
   const [a, b] = [state.frames[index], state.frames[index + 1]];
   const part = at - index;
-  return { position: state.target + a.x + (b.x - a.x) * part, velocity: a.v + (b.v - a.v) * part };
+  return { position: base + a.x + (b.x - a.x) * part, velocity: a.v + (b.v - a.v) * part };
 }
 
-// Stops a camera move where the rows are, as cancelling the JS spring does.
+// Stops a camera move where the content is, as cancelling the JS spring does.
 function stopCameraAnimation(container, state) {
   const { position } = getCameraMotion(state, cameraNow());
   state.animation.onfinish = null;
   state.animation.cancel();
-  container.scrollTop = Math.round(position);
+  container[state.property] = Math.round(position);
 }
 
 function getContainerMaxScroll(container, axis) {
@@ -392,11 +410,11 @@ export function createHomeScreenMethods02() {
       const existing = springMap.get(container) || {};
       const active = existing[key];
       const cameraContent =
-        key === "y" && useFastTvSpring && options?.dampingRatio == null && !(active && !active.camera) && isCompositorCameraEnabled()
-          ? getCameraContent(container)
+        useFastTvSpring && options?.dampingRatio == null && !(active && !active.camera) && isCompositorCameraEnabled()
+          ? getCameraContent(container, key)
           : null;
       if (cameraContent) {
-        this.animateCameraScroll(container, cameraContent, nextValue, {
+        this.animateCameraScroll(container, cameraContent, key, nextValue, {
           stiffness: 1100,
           precision: Number(options?.precision ?? 2),
           velocityEpsilon: Number(options?.velocityEpsilon ?? 55)
@@ -498,23 +516,29 @@ export function createHomeScreenMethods02() {
       existing[key] = state;
       springMap.set(container, existing);
     },
-    // The vertical camera on the compositor (see simulateCameraSpring). A move during
-    // a move starts from where the rows are and how fast they go, on the same
+    // The camera on the compositor (see simulateCameraSpring). A move during
+    // a move starts from where the content is and how fast it goes, on the same
     // timeline, as the JS spring does when its target changes.
-    animateCameraScroll(container, content, nextValue, { stiffness, precision, velocityEpsilon }) {
+    animateCameraScroll(container, content, axis, nextValue, { stiffness, precision, velocityEpsilon }) {
+      const key = axis === "x" ? "x" : "y";
+      const property = key === "x" ? "scrollLeft" : "scrollTop";
       const springMap = this.springScrollAnimations || (this.springScrollAnimations = new WeakMap());
       const existing = springMap.get(container) || {};
-      const active = existing.y?.camera ? existing.y : null;
+      const active = existing[key]?.camera ? existing[key] : null;
       const now = cameraNow();
-      const motion = active ? getCameraMotion(active, now) : { position: Number(container.scrollTop || 0), velocity: 0 };
-      const x0 = motion.position - nextValue;
+      const motion = active ? getCameraMotion(active, now) : { position: Number(container[property] || 0), velocity: 0 };
       if (active) {
         active.animation.onfinish = null;
         active.animation.cancel();
       }
+      // A running move down or right inflates the scroll extent by its
+      // transform, so nextValue may lie past the real end. The scroller clamps
+      // the write; the animation starts from where it actually landed.
+      container[property] = nextValue;
+      const landed = Number(container[property] ?? nextValue);
+      const x0 = motion.position - landed;
       if (Math.abs(x0) <= 1 && Math.abs(motion.velocity) <= velocityEpsilon) {
-        container.scrollTop = nextValue;
-        existing.y = null;
+        existing[key] = null;
         springMap.set(container, existing);
         this.untrackScrollContainerIfIdle?.(container);
         clearCameraScrollActive(container);
@@ -522,56 +546,65 @@ export function createHomeScreenMethods02() {
       }
       const frames = simulateCameraSpring(x0, motion.velocity, stiffness, precision, velocityEpsilon);
       const durationMs = (frames.length - 1) * CAMERA_FRAME_MS;
-      container.scrollTop = nextValue;
-      const animation = content.animate(cameraKeyframes(frames), { duration: durationMs, easing: "linear" });
+      const animation = content.animate(cameraKeyframes(frames, key), { duration: durationMs, easing: "linear" });
       if (active) {
-        // Same timeline as the move it replaces, so the rows go on from where
+        // Same timeline as the move it replaces, so the content goes on from where
         // they are; a move from rest starts with the next frame.
         animation.startTime = now;
       }
       const state = {
         camera: true,
+        property,
         raf: animation,
         animation,
         content,
-        target: nextValue,
+        container,
+        target: landed,
         frames,
         startTime: now,
         durationMs
       };
       if (!active) {
         // A move from rest starts when the compositor has it.
-        animation.ready.then(() => {
-          state.startTime = Number(animation.startTime ?? state.startTime);
-        });
+        // A move cancelled before the compositor has it rejects ready.
+        animation.ready.then(
+          () => {
+            state.startTime = Number(animation.startTime ?? state.startTime);
+          },
+          () => {}
+        );
       }
       animation.onfinish = () => {
-        if (existing.y !== state) {
+        if (existing[key] !== state) {
           return;
         }
-        existing.y = null;
+        existing[key] = null;
         springMap.set(container, existing);
         this.untrackScrollContainerIfIdle?.(container);
         clearCameraScrollActive(container);
       };
       markCameraScrollActive(container);
       this.trackScrollContainer?.(container);
-      existing.y = state;
+      existing[key] = state;
       springMap.set(container, existing);
     },
-    // scrollTop as the rows are seen: during a camera move scrollTop already
-    // holds the target and the rows are drawn offset by their transform, which
-    // getBoundingClientRect includes.
+    // The scroll position as the content is seen: during a camera move the
+    // scroll position already holds the target and the content is drawn
+    // offset by its transform, which getBoundingClientRect includes.
     getVisualScrollTop(container) {
-      const scrollTop = Number(container?.scrollTop || 0);
-      const state = this.springScrollAnimations?.get?.(container)?.y;
+      return this.getVisualScroll(container, "y");
+    },
+    getVisualScroll(container, axis = "y") {
+      const key = axis === "x" ? "x" : "y";
+      const position = Number((key === "x" ? container?.scrollLeft : container?.scrollTop) || 0);
+      const state = this.springScrollAnimations?.get?.(container)?.[key];
       if (!state?.camera) {
-        return scrollTop;
+        return position;
       }
       const transform = String(getComputedStyle(state.content).transform || "");
       const matrix = transform.match(/^matrix\(([^)]+)\)$/);
-      const translateY = matrix ? Number(matrix[1].split(",")[5]) || 0 : 0;
-      return scrollTop - translateY;
+      const translate = matrix ? Number(matrix[1].split(",")[key === "x" ? 4 : 5]) || 0 : 0;
+      return position - translate;
     },
     getModernCameraPanEasing() {
       return MODERN_CAMERA_PAN_EASING;

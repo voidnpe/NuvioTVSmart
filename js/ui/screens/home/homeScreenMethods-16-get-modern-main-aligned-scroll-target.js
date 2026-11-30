@@ -1,4 +1,5 @@
 import * as internals from "./homeScreenContext.js";
+import { getTrackCardOffsetLeft } from "./homeTrackStrip.js";
 
 export function createHomeScreenMethods16() {
   const { Router, MODERN_HOME_CONSTANTS, HOME_PERF_DEBUG, homePerfNow, logHomePerf } = internals;
@@ -185,7 +186,7 @@ export function createHomeScreenMethods16() {
       const metrics = this.getTrackViewportMetrics(track);
       const visibleNodes = rowNodes
         .map((node) => {
-          const left = Number(node.offsetLeft || 0);
+          const left = getTrackCardOffsetLeft(node, track) ?? Number(node.offsetLeft || 0);
           const right = left + Number(node.offsetWidth || 0);
           return {
             node,
