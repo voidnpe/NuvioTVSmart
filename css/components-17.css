@@ -85,6 +85,13 @@
   padding: 0 0 var(--modern-rows-viewport-padding-bottom);
 }
 
+/* Tizen moves the rows with a compositor transform animation (the camera in
+   homeScreenMethods-02). Kept as a layer, a move only recomposites them;
+   otherwise every move would create and drop a layer of all the rows. */
+.tizen-tv .home-screen-shell.home-layout-modern .home-modern-rows-scroll {
+  will-change: transform;
+}
+
 .home-screen-shell.home-layout-modern.home-modern-landscape-posters .home-modern-rows-scroll {
   gap: 48px;
 }
