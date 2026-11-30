@@ -315,6 +315,7 @@ export function createStreamScreenMethods01() {
       const restoreFocusedAction = focused && list.contains(focused) ? String(focused.dataset?.cardAction || "play") : "";
       const streamBadgesEnabled = DebridSettingsStore.get().streamBadgesEnabled !== false;
       const badgeSettings = StreamBadgeSettingsStore.snapshot();
+      this.streamListDomChanged = true;
       windowNode.innerHTML = Array.from({ length: Math.max(0, virtualWindow.end - virtualWindow.start + 1) }, (_, offset) => {
         const index = virtualWindow.start + offset;
         return this.renderStreamCard(streams[index], index, streamBadgesEnabled, badgeSettings, {
