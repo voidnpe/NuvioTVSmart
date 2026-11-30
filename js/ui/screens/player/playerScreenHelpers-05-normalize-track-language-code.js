@@ -230,7 +230,41 @@ import {
   AUDIO_TRACK_LANGUAGE_KEY_BY_CODE
 } from "./playerScreenHelpers-01-clock-formatter-cache.js";
 
-export function normalizeTrackLanguageCode(value) {
+// Track language detection runs these text functions on the same few track
+// names, labels and codes for every track on every track-list event: during a
+// player start that was a second and a half of main-thread work, on the
+// thread hls.js appends segments from. They depend only on their text and on
+// constant tables, so each answer is kept (a bounded table per function).
+const TEXT_MEMO_LIMIT = 512;
+
+function memoizeText(compute) {
+  const answers = new Map();
+  return (value) => {
+    if (typeof value !== "string") {
+      return compute(value);
+    }
+    if (answers.has(value)) {
+      return answers.get(value);
+    }
+    const answer = compute(value);
+    if (answers.size >= TEXT_MEMO_LIMIT) {
+      answers.clear();
+    }
+    answers.set(value, answer);
+    return answer;
+  };
+}
+
+// Longest alias first, so a longer language name wins over one it contains.
+let sortedLanguageNameAliases = null;
+function getSortedLanguageNameAliases() {
+  sortedLanguageNameAliases ||= Object.entries(LANGUAGE_NAME_ALIASES).sort((left, right) => right[0].length - left[0].length);
+  return sortedLanguageNameAliases;
+}
+
+export const normalizeTrackLanguageCode = memoizeText(computeNormalizedTrackLanguageCode);
+
+function computeNormalizedTrackLanguageCode(value) {
   const raw = cleanDisplayText(value).toLowerCase();
   if (!raw || raw === "unknown") {
     return "";
@@ -256,7 +290,9 @@ export function resolveRouteContentLanguage(params = {}) {
   );
 }
 
-export function normalizeLanguageNameText(value) {
+export const normalizeLanguageNameText = memoizeText(computeLanguageNameText);
+
+function computeLanguageNameText(value) {
   const comparable = normalizeComparableText(value);
   const asciiComparable = typeof comparable.normalize === "function" ? comparable.normalize("NFD") : comparable;
   return asciiComparable
@@ -270,31 +306,32 @@ export function normalizeLanguageNameText(value) {
     .trim();
 }
 
-export function inferTrackLanguageCodeFromText(value) {
+export const inferTrackLanguageCodeFromText = memoizeText(computeTrackLanguageCodeFromText);
+
+function computeTrackLanguageCodeFromText(value) {
   const normalized = normalizeLanguageNameText(value);
   if (!normalized) {
     return "";
   }
   const padded = ` ${normalized} `;
-  const aliasEntries = Object.entries(LANGUAGE_NAME_ALIASES).sort((left, right) => right[0].length - left[0].length);
-  const match = aliasEntries.find(([name]) => padded.includes(` ${name} `));
+  const match = getSortedLanguageNameAliases().find(([name]) => padded.includes(` ${name} `));
   return match?.[1] || "";
 }
 
-export function inferUniqueTrackLanguageCodeFromText(value) {
+export const inferUniqueTrackLanguageCodeFromText = memoizeText(computeUniqueTrackLanguageCodeFromText);
+
+function computeUniqueTrackLanguageCodeFromText(value) {
   const normalized = normalizeLanguageNameText(value);
   if (!normalized) {
     return "";
   }
   const padded = ` ${normalized} `;
   const matchedCodes = new Set();
-  Object.entries(LANGUAGE_NAME_ALIASES)
-    .sort((left, right) => right[0].length - left[0].length)
-    .forEach(([name, code]) => {
-      if (padded.includes(` ${name} `)) {
-        matchedCodes.add(code);
-      }
-    });
+  getSortedLanguageNameAliases().forEach(([name, code]) => {
+    if (padded.includes(` ${name} `)) {
+      matchedCodes.add(code);
+    }
+  });
   if (matchedCodes.size === 1) {
     return Array.from(matchedCodes)[0];
   }
