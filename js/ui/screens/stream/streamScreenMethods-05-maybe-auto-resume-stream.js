@@ -271,32 +271,58 @@ export function createStreamScreenMethods05() {
       }, 1600);
     },
     getOrderedFilterNames() {
-      return getOrderedFilterNames(this.sourceChips, this.streams);
+      const cache = this.getStreamOrderCache();
+      if (!cache.filterNames) {
+        cache.filterNames = getOrderedFilterNames(this.sourceChips, this.streams);
+      }
+      return cache.filterNames;
+    },
+    // The add-on order of the streams, the chip order and each filter's list
+    // depend only on the streams, the chips' names and order indexes, and a
+    // party's shared link. A chip move renders again with the same inputs;
+    // sorting the whole list (thousands of torrent results) for the chip row
+    // and for the list on every move was most of its script time. The cache
+    // is checked against those inputs rather than dropped on every render.
+    // Chips are updated in place while sources answer, so they are compared
+    // by name and order index; a status change does not affect the order.
+    getStreamOrderCache() {
+      const shared = this.getPartySharedEntry();
+      const chips = Array.isArray(this.sourceChips) ? this.sourceChips : [];
+      const chipKey = chips.map((chip) => `${chip?.name}\u0000${chip?.orderIndex ?? ""}`).join("\u0001");
+      const streamCount = Array.isArray(this.streams) ? this.streams.length : 0;
+      const cache = this._filteredStreamsCache;
+      if (
+        cache &&
+        cache.streams === this.streams &&
+        cache.streamCount === streamCount &&
+        cache.chipKey === chipKey &&
+        cache.shared === shared
+      ) {
+        return cache;
+      }
+      this._filteredStreamsCache = {
+        streams: this.streams,
+        streamCount,
+        chipKey,
+        shared,
+        ordered: null,
+        filterNames: null,
+        results: new Map()
+      };
+      return this._filteredStreamsCache;
     },
     getFilteredStreams(filter = this.addonFilter) {
-      // Cache the sorted/filtered result so focus navigation (which re-requests
-      // this on every move via badge hydration) does not re-sort and re-parse
-      // the whole source list each keypress. The cache is keyed on the inputs
-      // that affect the result and is cleared in render() when data changes.
       // The source order is shared by every filter: a render asks for the
-      // selected filter and for "all", and a chip move for the next one, and
-      // each used to sort the whole list again (thousands of streams).
-      const shared = this.getPartySharedEntry();
-      let cache = this._filteredStreamsCache;
-      if (!cache || cache.streams !== this.streams || cache.chips !== this.sourceChips || cache.shared !== shared) {
-        cache = this._filteredStreamsCache = {
-          streams: this.streams,
-          chips: this.sourceChips,
-          shared,
-          ordered: sortStreamsByAddonOrder(this.streams, this.sourceChips),
-          results: new Map()
-        };
+      // selected filter and for "all", and a chip move for the next one.
+      const cache = this.getStreamOrderCache();
+      if (!cache.ordered) {
+        cache.ordered = sortStreamsByAddonOrder(this.streams, this.sourceChips);
       }
       let result = cache.results.get(filter);
       if (!result) {
         // The party host's shared link is listed first in every filter (Android).
         const filtered = filter === "all" ? cache.ordered : cache.ordered.filter((stream) => stream.addonName === filter);
-        result = shared ? [shared, ...filtered] : filtered;
+        result = cache.shared ? [cache.shared, ...filtered] : filtered;
         cache.results.set(filter, result);
       }
       return result;
