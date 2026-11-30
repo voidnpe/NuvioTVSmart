@@ -152,7 +152,12 @@ function metaIdCandidates(item = {}) {
   return ids;
 }
 
-async function loadSeriesMeta(item = {}) {
+// The fallback of a metadata request that ran out of time (not an answer).
+const META_TIMED_OUT = Object.freeze({ status: "error", timedOut: true });
+
+// report.complete is cleared when a request timed out or failed: the result
+// then lacks what a later pass may find.
+async function loadSeriesMeta(item = {}, report = null) {
   if (Array.isArray(item.videos)) {
     return item;
   }
@@ -170,8 +175,11 @@ async function loadSeriesMeta(item = {}) {
       const result = await withTimeout(
         metaRepository.getMetaFromAllAddons(type, id),
         META_TIMEOUT_MS,
-        { status: "error" }
-      ).catch(() => ({ status: "error" }));
+        META_TIMED_OUT
+      ).catch(() => META_TIMED_OUT);
+      if (result === META_TIMED_OUT && report) {
+        report.complete = false;
+      }
       if (result?.status === "success" && result.data) {
         return result.data;
       }
@@ -206,10 +214,22 @@ function buildSyntheticSeriesMarker(item, remoteShows = []) {
  * projection runs for every watch-progress source, as Android does.
  */
 class WatchedTitleStateRepository {
-  async getTitleWatchedItems(items = [], { baseWatchedItems = null, limit = 2000 } = {}) {
+  // report (optional): { complete } is set to false when a source failed or
+  // timed out, so the caller can tell a full pass from a degraded one; the
+  // result is the same as without it.
+  async getTitleWatchedItems(
+    items = [],
+    { baseWatchedItems = null, limit = 2000, report = null } = {}
+  ) {
+    if (report) {
+      report.complete = true;
+    }
     const base = Array.isArray(baseWatchedItems)
       ? baseWatchedItems
-      : await watchedItemsRepository.getAll(limit).catch(() => []);
+      : await watchedItemsRepository.getAll(limit).catch(() => {
+          if (report) report.complete = false;
+          return [];
+        });
 
     const catalogSeries = [];
     const seenCatalogKeys = new Set();
@@ -240,8 +260,13 @@ class WatchedTitleStateRepository {
     let remoteIndex = null;
     let watchedEpisodeIndex = null;
     if (useTrakt) {
-      const remoteShows = await watchedItemsRepository.getRemoteTraktWatchedShows().catch(() => []);
-      if (!remoteShows.length) {
+      const remoteShows = await watchedItemsRepository
+        .getRemoteTraktWatchedShows()
+        .catch(() => null);
+      if (!remoteShows?.length) {
+        // A failed fetch, or one that came back empty (indistinguishable when
+        // the service swallows its own errors), is not a full pass.
+        if (report) report.complete = false;
         return base;
       }
       remoteIndex = buildRemoteShowIndex(remoteShows);
@@ -270,7 +295,7 @@ class WatchedTitleStateRepository {
         if (!remoteWatched.size) {
           return { catalogItem, state: "unknown" };
         }
-        const meta = await loadSeriesMeta(catalogItem);
+        const meta = await loadSeriesMeta(catalogItem, report);
         const releasedEpisodes = getReleasedMainEpisodes(meta || {});
         if (!releasedEpisodes.length) {
           return { catalogItem, state: "unknown" };

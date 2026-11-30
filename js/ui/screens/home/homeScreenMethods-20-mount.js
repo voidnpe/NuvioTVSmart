@@ -352,19 +352,23 @@ export function createHomeScreenMethods20() {
         last.catalogLists = catalogLists;
       }
       let projected = true;
+      // Only a full pass is kept: one whose Trakt or metadata requests failed
+      // or timed out runs again on the next request.
+      const report = { complete: true };
       const projectedItems = unchangedInputs
         ? last.projectedItems
         : await watchedTitleStateRepository
             .getTitleWatchedItems(catalogItems, {
               baseWatchedItems,
-              limit: 2000
+              limit: 2000,
+              report
             })
             .catch((error) => {
               console.warn("Home watched title projection failed", error);
               projected = false;
               return baseWatchedItems;
             });
-      if (!unchangedInputs && projected && Array.isArray(projectedItems)) {
+      if (!unchangedInputs && projected && report.complete && Array.isArray(projectedItems)) {
         this.lastWatchedTitleProjection = {
           at: Date.now(),
           catalogLists,

@@ -210,3 +210,39 @@ test("catalog items are only read, and copied only to trim their id", async (t) 
   );
   assert.ok(spaced.some((item) => item.season == null && item.contentId === "tt100"));
 });
+
+test("the report tells a full pass from one whose sources failed", async (t) => {
+  installFixtures(t, { watched: MAIN_EPISODES });
+  const full = {};
+  await watchedTitleStateRepository.getTitleWatchedItems([SERIES], {
+    baseWatchedItems: MAIN_EPISODES,
+    report: full
+  });
+  assert.equal(full.complete, true);
+
+  // Metadata that fails (as a timeout does) leaves the series "unknown".
+  metaRepository.getMetaFromAllAddons = async () => {
+    throw new Error("network");
+  };
+  const metaFailed = {};
+  const items = await watchedTitleStateRepository.getTitleWatchedItems([SERIES], {
+    baseWatchedItems: MAIN_EPISODES,
+    report: metaFailed
+  });
+  assert.equal(metaFailed.complete, false);
+  assert.equal(items.length, MAIN_EPISODES.length, "same result as before: no marker");
+});
+
+test("a failed Trakt fetch is reported as an incomplete pass", async (t) => {
+  installFixtures(t, { watched: [], remoteShows: [traktShow()] });
+  watchedItemsRepository.getRemoteTraktWatchedShows = async () => {
+    throw new Error("offline");
+  };
+  const report = {};
+  const items = await watchedTitleStateRepository.getTitleWatchedItems([SERIES], {
+    baseWatchedItems: [],
+    report
+  });
+  assert.deepEqual(items, []);
+  assert.equal(report.complete, false);
+});
