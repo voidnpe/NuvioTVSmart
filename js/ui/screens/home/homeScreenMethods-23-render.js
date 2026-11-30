@@ -15,6 +15,7 @@ export function createHomeScreenMethods23() {
     HOME_GRID_SAFE_MAX_COLUMNS,
     HOME_MAX_ITEMS_PER_ROW_CLASSIC,
     HOME_PERF_DEBUG,
+    ensureExpandedPosterParts,
     escapeAttribute,
     escapeHtml,
     formatCatalogRowTitle,
@@ -327,13 +328,19 @@ export function createHomeScreenMethods23() {
           incremental: canUpdateInPlace,
           focusedNode: liveFocusedNode
         });
-        if (!updatedInPlace) {
-          // Every card was replaced; the focused one may have been drawn expanded.
+        if (updatedInPlace) {
+          this.refreshExpandedPosterParts();
+        } else {
+          // Every card was replaced; the focused one may have been drawn expanded
+          // and needs its expanded parts before it paints.
           this.expandedPosterCards?.clear();
           if (expandFocusedPoster) {
-            this.container
-              .querySelectorAll(".home-main .home-poster-card.is-expanded")
-              .forEach((card) => this.trackExpandedPosterCard(card));
+            this.container.querySelectorAll(".home-main .home-poster-card.is-expanded").forEach((card) => {
+              this.trackExpandedPosterCard(card);
+              if (ensureExpandedPosterParts(card)) {
+                (this.expandedPartsCards ||= new Set()).add(card);
+              }
+            });
           }
         }
         if (updatedInPlace && legacyRowsPayload && this.homeRowWindow) {

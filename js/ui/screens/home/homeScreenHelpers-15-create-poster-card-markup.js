@@ -328,6 +328,11 @@ export function createPosterCardMarkup(
       : normalizeTmdbPosterUrl(rawPosterSrc);
   const expandedVisualSrc = firstNonEmpty(backdropSrc, posterSrc);
   const expandedClass = isExpanded ? " is-expanded" : "";
+  // The expanded-state parts (backdrop, trailer layer, gradient, brand) are
+  // hidden until a modern card expands, and only the focused card ever does.
+  // A portrait card gets them from ensureExpandedPosterParts when it is first
+  // promoted; a landscape card keeps them, since its gradient is always shown.
+  const buildsExpandedParts = useLandscapePoster;
   const landscapeClass = useLandscapePoster ? " is-landscape" : "";
   const landscapeArtworkClass = layoutMode === "modern" && preferredLandscapePosterSrc ? " has-landscape-artwork" : "";
   const focusableClass = isLoading ? "" : " focusable";
@@ -373,21 +378,9 @@ export function createPosterCardMarkup(
             ? `<img class="content-poster" ${buildLazyImageAttributes(posterSrc, { defer: deferPosterImages })} alt="" data-original-poster="${escapeAttribute((useLandscapePoster ? normalized.rawLandscapePosterUrl : normalized.rawPosterUrl) || "")}" />`
             : '<div class="content-poster placeholder"></div>'
         }
-        ${
-          !isLoading && expandedVisualSrc
-            ? `<img class="home-poster-expanded-backdrop" data-src="${escapeAttribute(expandedVisualSrc)}" decoding="async" loading="lazy" alt="" aria-hidden="true" />`
-            : '<div class="home-poster-expanded-backdrop placeholder" aria-hidden="true"></div>'
-        }
-        <div class="home-poster-trailer-layer"></div>
-        <div class="home-poster-expanded-gradient"></div>
+        ${buildsExpandedParts ? expandedPosterLayersMarkup(!isLoading && expandedVisualSrc) : ""}
         ${watchedBadge}
-        <div class="home-poster-expanded-brand">
-          ${
-            !isLoading && normalized.logo
-              ? `<img class="home-poster-expanded-logo" data-src="${escapeAttribute(normalized.logo)}" decoding="async" loading="lazy" alt="${escapeAttribute(normalized.name || "content")}" />`
-              : `<div class="home-poster-expanded-title" dir="auto">${escapeHtml(normalized.name || "Untitled")}</div>`
-          }
-        </div>
+        ${buildsExpandedParts ? expandedPosterBrandMarkup(!isLoading && normalized.logo, normalized.name) : ""}
         ${
           !isLoading && useLandscapePoster && !preferredLandscapePosterSrc && !suppressPosterText
             ? `
@@ -423,4 +416,82 @@ export function createPosterCardMarkup(
       }
     </article>
   `;
+}
+
+function expandedPosterBackdropMarkup(expandedVisualSrc) {
+  return expandedVisualSrc
+    ? `<img class="home-poster-expanded-backdrop" data-src="${escapeAttribute(expandedVisualSrc)}" decoding="async" loading="lazy" alt="" aria-hidden="true" />`
+    : '<div class="home-poster-expanded-backdrop placeholder" aria-hidden="true"></div>';
+}
+
+function expandedPosterLayersMarkup(expandedVisualSrc) {
+  return `${expandedPosterBackdropMarkup(expandedVisualSrc)}
+        <div class="home-poster-trailer-layer"></div>
+        <div class="home-poster-expanded-gradient"></div>`;
+}
+
+function expandedPosterBrandMarkup(logo, name) {
+  return `<div class="home-poster-expanded-brand">
+          ${
+            logo
+              ? `<img class="home-poster-expanded-logo" data-src="${escapeAttribute(logo)}" decoding="async" loading="lazy" alt="${escapeAttribute(name || "content")}" />`
+              : `<div class="home-poster-expanded-title" dir="auto">${escapeHtml(name || "Untitled")}</div>`
+          }
+        </div>`;
+}
+
+function replaceExpandedPart(frame, selector, markup) {
+  const part = frame.querySelector(selector);
+  if (part) {
+    part.insertAdjacentHTML("afterend", markup);
+    part.remove();
+  }
+}
+
+/**
+ * Builds a portrait poster card's expanded-state parts from its data
+ * attributes, in the place and form createPosterCardMarkup used to emit them:
+ * after the poster, and the brand after the watched badge. Parts it built
+ * follow those attributes afterwards: an in-place Home update changes the
+ * card's attributes but cannot see these runtime nodes, so the next call
+ * replaces the backdrop or the brand whose source changed (the trailer layer
+ * and gradient never change). Returns true when it built or replaced
+ * something. Parts that came with the markup (landscape cards), loading cards
+ * and collection cards are left alone.
+ */
+export function ensureExpandedPosterParts(node) {
+  const frame = node?.querySelector?.(".home-poster-frame");
+  const poster = frame?.querySelector(".content-poster");
+  if (!poster || !node.classList.contains("focusable") || node.classList.contains("home-collection-card")) {
+    return false;
+  }
+  const { backdropSrc, posterSrc, logoSrc = "", itemTitle } = node.dataset;
+  const next = {
+    visual: backdropSrc || posterSrc || "",
+    logo: logoSrc,
+    // createPosterCardMarkup's name is never empty (normalizeCatalogItem falls
+    // back to the id or "Untitled"), so the title attribute is that name.
+    name: itemTitle
+  };
+  const built = frame.__expandedPosterParts;
+  if (!frame.querySelector(".home-poster-trailer-layer")) {
+    poster.insertAdjacentHTML("afterend", expandedPosterLayersMarkup(next.visual));
+    frame.insertAdjacentHTML("beforeend", expandedPosterBrandMarkup(next.logo, next.name));
+  } else if (!built) {
+    return false;
+  } else {
+    const backdropChanged = built.visual !== next.visual;
+    const brandChanged = built.logo !== next.logo || built.name !== next.name;
+    if (!backdropChanged && !brandChanged) {
+      return false;
+    }
+    if (backdropChanged) {
+      replaceExpandedPart(frame, ".home-poster-expanded-backdrop", expandedPosterBackdropMarkup(next.visual));
+    }
+    if (brandChanged) {
+      replaceExpandedPart(frame, ".home-poster-expanded-brand", expandedPosterBrandMarkup(next.logo, next.name));
+    }
+  }
+  frame.__expandedPosterParts = next;
+  return true;
 }
