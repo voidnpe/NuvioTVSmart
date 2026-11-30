@@ -207,6 +207,12 @@ var MAX_QUEUED_REQUESTS = 128;
 var MAX_REQUESTS_PER_SCRAPER_PER_MINUTE = 60;
 var CIRCUIT_FAILURE_LIMIT = 3;
 var CIRCUIT_OPEN_MS = 30000;
+// A finished GET answer is kept this long for identical requests: about one
+// plugin search, whose providers fetch the same metadata one after another.
+var SHARED_FETCH_KEEP_MS = 30000;
+var SHARED_FETCH_KEEP_ENTRIES = 64;
+// JavaScript string length (UTF-16 units): 2M chars is about 4 MB.
+var SHARED_FETCH_KEEP_CHARS = 2 * 1024 * 1024;
 
 function emitTrace(trace, event, details) {
   if (typeof trace !== "function") return;
@@ -1305,6 +1311,126 @@ function createPluginHttpServer(options) {
     return { ok: true, host: host, queued: shouldQueue };
   }
 
+  // The providers of one search ask for the same pages, at the same time or
+  // one after another (one search: 84 upstream requests for 54 URLs, one TMDB
+  // page 22 times). Identical GETs (URL, headers, encoding and limits) share
+  // one upstream request while it runs, and a successful complete answer is
+  // reused for SHARED_FETCH_KEEP_MS. Each caller keeps its own request id,
+  // queue slot and cancel, and receives the same result.
+  var sharedFetches = {};
+  var keptFetches = [];
+
+  function keptFetch(key) {
+    var now = Date.now();
+    var kept = null;
+    keptFetches = keptFetches.filter(function (entry) {
+      if (now - entry.at >= SHARED_FETCH_KEEP_MS) return false;
+      if (entry.key === key) kept = entry;
+      return true;
+    });
+    return kept;
+  }
+
+  function keepFetch(key, result) {
+    var status = Number(result && result.status) || 0;
+    if (status < 200 || status > 299 || result.truncated) return;
+    var chars = String(result.body || "").length + String(result.bodyBase64 || "").length;
+    if (chars > SHARED_FETCH_KEEP_CHARS) return;
+    keptFetches.push({ key: key, result: result, at: Date.now(), chars: chars });
+    var total = 0;
+    for (var index = keptFetches.length - 1; index >= 0; index -= 1) {
+      total += keptFetches[index].chars;
+      if (
+        total > SHARED_FETCH_KEEP_CHARS ||
+        keptFetches.length - index > SHARED_FETCH_KEEP_ENTRIES
+      ) {
+        keptFetches = keptFetches.slice(index + 1);
+        break;
+      }
+    }
+  }
+
+  function sharedFetchKey(payload) {
+    var validation = validatePayload(payload);
+    if (!validation.ok || validation.method !== "GET" || validation.bodyKind !== "none") return "";
+    var headers = validation.headers;
+    return JSON.stringify([
+      validation.url,
+      Object.keys(headers)
+        .map(function (name) {
+          return [name.toLowerCase(), headers[name]];
+        })
+        .sort(),
+      validation.responseEncoding,
+      validation.maxResponseBytes,
+      validation.timeoutMs
+    ]);
+  }
+
+  function fetchShared(payload, callback) {
+    var key = sharedFetchKey(payload);
+    if (!key) {
+      performFetch(payload, callback, 0, recordDiagnostic, networkState);
+      return;
+    }
+    var kept = keptFetch(key);
+    if (kept) {
+      recordDiagnostic("fetch reused", {
+        requestId: String(payload.requestId || "").slice(0, 128)
+      });
+      // No upstream request: nothing to record for the host circuit.
+      callback(null, kept.result, true);
+      return;
+    }
+    var shared = sharedFetches[key];
+    var leader = !shared;
+    if (leader) {
+      shared = { callbacks: [], request: null };
+      sharedFetches[key] = shared;
+    } else {
+      recordDiagnostic("fetch shared", {
+        requestId: String(payload.requestId || "").slice(0, 128)
+      });
+    }
+    shared.callbacks.push(callback);
+    if (typeof callback.registerRequest === "function") {
+      callback.registerRequest(payload.requestId, {
+        destroy: function (error) {
+          var index = shared.callbacks.indexOf(callback);
+          if (index < 0) return;
+          shared.callbacks.splice(index, 1);
+          callback(error || new Error("Plugin request cancelled"), undefined, true);
+          if (shared.callbacks.length) return;
+          if (sharedFetches[key] === shared) delete sharedFetches[key];
+          if (shared.request) shared.request.destroy(error);
+        }
+      });
+    }
+    // A caller cancelled before the start leaves nobody to fetch for.
+    if (!leader || !shared.callbacks.length) return;
+    var host = hostForPayload(payload);
+    var done = once(function (error, result) {
+      if (sharedFetches[key] === shared) delete sharedFetches[key];
+      if (!error) keepFetch(key, result);
+      var callbacks = shared.callbacks;
+      shared.callbacks = [];
+      // One upstream request, one host-circuit entry, however many callers
+      // shared it; an upstream request every caller left is not counted.
+      if (callbacks.length) recordHostResult(host, error, result);
+      callbacks.forEach(function (waiting) {
+        waiting(error, result, true);
+      });
+    });
+    done.registerRequest = function (id, activeRequest) {
+      shared.request = activeRequest;
+    };
+    try {
+      performFetch(payload, done, 0, recordDiagnostic, networkState);
+    } catch (error) {
+      done(error);
+    }
+  }
+
   function recordHostResult(host, error, result) {
     if (!host || (error && error.localService)) return;
     var failed = Boolean(error) || Number((result && result.status) || 0) >= 500;
@@ -1386,13 +1512,14 @@ function createPluginHttpServer(options) {
     var requestId = state.requestId;
     var response = state.response;
     var requestDetails = state.requestDetails;
-    var callback = function (error, result) {
+    // hostRecorded: a shared fetch records the host result once by itself.
+    var callback = function (error, result, hostRecorded) {
       if (state.finished) return;
       state.finished = true;
       if (requestId) delete activeRequests[requestId];
       delete inFlightRequests[requestId];
       activeRequestCount = Math.max(0, activeRequestCount - 1);
-      recordHostResult(state.host, state.cancelled ? null : error, result);
+      if (!hostRecorded) recordHostResult(state.host, state.cancelled ? null : error, result);
       recordDiagnostic(
         "fetch response sent",
         Object.assign({}, requestDetails, {
@@ -1422,13 +1549,7 @@ function createPluginHttpServer(options) {
       if (state.cancelled) activeRequest.destroy(new Error("Plugin request cancelled"));
     };
     try {
-      performFetch(
-        Object.assign({}, state.payload, { requestId: requestId }),
-        callback,
-        0,
-        recordDiagnostic,
-        networkState
-      );
+      fetchShared(Object.assign({}, state.payload, { requestId: requestId }), callback);
     } catch (error) {
       recordDiagnostic(
         "fetch route threw",
