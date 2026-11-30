@@ -267,7 +267,10 @@ test("a list longer than a dozen cards is windowed from its first render", () =>
   assert.equal(screen.shouldUseStreamVirtualization(many(12)), false);
   renderWith(screen, many(13));
   assert.equal(screen.streamVirtualized, true);
-  assert.equal(screen.streamVirtualWindow.end - screen.streamVirtualWindow.start + 1, 12);
+  // The viewport and its overscan below, at the estimated card height: seven
+  // of the thirteen cards, more than the six-card minimum.
+  const { start, end } = screen.streamVirtualWindow;
+  assert.deepEqual([start, end], [0, 6]);
 });
 
 test("windowed Stream list keeps the focused source when a late result sorts above it", () => {
