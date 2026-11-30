@@ -248,3 +248,62 @@ test("a late source rewrites the list, not the whole route", () => {
   renderWith(screen, [c, a, b]);
   assert.deepEqual(container.writes, ["route", "route"], "a new visit is written whole");
 });
+
+// The same focus rules on the windowed path, which every list longer than a
+// dozen cards takes from its first render.
+function createWindowedScreen(focusState) {
+  const screen = createScreen(focusState);
+  screen.shouldUseStreamVirtualization =
+    createStreamScreenMethods01().shouldUseStreamVirtualization;
+  screen.requestStreamVirtualMeasure = () => {};
+  screen.requestStreamVirtualSync = () => {};
+  return screen;
+}
+const many = (count, prefix = "S") =>
+  Array.from({ length: count }, (_, index) => stream(`${prefix}${index}`));
+
+test("a list longer than a dozen cards is windowed from its first render", () => {
+  const screen = createWindowedScreen({ zone: "card", row: 0, action: "play" });
+  assert.equal(screen.shouldUseStreamVirtualization(many(12)), false);
+  renderWith(screen, many(13));
+  assert.equal(screen.streamVirtualized, true);
+  assert.equal(screen.streamVirtualWindow.end - screen.streamVirtualWindow.start + 1, 12);
+});
+
+test("windowed Stream list keeps the focused source when a late result sorts above it", () => {
+  const list = many(20);
+  const screen = createWindowedScreen({ zone: "card", row: 0, action: "play" });
+  renderWith(screen, list);
+  screen.focusState = { ...screen.focusState, row: 5, index: 5 };
+
+  renderWith(screen, [stream("Late"), ...list]);
+
+  assert.equal(screen.focusState.zone, "card");
+  assert.equal(screen.focusState.row, 6, "focus must follow S5 to its new row");
+});
+
+test("windowed Stream list keeps the first result rule before the user moves focus", () => {
+  const list = many(20);
+  const screen = createWindowedScreen({ zone: "card", row: 0, action: "play" });
+  screen.streamUserMovedFocus = false;
+  renderWith(screen, list);
+
+  renderWith(screen, [stream("Late"), ...list]);
+
+  assert.equal(
+    screen.focusState.row,
+    0,
+    "an earlier source still replaces the initial first result"
+  );
+});
+
+test("windowed Stream list leaves filter focus alone when late results arrive", () => {
+  const list = many(20);
+  const screen = createWindowedScreen({ zone: "card", row: 1, action: "play" });
+  renderWith(screen, list);
+  screen.focusState = { zone: "filter", index: 1 };
+
+  renderWith(screen, [stream("Late"), ...list]);
+
+  assert.deepEqual(screen.focusState, { zone: "filter", index: 1 });
+});
