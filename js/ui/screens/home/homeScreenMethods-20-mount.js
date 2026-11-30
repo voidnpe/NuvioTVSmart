@@ -1,5 +1,6 @@
 import { nextShuffleVisit } from "../../../core/player/episodeShuffle.js";
 import * as internals from "./homeScreenContext.js";
+import { HOME_FIRST_ROWS_BELOW_FOCUS } from "./homeFirstSeconds.js";
 
 export function createHomeScreenMethods20() {
   const {
@@ -32,6 +33,8 @@ export function createHomeScreenMethods20() {
       const isBackNavigation = Boolean(navigationContext?.isBackNavigation);
       this.container = document.getElementById("home");
       this.hasUserInteractedSinceHomePaint = false;
+      // Only a cold load mounts its rows in slices; a return paints them all.
+      this.homeMountedRowLimit = null;
       const restoredRouteFocusState =
         navigationContext?.isBackNavigation && navigationContext?.restoredState?.layoutMode ? navigationContext.restoredState : null;
       const storedReturnFocusState = navigationContext?.isBackNavigation
@@ -221,6 +224,7 @@ export function createHomeScreenMethods20() {
       this.renderedSyncSensitiveSignature = this.buildSyncSensitiveHomeSignature();
       this.layoutMode = String(this.layoutPrefs.homeLayout || "classic").toLowerCase();
       this.rows = [];
+      this.homeMountedRowLimit = HOME_FIRST_ROWS_BELOW_FOCUS;
       this.watchedItems = [];
       this.watchedTitleIds = new Set();
       this.continueWatchingDisplay = readContinueWatchingDisplaySnapshot(watchProgressRepository.getContinueWatchingSourceKey());
