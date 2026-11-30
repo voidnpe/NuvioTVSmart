@@ -432,6 +432,10 @@
   padding: var(--player-controls-y) var(--player-controls-x);
   opacity: 1;
   transition: opacity 200ms ease;
+  /* A layer of its own for the player's life: showing and hiding the controls
+     over the video only fades it, without creating a layer and rastering the
+     whole overlay each time. */
+  will-change: opacity;
 }
 
 .player-controls-gradient {
