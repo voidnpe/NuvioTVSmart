@@ -245,6 +245,15 @@
   opacity: 0;
 }
 
+/* Tizen rasterizes in software. A hero change cross-fades two backdrops by
+   opacity; each got a layer for the fade only, so the page under the hero was
+   painted again when the fade began and when it ended, and both backdrops
+   were rastered for it. As permanent layers the backdrop on screen is
+   rastered once and the fade only blends. */
+.tizen-tv .home-screen-shell.home-layout-modern .home-modern-hero-media .home-hero-backdrop {
+  will-change: opacity;
+}
+
 .home-screen-shell.home-layout-modern .home-hero-trailer-layer {
   position: absolute;
   top: 0;
