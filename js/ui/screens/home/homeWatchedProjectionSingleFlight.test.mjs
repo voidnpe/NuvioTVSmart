@@ -112,3 +112,25 @@ test("a Home return with the same rows and watched items keeps the last projecti
   await screen.refreshWatchedTitleState({ token: 1 });
   assert.deepEqual(runs, [2, 2, 3]);
 });
+
+test("a pass whose sources failed is not kept: the next request runs again", async () => {
+  let runs = 0;
+  const repository = {
+    getTitleWatchedItems: async (items, { baseWatchedItems, report }) => {
+      runs += 1;
+      if (runs === 1 && report) report.complete = false;
+      return baseWatchedItems;
+    }
+  };
+  const screen = Object.assign(Object.create(buildMount(repository)), {
+    homeLoadToken: 1,
+    watchedItems: [{ id: "w", contentId: "w", watchedAt: 5 }],
+    rows: [{ result: { data: { items: [{ id: "a", type: "series" }] } } }],
+    requestBackgroundRender() {}
+  });
+  await screen.refreshWatchedTitleState({ token: 1 });
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.equal(runs, 2, "the degraded first pass was not reused");
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.equal(runs, 2, "the full second pass is");
+});
