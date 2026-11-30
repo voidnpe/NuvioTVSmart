@@ -237,6 +237,7 @@ export function createProfileSelectionScreenMethods01() {
           <div class="profile-screen${pinScreenPhaseClass}${compactGridScreenClass}">
             <div class="profile-screen-tint" data-role="profile-screen-tint-base" aria-hidden="true"></div>
             <div class="profile-screen-tint profile-screen-tint-top" data-role="profile-screen-tint-top" aria-hidden="true"></div>
+            <div class="profile-screen-tint" aria-hidden="true"><div class="profile-screen-tint-shade" data-role="profile-screen-tint-shade"></div></div>
             <div class="profile-screen-background" data-role="profile-screen-background" aria-hidden="true"></div>
             <div class="profile-main-layer"${isPinActive ? ' aria-hidden="true"' : ""}>
               ${renderMemberBrandWordmark({
