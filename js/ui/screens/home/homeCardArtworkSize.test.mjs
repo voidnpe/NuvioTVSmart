@@ -137,3 +137,50 @@ test("a browser keeps w1280 card backdrops", () => {
     "https://image.tmdb.org/t/p/w1280/backdrop.jpg"
   );
 });
+
+function posterCard(item, { expanded = false } = {}) {
+  return createPosterCardMarkup(
+    { id: "tt1", type: "movie", name: "Film", ...item },
+    0,
+    0,
+    "movie",
+    { homeCatalogKey: "row" },
+    true,
+    "modern",
+    expanded,
+    false,
+    false,
+    null,
+    { customPosterUrlPattern: "", customPosterEnabledScreens: [] }
+  );
+}
+
+test("an expanded poster without a backdrop keeps the catalog's full poster", async () => {
+  await onTizenTv(() => {
+    // The expanded art (about 600 px wide) is drawn from data-backdrop-src.
+    // Without a backdrop that is the catalog item's background, which the
+    // catalog fills with the full poster, so the card-sized poster never
+    // reaches it.
+    const expandedArt = (card) => attribute(card, "home-content-card", "data-backdrop-src");
+    const poster = "https://image.tmdb.org/t/p/w600_and_h900_bestv2/poster.jpg";
+    const card = posterCard({ poster }, { expanded: true });
+    assert.equal(
+      imageSource(card, "content-poster"),
+      "https://image.tmdb.org/t/p/w342/poster.jpg",
+      "the card itself takes the card size"
+    );
+    assert.equal(expandedArt(card), poster);
+
+    const thetvdb = "https://artworks.thetvdb.com/banners/posters/81189-10.jpg";
+    const tvdbCard = posterCard({ poster: thetvdb }, { expanded: true });
+    assert.equal(imageSource(tvdbCard, "content-poster"), thetvdb.replace(/\.jpg$/, "_t.jpg"));
+    assert.equal(expandedArt(tvdbCard), thetvdb);
+
+    const backdrop = "https://image.tmdb.org/t/p/original/backdrop.jpg";
+    assert.equal(
+      expandedArt(posterCard({ poster, backdrop }, { expanded: true })),
+      "https://image.tmdb.org/t/p/w1280/backdrop.jpg",
+      "with a backdrop the expanded art is the backdrop"
+    );
+  });
+});
