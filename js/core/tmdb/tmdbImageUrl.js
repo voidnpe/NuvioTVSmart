@@ -2,6 +2,7 @@ import { Platform } from "../../platform/index.js";
 import { getTvArtworkPixelRatio } from "../../platform/tvRuntimePerformance.js";
 
 const TMDB_IMAGE_HOST_PATTERN = /^(?:https?:)?\/\/image\.tmdb\.org\//i;
+const THETVDB_ARTWORK_PATTERN = /^(https?:\/\/artworks\.thetvdb\.com\/banners\/[^?#]+)\.jpg$/i;
 
 // Match Android TV: Home and library poster cards use w500 sources.
 export const TMDB_CARD_POSTER_SIZE = "w500";
@@ -12,7 +13,7 @@ export const TMDB_CARD_POSTER_SIZE = "w500";
 // 6.5 s of its 4 cores decoding w500 and 600x900 sources during 20 Home key
 // presses, about three times the pixels of w342. A 4K panel paints the card at
 // two device pixels and keeps w500 so it stays as sharp as Android TV.
-const TMDB_SMALL_CARD_POSTER_SIZE = "w342";
+export const TMDB_SMALL_CARD_POSTER_SIZE = "w342";
 
 let cachedCardPosterSize = null;
 
@@ -75,4 +76,13 @@ export function normalizeTmdbPosterUrl(value, size = preferredTmdbCardPosterSize
       ? /(\/t\/p\/)(?:original|w500|w780|w600_and_h900_bestv2)\//i
       : /(\/t\/p\/)original\//i;
   return normalized.replace(oversized, `$1${size}/`);
+}
+
+// TheTVDB keeps a reduced copy of every banner JPEG next to it as <name>_t.jpg
+// (posters 340x500 instead of 680x1000, backgrounds 640x360 instead of up to
+// 1920x1080). Any other URL, and a thumbnail already, is returned unchanged.
+export function thetvdbThumbnailUrl(value) {
+  const url = String(value || "");
+  const match = THETVDB_ARTWORK_PATTERN.exec(url);
+  return match && !/_t$/i.test(match[1]) ? `${match[1]}_t.jpg` : url;
 }
