@@ -205,53 +205,27 @@ export function createProfileSelectionScreenMethods04() {
       focusWithoutScroll(cards[nextIndex]);
       return true;
     },
-    // The screen colour follows the focused profile over 520 ms. Two
-    // permanent full-screen layers hold the gradient: the new one is painted
-    // once, on the layer that is hidden, and the top layer's opacity is
-    // animated by the compositor on the same curve. The gradient is linear in
-    // the profile colour and the bottom layer is opaque, so every frame of the
-    // cross-fade shows the gradient of the interpolated colour, as the old
-    // per-frame repaint did, without repainting the screen on every frame.
-    //
-    // A focus change paints a new full-screen gradient, and until its tiles
-    // are rasterized the compositor holds every frame of that commit. Painted
-    // in the key's own frame it held the card's focus animation too: 6 to 7
-    // dropped frames on each colour change on a TV. The colour change now
-    // follows two frames later, in a commit of its own, so the card moves at
-    // once and the gradient's raster delays only the start of its own fade.
+    // The screen colour follows the focused profile over 520 ms. The picker's
+    // gradient is linear in the profile colour: every pixel is the theme's
+    // part plus a fixed share of the profile colour. So the theme's part is
+    // painted once per screen, on a shade layer that lets that share through,
+    // and the profile colour is a plain colour underneath it. A layer of one
+    // colour needs no raster, so a focus change paints nothing: two such
+    // layers hold the old and the new colour and the compositor cross-fades
+    // the top one on the same curve, which shows the gradient of the
+    // interpolated colour on every frame, as the old per-frame repaint did.
     updateBackground(colorHex) {
-      const screen = this.container?.querySelector(".profile-screen");
-      if (!screen) return;
-      if (this._bgScreen !== screen || typeof requestAnimationFrame !== "function") {
-        // A new screen shows its colour in its first frame.
-        this.cancelPendingBackground();
-        this.applyBackground(colorHex);
-        return;
-      }
-      this._bgPendingColor = colorHex;
-      if (this._bgPendingFrame) return;
-      this._bgPendingFrame = requestAnimationFrame(() => {
-        this._bgPendingFrame = requestAnimationFrame(() => {
-          this._bgPendingFrame = 0;
-          const pendingColor = this._bgPendingColor;
-          this._bgPendingColor = null;
-          this.applyBackground(pendingColor);
-        });
-      });
-    },
-    cancelPendingBackground() {
-      if (this._bgPendingFrame && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(this._bgPendingFrame);
-      }
-      this._bgPendingFrame = 0;
-      this._bgPendingColor = null;
-    },
-    applyBackground(colorHex) {
       const screen = this.container?.querySelector(".profile-screen");
       if (!screen) return;
 
       const screenChanged = this._bgScreen !== screen;
       this._bgScreen = screen;
+      if (screenChanged) {
+        const shade = screen.querySelector("[data-role='profile-screen-tint-shade']");
+        if (shade) {
+          shade.style.background = this.buildBackgroundShadeStyle();
+        }
+      }
       const targetColor = parseHexColor(colorHex, parseHexColor(getDefaultProfileColor()));
       if (!screenChanged && colorsEqual(this._bgTargetColor, targetColor)) {
         return;
@@ -287,17 +261,17 @@ export function createProfileSelectionScreenMethods04() {
       if (fading || screenChanged) {
         // Mid-fade (or on a new screen) neither layer shows the current colour
         // alone: hold it underneath and fade the new one in from nothing.
-        base.style.background = this.buildBackgroundStyleFromColor(fromColor, themeColors);
-        top.style.background = this.buildBackgroundStyleFromColor(targetColor, themeColors);
+        base.style.backgroundColor = colorToRgba(fromColor);
+        top.style.backgroundColor = colorToRgba(targetColor);
         this.setBackgroundTopOpacity(top, 0, false);
         this.setBackgroundTopOpacity(top, 1, true);
         this._bgTopShown = true;
       } else if (topShown) {
-        base.style.background = this.buildBackgroundStyleFromColor(targetColor, themeColors);
+        base.style.backgroundColor = colorToRgba(targetColor);
         this.setBackgroundTopOpacity(top, 0, true);
         this._bgTopShown = false;
       } else {
-        top.style.background = this.buildBackgroundStyleFromColor(targetColor, themeColors);
+        top.style.backgroundColor = colorToRgba(targetColor);
         this.setBackgroundTopOpacity(top, 1, true);
         this._bgTopShown = true;
       }
@@ -325,12 +299,11 @@ export function createProfileSelectionScreenMethods04() {
       this._bgCurrentColor = color;
       const base = screen.querySelector("[data-role='profile-screen-tint-base']");
       const top = screen.querySelector("[data-role='profile-screen-tint-top']");
-      const style = this.buildBackgroundStyleFromColor(color, themeColors);
       if (!base || !top) {
-        screen.style.background = style;
+        screen.style.background = this.buildBackgroundStyleFromColor(color, themeColors);
         return;
       }
-      base.style.background = style;
+      base.style.backgroundColor = colorToRgba(color);
       this.setBackgroundTopOpacity(top, 0, false);
       this._bgTopShown = false;
     },
@@ -391,6 +364,14 @@ export function createProfileSelectionScreenMethods04() {
         })
       };
       return this._bgThemeColors;
+    },
+    // The theme's part of the gradient below: what is left of it when the
+    // profile colour is taken out of the vertical gradient's stops (30 % at
+    // the top, 14 % at 42 %, none at the bottom). The horizontal gradient's
+    // share (26 %, 8 %, none) is the layer's mask in the stylesheet.
+    buildBackgroundShadeStyle(themeColors = null) {
+      const { background, elevated } = themeColors || this.getBackgroundThemeColors();
+      return `linear-gradient(180deg, ${colorToRgba(elevated, 0.7)} 0%, ${colorToRgba(background, 0.86)} 42%, ${colorToRgba(background, 1)} 100%)`;
     },
     buildBackgroundStyleFromColor(accent, themeColors = null) {
       const { background, elevated } = themeColors || this.getBackgroundThemeColors();
