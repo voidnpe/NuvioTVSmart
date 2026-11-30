@@ -55,8 +55,13 @@ export function createPlayerControllerMethods13() {
       const isLivePlayback = this.isLivePlaybackItemType();
       const Hls = hlsJsEngine.getConstructor();
       const clearKeyLoader = this.currentClearKeys && Hls ? createClearKeyPlaylistLoader(Hls) : null;
+      const startPosition = !isLivePlayback && this.requestedStartPositionSeconds > 0 ? this.requestedStartPositionSeconds : -1;
+      this.hlsStartPositionSeconds = startPosition > 0 ? startPosition : 0;
       return {
         autoStartLoad: false,
+        // A resumed play fetches the segments it plays first: loading from 0
+        // and seeking after start fetched both.
+        startPosition,
         enableWorker: !isWebOs,
         lowLatencyMode: false,
         initialLiveManifestSize: isWebOs && isLivePlayback ? WEBOS_LIVE_INITIAL_MANIFEST_SIZE : 1,
@@ -316,7 +321,9 @@ export function createPlayerControllerMethods13() {
           }
         }
         try {
-          hls.startLoad();
+          // With autoStartLoad off, hls.js only honours a start position
+          // handed to startLoad itself.
+          hls.startLoad(this.hlsStartPositionSeconds > 0 ? this.hlsStartPositionSeconds : -1);
         } catch (_) {
           // hls.js may already be loading on older builds.
         }
