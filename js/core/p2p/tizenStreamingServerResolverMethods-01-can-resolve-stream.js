@@ -1,6 +1,9 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./tizenStreamingServerResolver.js";
 
+// Set once the P2P service has been asked to start for this app session.
+let serviceWarmUpRequested = false;
+
 export function createTizenStreamingServerResolverMethods01() {
   const {
     Platform,
@@ -36,6 +39,18 @@ export function createTizenStreamingServerResolverMethods01() {
       if (!TorrentSettingsStore.get().p2pEnabled || !streams.some((stream) => this.canResolveStream(stream))) {
         return false;
       }
+      void TizenEngineFsService.ensureStarted({ purpose: "p2p" }).catch(() => {});
+      return true;
+    },
+    // A cold P2P service took 4.3 s of a 10.8 s P2P resume on a 2023 TV (#1609
+    // on Tizen 6 too). Details and a focused Continue Watching card start it,
+    // once per app session and only where it is packaged and P2P is on: the
+    // service only, no torrent is created (owner decision D17).
+    warmUpService() {
+      if (serviceWarmUpRequested || !Platform.isTizen() || !TizenCapabilities.canUseP2p() || !TorrentSettingsStore.get().p2pEnabled) {
+        return false;
+      }
+      serviceWarmUpRequested = true;
       void TizenEngineFsService.ensureStarted({ purpose: "p2p" }).catch(() => {});
       return true;
     },

@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
+import { TizenStreamingServerResolver } from "../../../core/p2p/tizenStreamingServerResolver.js";
 
 export function createMetaDetailsScreenMethods03() {
   const {
@@ -198,6 +199,8 @@ export function createMetaDetailsScreenMethods03() {
       if (!isSeriesDetailMeta(meta, this.episodes)) {
         this.scheduleStreamPrefetch(token);
       }
+      // Playing from Details may need the P2P service (D17).
+      TizenStreamingServerResolver.warmUpService();
       void this.refreshLibraryMembership(token);
       this.refreshRatingSource();
       this.maybeAutoOpenContinueWatchingStream();

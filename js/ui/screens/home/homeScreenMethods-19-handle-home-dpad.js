@@ -1,4 +1,8 @@
 import * as internals from "./homeScreenContext.js";
+import { TizenStreamingServerResolver } from "../../../core/p2p/tizenStreamingServerResolver.js";
+
+// How long focus rests on a Continue Watching card before the P2P service is started.
+export const CONTINUE_WATCHING_WARM_UP_DWELL_MS = 800;
 
 // A hover transition caused by a real pointer move is dispatched in the same
 // turn as its mousemove, so this only has to cover that pair.
@@ -309,6 +313,27 @@ export function createHomeScreenMethods19() {
           this.scheduleFocusedPosterFlow(target);
         }
       }
+      this.scheduleContinueWatchingServiceWarmUp(target);
+    },
+    // A resume from Continue Watching may need the P2P service (D17). The row
+    // is the first one passed through right after launch, while Home still
+    // renders: start the service only once the user has moved focus onto a card
+    // and left it there (the initial focus does not count; Enter on a card opens
+    // Details, which starts the service itself).
+    scheduleContinueWatchingServiceWarmUp(target) {
+      if (this.continueWatchingWarmUpTimer) {
+        clearTimeout(this.continueWatchingWarmUpTimer);
+        this.continueWatchingWarmUpTimer = null;
+      }
+      if (!this.hasUserInteractedSinceHomePaint || !target?.classList?.contains("home-continue-card")) {
+        return;
+      }
+      this.continueWatchingWarmUpTimer = setTimeout(() => {
+        this.continueWatchingWarmUpTimer = null;
+        if (target.isConnected && target.classList.contains("focused")) {
+          TizenStreamingServerResolver.warmUpService();
+        }
+      }, CONTINUE_WATCHING_WARM_UP_DWELL_MS);
     },
     ensureDelegatedEventsBound() {
       if (!this.container) {
@@ -320,6 +345,7 @@ export function createHomeScreenMethods19() {
           if (!target || !this.container?.contains(target)) {
             return;
           }
+          this.scheduleContinueWatchingServiceWarmUp(target);
           if (this.pendingDelegatedFocusTarget) {
             const isSuppressedProgrammaticFocus = this.pendingDelegatedFocusTarget === target;
             this.pendingDelegatedFocusTarget = null;
