@@ -98,6 +98,7 @@ export function createMetaDetailsScreenMethods27() {
         this.detailMessageTimer = null;
       }
       this.detailLoadToken = (this.detailLoadToken || 0) + 1;
+      this.releaseStreamPrefetch();
       this.cancelTraktCommentsRequest();
       if (this.seasonSwitchTimer) {
         clearTimeout(this.seasonSwitchTimer);
