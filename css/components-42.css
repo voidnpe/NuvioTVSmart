@@ -517,3 +517,38 @@ html[dir="rtl"] .series-episode-card.watched .series-episode-unavailable {
   right: var(--episode-unavailable-inset);
   left: auto;
 }
+
+/* Tizen: the episode track's focus ring (detailEpisodeFocusRing.js), one
+   layer moved to the focused card. While it sits on the focused card that
+   card paints as an unfocused one (its border has no width; the thumb keeps
+   its own background, which its image covers but for the corners' edge
+   pixels), so a focus move redraws no card. */
+.series-episode-focus-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 0 0 2px var(--focus-color);
+  will-change: transform, opacity;
+}
+
+.series-episode-track:has(> .series-episode-focus-ring) {
+  position: relative;
+}
+
+.series-episode-track:has(> .series-episode-focus-ring) .series-episode-card {
+  border-color: transparent;
+}
+
+.series-episode-track:has(.series-episode-card.focused.is-ring-target)
+  .series-episode-card.focused
+  .series-episode-thumb {
+  box-shadow: none;
+  background-color: var(--detail-bg-card);
+}
+
+.series-episode-track:has(.series-episode-card.focused.is-ring-target)
+  > .series-episode-focus-ring {
+  opacity: 1;
+}
