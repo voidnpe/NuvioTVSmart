@@ -26,6 +26,14 @@ globalThis.getComputedStyle = (element) => {
 const frames = [];
 globalThis.requestAnimationFrame = (callback) => frames.push(callback);
 globalThis.cancelAnimationFrame = () => {};
+// Runs the frames the colour change waits for (two, one after the other).
+function flushFrames() {
+  let guard = 0;
+  while (frames.length && guard < 10) {
+    frames.splice(0).forEach((callback) => callback());
+    guard += 1;
+  }
+}
 globalThis.document = {
   documentElement: { classList: { contains: () => false } },
   body: { classList: { contains: () => false } }
@@ -68,6 +76,7 @@ test("a focus change paints the new gradient once, on the hidden layer, and fade
   // The top layer shows red: blue goes on the bottom layer and the top fades out.
   const red = top.style.background;
   self.updateBackground("#1e88e5");
+  flushFrames();
   assert.equal(
     base.style.background,
     self.buildBackgroundStyleFromColor({ r: 30, g: 136, b: 229 })
@@ -80,10 +89,11 @@ test("a focus change paints the new gradient once, on the hidden layer, and fade
   // Now the bottom layer shows blue: green goes on top and fades in.
   const blue = base.style.background;
   self.updateBackground("#43a047");
+  flushFrames();
   assert.equal(top.style.background, self.buildBackgroundStyleFromColor({ r: 67, g: 160, b: 71 }));
   assert.equal(base.style.background, blue);
   assert.equal(top.style.opacity, "1");
-  assert.equal(frames.length, 0, "no per-frame work");
+  assert.equal(frames.length, 0, "no per-frame work once the colour is set");
   assert.equal(screen.style.background, undefined, "the screen itself is never repainted");
 });
 
@@ -92,11 +102,13 @@ test("a focus change mid-fade holds the colour on screen and fades the new one i
   self.updateBackground("#000000");
   self._bgFade = null;
   self.updateBackground("#ffffff");
+  flushFrames();
   self._bgFade.startedAt -= 260; // half of the 520 ms, eased
   const onScreen = self.getBackgroundColorAt(performance.now());
   assert.ok(onScreen.r > 100 && onScreen.r < 255, `mid-fade colour ${onScreen.r}`);
 
   self.updateBackground("#ff0000");
+  flushFrames();
   assert.equal(base.style.background, self.buildBackgroundStyleFromColor(onScreen));
   assert.equal(top.style.background, self.buildBackgroundStyleFromColor({ r: 255, g: 0, b: 0 }));
   assert.equal(top.style.opacity, "1");
@@ -160,4 +172,30 @@ test("on Tizen the avatar ring grows by transform and opacity only", async () =>
     sizes.some(([, body]) => /width:\s*228px/.test(body)),
     "the focused ring keeps its resting layout"
   );
+});
+
+test("a focus change sets the colour two frames later, in a commit of its own", () => {
+  const { self, base, top } = picker();
+  self.updateBackground("#e53935");
+  self._bgFade.startedAt -= 600;
+  frames.length = 0;
+  const before = [base.style.background, top.style.background];
+  self.updateBackground("#1e88e5");
+  self.updateBackground("#43a047"); // a second key before it: only the latest colour is painted
+  assert.deepEqual(
+    [base.style.background, top.style.background],
+    before,
+    "nothing painted in the key's frame"
+  );
+  frames.splice(0).forEach((callback) => callback());
+  assert.deepEqual([base.style.background, top.style.background], before, "nor in the next one");
+  frames.splice(0).forEach((callback) => callback());
+  const green = self.buildBackgroundStyleFromColor({ r: 67, g: 160, b: 71 });
+  assert.ok([base.style.background, top.style.background].includes(green));
+  assert.ok(
+    ![base.style.background, top.style.background].includes(
+      self.buildBackgroundStyleFromColor({ r: 30, g: 136, b: 229 })
+    )
+  );
+  assert.equal(frames.length, 0);
 });

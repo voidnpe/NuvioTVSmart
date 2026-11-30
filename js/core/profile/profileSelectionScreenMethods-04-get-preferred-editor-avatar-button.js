@@ -212,7 +212,41 @@ export function createProfileSelectionScreenMethods04() {
     // the profile colour and the bottom layer is opaque, so every frame of the
     // cross-fade shows the gradient of the interpolated colour, as the old
     // per-frame repaint did, without repainting the screen on every frame.
+    //
+    // A focus change paints a new full-screen gradient, and until its tiles
+    // are rasterized the compositor holds every frame of that commit. Painted
+    // in the key's own frame it held the card's focus animation too: 6 to 7
+    // dropped frames on each colour change on a TV. The colour change now
+    // follows two frames later, in a commit of its own, so the card moves at
+    // once and the gradient's raster delays only the start of its own fade.
     updateBackground(colorHex) {
+      const screen = this.container?.querySelector(".profile-screen");
+      if (!screen) return;
+      if (this._bgScreen !== screen || typeof requestAnimationFrame !== "function") {
+        // A new screen shows its colour in its first frame.
+        this.cancelPendingBackground();
+        this.applyBackground(colorHex);
+        return;
+      }
+      this._bgPendingColor = colorHex;
+      if (this._bgPendingFrame) return;
+      this._bgPendingFrame = requestAnimationFrame(() => {
+        this._bgPendingFrame = requestAnimationFrame(() => {
+          this._bgPendingFrame = 0;
+          const pendingColor = this._bgPendingColor;
+          this._bgPendingColor = null;
+          this.applyBackground(pendingColor);
+        });
+      });
+    },
+    cancelPendingBackground() {
+      if (this._bgPendingFrame && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(this._bgPendingFrame);
+      }
+      this._bgPendingFrame = 0;
+      this._bgPendingColor = null;
+    },
+    applyBackground(colorHex) {
       const screen = this.container?.querySelector(".profile-screen");
       if (!screen) return;
 
