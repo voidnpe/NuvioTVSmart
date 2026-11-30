@@ -64,8 +64,13 @@ jobs:
               [ "$(age origin/fork)" -gt 3600 ]; then
               problem "fork has app changes that release $LATEST does not carry."
             fi
-            gh release view "$LATEST" --json assets -q '.assets[].name' | grep -q '\.wgt$' ||
-              problem "Release $LATEST has no .wgt package."
+            # The release job uploads the package after it publishes the
+            # release: give it a quarter of an hour before calling it missing.
+            CREATED=$(gh release view "$LATEST" --json createdAt -q .createdAt)
+            if [ $(( $(date +%s) - $(date -d "$CREATED" +%s) )) -gt 900 ]; then
+              gh release view "$LATEST" --json assets -q '.assets[].name' | grep -q '\.wgt$' ||
+                problem "Release $LATEST has no .wgt package."
+            fi
           fi
 
           # Topics: on upstream's main and passing their checks (three hours
