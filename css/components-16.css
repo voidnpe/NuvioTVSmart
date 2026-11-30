@@ -320,6 +320,14 @@
   overflow: visible;
 }
 
+/* Tizen rasterizes in software. The hero text changes with every focused
+   title; painted into the page, each change redrew the page's tiles under it,
+   backdrop and gradients included. As a layer of its own only the text is
+   redrawn. */
+.tizen-tv .home-screen-shell.home-layout-modern .home-modern-hero-copy {
+  will-change: opacity;
+}
+
 .home-screen-shell.home-layout-modern
   .home-modern-hero-card.is-hero-meta-enriching
   .home-modern-hero-copy {
