@@ -1,6 +1,7 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
 import { focusWithoutScroll } from "../../navigation/focusWithoutScroll.js";
+import { placeEpisodeFocusRing } from "./detailEpisodeFocusRing.js";
 
 export function createMetaDetailsScreenMethods22() {
   const { DETAIL_TAB_FOCUS_TARGET, DETAIL_ROW_FOCUS_TARGET, ScreenUtils, isSeriesDetailMeta } = internals;
@@ -288,6 +289,9 @@ export function createMetaDetailsScreenMethods22() {
       this.container.querySelectorAll(".focused").forEach((node) => {
         if (node !== target) node.classList.remove("focused");
       });
+      // Between the two class changes, so neither card is ever styled as
+      // focused without the ring (detailEpisodeFocusRing.js).
+      placeEpisodeFocusRing(target);
       target.classList.add("focused");
       focusWithoutScroll(target);
       this.rememberEpisodeFocus(target, list);
