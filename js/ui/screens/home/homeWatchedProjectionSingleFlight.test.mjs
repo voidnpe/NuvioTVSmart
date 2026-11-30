@@ -134,3 +134,39 @@ test("a pass whose sources failed is not kept: the next request runs again", asy
   await screen.refreshWatchedTitleState({ token: 1 });
   assert.equal(runs, 2, "the full second pass is");
 });
+
+test("a changed mode, add-on set or series identity projects again", async () => {
+  let runs = 0;
+  let mode = "local||a";
+  const repository = {
+    getProjectionInputsKey: () => mode,
+    getTitleWatchedItems: async (items, { baseWatchedItems }) => {
+      runs += 1;
+      return baseWatchedItems;
+    }
+  };
+  const series = { id: "s", type: "series", imdbId: "tt1" };
+  const screen = Object.assign(Object.create(buildMount(repository)), {
+    homeLoadToken: 1,
+    watchedItems: [{ id: "w", contentId: "w", watchedAt: 5 }],
+    rows: [{ result: { data: { items: [series] } } }],
+    requestBackgroundRender() {}
+  });
+  await screen.refreshWatchedTitleState({ token: 1 });
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.equal(runs, 1, "same inputs: kept");
+
+  mode = "trakt|trakt|a"; // signed in to Trakt in Settings
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.equal(runs, 2);
+  mode = "trakt|trakt|a b"; // an add-on installed
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.equal(runs, 3);
+
+  screen.rows = [{ result: { data: { items: [{ ...series, tmdbId: 7 }] } } }];
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.equal(runs, 4, "a series with a new id");
+  screen.rows = [{ result: { data: { items: [{ ...series, tmdbId: 7, videos: [{}] }] } } }];
+  await screen.refreshWatchedTitleState({ token: 1 });
+  assert.equal(runs, 5, "a series with its own episode list");
+});
