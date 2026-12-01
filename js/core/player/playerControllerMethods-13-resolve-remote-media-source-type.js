@@ -240,24 +240,6 @@ export function createPlayerControllerMethods13() {
         startupMediaFailures = 0;
       });
 
-      hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-        if (!this.isPlaybackRequestActive(playToken, url)) {
-          return;
-        }
-        try {
-          hls.loadSource(url);
-        } catch (error) {
-          console.warn("HLS source attach failed", error);
-          this.lastPlaybackErrorCode = 4;
-          this.emitVideoEvent("error", {
-            playbackEngine: "hls.js",
-            mediaErrorCode: 4,
-            hlsErrorType: "attach",
-            hlsErrorDetails: String(error?.message || error || "")
-          });
-        }
-      });
-
       const reportRedirect = createStreamRedirectReporter(this, url, playToken);
       hls.on(Hls.Events.MANIFEST_LOADED, (_, data = {}) => {
         reportRedirect(data.networkDetails?.responseURL || data.networkDetails?.url);
@@ -314,6 +296,21 @@ export function createPlayerControllerMethods13() {
 
       this.video.removeAttribute("src");
       hls.attachMedia(this.video);
+      // The playlists do not need the media element: request them now rather
+      // than once the MediaSource has opened, which waits for the main thread
+      // to finish drawing the player. hls.js holds the segments until then.
+      try {
+        hls.loadSource(url);
+      } catch (error) {
+        console.warn("HLS source attach failed", error);
+        this.lastPlaybackErrorCode = 4;
+        this.emitVideoEvent("error", {
+          playbackEngine: "hls.js",
+          mediaErrorCode: 4,
+          hlsErrorType: "attach",
+          hlsErrorDetails: String(error?.message || error || "")
+        });
+      }
       return true;
     },
     playWithDashJs(url, playToken = null, requestHeaders = this.currentPlaybackHeaders || {}) {
