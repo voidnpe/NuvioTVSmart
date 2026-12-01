@@ -10,6 +10,7 @@ import {
   releaseNotesBody,
   releaseNoteTranslations,
   releaseTopics,
+  restoreNotes,
   withVersion
 } from "./sync.mjs";
 
@@ -230,4 +231,16 @@ test("the rebuilt pull request and the repeated base, end to end", () => {
   const stacked = body(["Merge branch 'perf/b' into fork"], [1]);
   assert.match(stacked, /- Note 2\./);
   assert.doesNotMatch(stacked, /Note 1\./);
+});
+
+test("a rollback release says which release it restores", () => {
+  assert.equal(
+    restoreNotes("1.5.327"),
+    [
+      "## Changes",
+      "- Restores 1.5.327.",
+      '<!-- release-note-translations {"it":{"Restores 1.5.327.":"Ripristina la versione 1.5.327."}} -->',
+      ""
+    ].join("\n")
+  );
 });

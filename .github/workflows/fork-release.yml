@@ -2,7 +2,8 @@ name: Fork release
 
 # Fork only. Every push to the fork branch that changes the app and is not
 # itself a release publishes the next fork version, so a TV updates itself
-# to it.
+# to it. The rollback workflow (fork-rollback.yml) runs the same job with a
+# release to restore.
 
 on:
   push:
@@ -14,18 +15,24 @@ on:
       - "docs/**"
       - "**/*.md"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      restore:
+        description: "Fork release whose code the fork branch goes back to"
+        type: string
+        default: ""
 
 permissions:
   contents: write
-
-concurrency:
-  group: fork-release
-  cancel-in-progress: false
 
 jobs:
   release:
     if: ${{ !startsWith(github.event.head_commit.message, 'chore(release):') }}
     runs-on: ubuntu-latest
+    # On the job, so a rollback and a release also wait for each other.
+    concurrency:
+      group: fork-release
+      cancel-in-progress: false
 
     steps:
       - name: Check out
@@ -33,6 +40,30 @@ jobs:
         with:
           ref: fork
           fetch-depth: 0
+
+      # A rollback: the fork branch gets the code of an earlier release back
+      # in a commit of its own (reverting that commit brings back what it
+      # took out), and the steps below release it under the next version, as
+      # a TV only updates upwards. The fork's workflows and tooling (.github)
+      # stay as they are now.
+      - name: Restore an earlier release
+        if: inputs.restore != ''
+        env:
+          RESTORE: ${{ inputs.restore }}
+        run: |
+          if ! [[ "$RESTORE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || ! git merge-base --is-ancestor "refs/tags/$RESTORE" HEAD; then
+            echo "::error::$RESTORE is not a release of the fork branch"
+            exit 1
+          fi
+          git rm -rq -- . ':(exclude).github'
+          git checkout "refs/tags/$RESTORE" -- . ':(exclude).github'
+          if git diff --cached --quiet; then
+            echo "::error::The fork branch already has the code of $RESTORE"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "revert: restore release $RESTORE"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -58,7 +89,8 @@ jobs:
           # the fork merged last), not upstream's latest, which the fork may
           # not have merged yet.
           UPSTREAM=$(git show "$(git merge-base HEAD origin/main)":package.json | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
-          CURRENT=$(node -p 'require("./package.json").version')
+          # The fork branch's version: a restored release carries its own.
+          CURRENT=$(git show origin/fork:package.json | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
           NEXT=$(node .github/fork/sync.mjs next-version "$CURRENT" "$UPSTREAM")
           node .github/fork/sync.mjs bump "$NEXT"
           echo "version=$NEXT" >> "$GITHUB_OUTPUT"
@@ -83,31 +115,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
+          RESTORE: ${{ inputs.restore }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           PREVIOUS=$(git tag --merged HEAD --sort=-creatordate --list '[0-9]*.[0-9]*.[0-9]*' | while read -r TAG; do
             PATCH=${TAG##*.}; [ "$PATCH" -ge 100 ] && { echo "$TAG"; break; }; done)
-          # The fork's own lines: the pull requests of the topic branches
-          # merged since the previous release (sync.mjs release-notes).
-          gh pr list --state all --limit 500 --json number,headRefName,baseRefName,title,body > "$RUNNER_TEMP/prs.json"
-          # Upstream's changes merged since the last fork release: the title
-          # of each pull request merged into upstream main (or the subject of
-          # a commit made there directly).
-          UPSTREAM_MERGED=$(git merge-base HEAD origin/main)
-          UPSTREAM_NEW=1
-          : > "$RUNNER_TEMP/upstream-subjects"
-          if [ -n "$PREVIOUS" ]; then
-            UPSTREAM_BEFORE=$(git merge-base "$PREVIOUS" origin/main)
-            git log --first-parent --format='%s%n%b%n--end--' "$UPSTREAM_BEFORE..$UPSTREAM_MERGED" |
-              awk 'BEGIN { first = 1 }
-                /^--end--$/ { if (t != "") print t; t = ""; first = 1; pr = 0; next }
-                first { first = 0; if ($0 ~ /^Merge pull request /) pr = 1; else if ($0 !~ /^Merge /) t = $0; next }
-                pr && t == "" && NF { t = $0 }' > "$RUNNER_TEMP/upstream-subjects"
-            if git merge-base --is-ancestor "$UPSTREAM_MERGED" "$PREVIOUS"; then UPSTREAM_NEW=0; fi
+          if [ -n "$RESTORE" ]; then
+            node .github/fork/sync.mjs restore-notes "$RESTORE" > "$RUNNER_TEMP/release-notes.md"
+            : > "$RUNNER_TEMP/topics"
+          else
+            # The fork's own lines: the pull requests of the topic branches
+            # merged since the previous release (sync.mjs release-notes).
+            gh pr list --state all --limit 500 --json number,headRefName,baseRefName,title,body > "$RUNNER_TEMP/prs.json"
+            # Upstream's changes merged since the last fork release: the title
+            # of each pull request merged into upstream main (or the subject of
+            # a commit made there directly).
+            UPSTREAM_MERGED=$(git merge-base HEAD origin/main)
+            UPSTREAM_NEW=1
+            : > "$RUNNER_TEMP/upstream-subjects"
+            if [ -n "$PREVIOUS" ]; then
+              UPSTREAM_BEFORE=$(git merge-base "$PREVIOUS" origin/main)
+              git log --first-parent --format='%s%n%b%n--end--' "$UPSTREAM_BEFORE..$UPSTREAM_MERGED" |
+                awk 'BEGIN { first = 1 }
+                  /^--end--$/ { if (t != "") print t; t = ""; first = 1; pr = 0; next }
+                  first { first = 0; if ($0 ~ /^Merge pull request /) pr = 1; else if ($0 !~ /^Merge /) t = $0; next }
+                  pr && t == "" && NF { t = $0 }' > "$RUNNER_TEMP/upstream-subjects"
+              if git merge-base --is-ancestor "$UPSTREAM_MERGED" "$PREVIOUS"; then UPSTREAM_NEW=0; fi
+            fi
+            node .github/fork/sync.mjs release-notes "$RUNNER_TEMP/prs.json" "$PREVIOUS" \
+              "$RUNNER_TEMP/upstream-subjects" "$UPSTREAM_NEW" "$RUNNER_TEMP/topics" > "$RUNNER_TEMP/release-notes.md"
           fi
-          node .github/fork/sync.mjs release-notes "$RUNNER_TEMP/prs.json" "$PREVIOUS" \
-            "$RUNNER_TEMP/upstream-subjects" "$UPSTREAM_NEW" "$RUNNER_TEMP/topics" > "$RUNNER_TEMP/release-notes.md"
           # A release without notes is never published.
           grep -q '^- ' "$RUNNER_TEMP/release-notes.md"
           git commit -am "chore(release): $VERSION"

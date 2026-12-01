@@ -23,6 +23,8 @@
 //       topic branches the fork merged since the previous release (see
 //       releaseTopics); the pull requests announced are written to the topics
 //       file, which the release tag keeps for the releases after it.
+//   node .github/fork/sync.mjs restore-notes <tag>
+//       Prints the body of a rollback release.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -224,6 +226,15 @@ export function releaseNotesBody({
   return `${body.join("\n")}\n`;
 }
 
+// The body of a rollback release (fork-rollback.yml).
+export function restoreNotes(tag) {
+  const note = {
+    line: `Restores ${tag}.`,
+    translations: { it: `Ripristina la versione ${tag}.` }
+  };
+  return releaseNotesBody({ forkNotes: [note] });
+}
+
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" });
 }
@@ -315,9 +326,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else if (command === "next-version") console.log(nextForkVersion(args[0], args[1]));
   else if (command === "bump") bump(args[0]);
   else if (command === "release-notes") releaseNotes(...args);
+  else if (command === "restore-notes") process.stdout.write(restoreNotes(args[0]));
   else {
     console.error(
-      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version> | release-notes <pull requests.json> <previous tag> <upstream subjects file> <1|0> <topics file>"
+      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version> | release-notes <pull requests.json> <previous tag> <upstream subjects file> <1|0> <topics file> | restore-notes <tag>"
     );
     process.exit(2);
   }

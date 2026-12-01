@@ -11,7 +11,7 @@ on:
     - cron: "37 */6 * * *"
   workflow_dispatch:
   workflow_run:
-    workflows: ["Fork sync", "Fork release", "Fork topic checks"]
+    workflows: ["Fork sync", "Fork release", "Fork rollback", "Fork topic checks"]
     types: [completed]
 
 permissions:
@@ -84,7 +84,7 @@ jobs:
           done
 
           # The fork's own workflows: their latest finished run.
-          for WORKFLOW in fork-sync.yml fork-release.yml fork-topic-checks.yml; do
+          for WORKFLOW in fork-sync.yml fork-release.yml fork-rollback.yml fork-topic-checks.yml; do
             RESULT=$(gh run list --workflow "$WORKFLOW" --status completed --limit 1 --json conclusion,url -q '.[0] | "\(.conclusion) \(.url)"')
             case "$RESULT" in
               success* | skipped* | cancelled* | "") ;;

@@ -1,0 +1,28 @@
+name: Fork rollback
+
+# Fork only. Run by hand when a release is bad on the TV: the fork branch
+# goes back to the code of the release named here and that code is released
+# under the next version number (a TV only updates upwards), through the same
+# checks, packaging and boot smoke test as any release. Its notes say
+# "Restores <tag>.".
+#
+# The fork branch keeps its history: the restore is one commit, and reverting
+# it brings back everything it took out, once the cause is fixed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Fork release to restore, for example 1.5.327"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  rollback:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/fork-release.yml
+    with:
+      restore: ${{ inputs.tag }}
