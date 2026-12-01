@@ -192,6 +192,36 @@ export function getOrderedFilterNames(sourceChips = [], streams = []) {
   });
 }
 
+// The sources to mark as answered, from chunk groups or from plain names. The
+// end of a search passes one name per listed stream, thousands for a popular
+// title, where a handful are distinct: a name is looked up in the list once.
+export function successfulSourceEntries(names = [], streams = [], addonLogoLookup = {}) {
+  const entriesByName = new Map();
+  return names
+    .map((entry) => {
+      if (entry && typeof entry === "object") {
+        return {
+          name: String(entry.name || entry.addonName || "").trim(),
+          logo: normalizeAddonLogoUrl(entry.logo || entry.addonLogo),
+          orderIndex: Number(entry.orderIndex ?? entry.addonOrderIndex)
+        };
+      }
+      const name = String(entry || "").trim();
+      let named = entriesByName.get(name);
+      if (!named) {
+        const existingStream = streams.find((stream) => stream.addonName === name);
+        named = {
+          name,
+          logo: resolveAddonLogo(name, addonLogoLookup),
+          orderIndex: Number(existingStream?.addonOrderIndex)
+        };
+        entriesByName.set(name, named);
+      }
+      return named;
+    })
+    .filter((entry) => entry.name);
+}
+
 export function sortStreamsByAddonOrder(streams = [], sourceChips = []) {
   return groupStreamsByProvider(
     orderStreamsByAddonOrder(streams, sourceChips, {

@@ -22,6 +22,7 @@ export function createStreamScreenMethods04() {
     ensureAddonLogoImageProxyReady,
     preloadMatchedStreamBadgeImages,
     sortStreamsByAddonOrder,
+    successfulSourceEntries,
     TizenStreamingServerResolver,
     DirectDebridResolver,
     PlayerSettingsStore,
@@ -124,24 +125,7 @@ export function createStreamScreenMethods04() {
         if (!Array.isArray(names) || !names.length) {
           return;
         }
-        const entries = names
-          .map((entry) => {
-            if (entry && typeof entry === "object") {
-              return {
-                name: String(entry.name || entry.addonName || "").trim(),
-                logo: normalizeAddonLogoUrl(entry.logo || entry.addonLogo),
-                orderIndex: Number(entry.orderIndex ?? entry.addonOrderIndex)
-              };
-            }
-            const name = String(entry || "").trim();
-            const existingStream = this.streams.find((stream) => stream.addonName === name);
-            return {
-              name,
-              logo: resolveAddonLogo(name, this.addonLogoLookup),
-              orderIndex: Number(existingStream?.addonOrderIndex)
-            };
-          })
-          .filter((entry) => entry.name);
+        const entries = successfulSourceEntries(names, this.streams, this.addonLogoLookup);
         const successSet = new Set(entries.map((entry) => entry.name));
         const known = new Set(this.sourceChips.map((chip) => chip.name));
         this.sourceChips = this.sourceChips.map((chip) => (successSet.has(chip.name) ? { ...chip, status: "success" } : chip));
