@@ -436,24 +436,6 @@ body:not(.performance-constrained) .settings-sidebar {
   will-change: opacity, transform;
 }
 
-/* Tizen rasterizes in software. Each rail step scrolls the rail by script
-   and opens a new section that slides in; without layers of their own the
-   rail repainted its whole area for every scroll frame and the section was
-   painted into the page again when its animation ended, about four full
-   screens of raster per step. The rail scrolls on the compositor and the
-   section area stays a layer for as long as Settings is open. Each layer
-   is filled with the workspace colour it sits on: on an opaque layer text
-   keeps the antialiasing it has when painted into the page. */
-.tizen-tv .settings-sidebar {
-  will-change: scroll-position;
-  background-color: var(--bg-elevated);
-}
-
-.tizen-tv .settings-content {
-  will-change: transform, opacity;
-  background-color: var(--bg-elevated);
-}
-
 .trakt-route-shell {
   width: 100vw;
   height: 100vh;
