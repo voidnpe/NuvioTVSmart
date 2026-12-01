@@ -9,6 +9,7 @@ import { PluginExecutionFlight } from "./pluginExecutionFlight.js";
 import { PluginServiceClient } from "../../platform/pluginServiceClient.js";
 import { Platform } from "../../platform/index.js";
 import { getPluginCapabilitySnapshot } from "./pluginPolicy.js";
+import { withNuvioUserAgentHeader } from "../network/nuvioClientHeaders.js";
 import { pluginBingeGroup } from "../streams/pluginBingeGroup.js";
 import { planPluginRun, pluginProviderPlayStats } from "./pluginProviderPriority.js";
 import {
@@ -44,6 +45,7 @@ let runtimeReadyPromise = null;
 let reconcileTail = Promise.resolve();
 const installedRefreshPromises = new Map();
 export const ANDROID_PLUGIN_MANAGEMENT_USER_AGENT = "NuvioTV/1.0";
+const STARTUP_REFRESH_MIN_AGE_MS = 6 * 60 * 60 * 1000;
 
 function withReconcileLock(task) {
   const previous = reconcileTail;
@@ -436,11 +438,11 @@ async function fetchJson(url, quota) {
   const response = await PluginServiceClient.fetch({
     url,
     method: "GET",
-    headers: {
+    headers: withNuvioUserAgentHeader({
       Accept: "application/json",
       "User-Agent": ANDROID_PLUGIN_MANAGEMENT_USER_AGENT,
       "Cache-Control": "no-cache"
-    },
+    }),
     timeoutMs: quota.providerTimeoutMs,
     maxBodyBytes: quota.maxManifestBytes
   });
@@ -547,10 +549,10 @@ async function resolvePluginShortCode(code) {
     const response = await PluginServiceClient.fetch({
       url: shortUrl,
       method: "GET",
-      headers: {
+      headers: withNuvioUserAgentHeader({
         Accept: "text/html, application/xhtml+xml",
         "User-Agent": ANDROID_PLUGIN_MANAGEMENT_USER_AGENT
-      },
+      }),
       timeoutMs: quotaFor().providerTimeoutMs,
       maxBodyBytes: 16 * 1024,
       maxResponseBytes: 16 * 1024
@@ -809,11 +811,11 @@ async function downloadCode(scraper, repository, quota, profileId = null) {
     const response = await PluginServiceClient.fetch({
       url: scraper.codeUrl,
       method: "GET",
-      headers: {
+      headers: withNuvioUserAgentHeader({
         Accept: "application/javascript, text/javascript, */*",
         "User-Agent": ANDROID_PLUGIN_MANAGEMENT_USER_AGENT,
         "Cache-Control": "no-cache"
-      },
+      }),
       timeoutMs: quota.providerTimeoutMs,
       maxBodyBytes: quota.maxCodeBytes
     });
@@ -1610,8 +1612,26 @@ export const PluginManager = {
     const existing = installedRefreshPromises.get(targetProfileId);
     if (existing) return existing;
     const request = (async () => {
-      const repositoryIds = currentState(targetProfileId)
-        .repositories.filter((repository) => repository.type !== PLUGIN_REPOSITORY_TYPES.UNKNOWN)
+      const state = currentState(targetProfileId);
+      const now = Date.now();
+      const repositoryIds = state.repositories
+        .filter((repository) => {
+          if (repository.type === PLUGIN_REPOSITORY_TYPES.UNKNOWN) return false;
+          const recent =
+            now - repository.lastUpdated >= 0 &&
+            now - repository.lastUpdated < STARTUP_REFRESH_MIN_AGE_MS;
+          if (!recent) return true;
+          const repositoryScrapers = state.scrapers.filter(
+            (scraper) => scraper.repositoryId === repository.id
+          );
+          // lastUpdated is written before code downloads finish, so retry
+          // recent repositories that still miss scraper rows or JS code.
+          if (repositoryScrapers.length < repository.scraperCount) return true;
+          return repositoryScrapers.some(
+            (scraper) =>
+              scraper.type === PLUGIN_REPOSITORY_TYPES.NUVIO_JS && scraper.codeAvailable !== true
+          );
+        })
         .map((repository) => repository.id);
       logPluginDiagnostic("startup repository refresh begin", {
         targetProfileId: String(targetProfileId),
