@@ -110,6 +110,10 @@ jobs:
           npm test
           npm run test:boot-guard
           npm run package:tizen
+          # The topic's tree does not carry the fork tooling.
+          git fetch --no-tags --depth=1 origin fork
+          git show FETCH_HEAD:.github/fork/smoke-boot.mjs > "$RUNNER_TEMP/smoke-boot.mjs"
+          node "$RUNNER_TEMP/smoke-boot.mjs"
 
       - name: Report the result on the branch head
         if: always()
@@ -121,4 +125,4 @@ jobs:
         run: |
           STATE=$([ "$OUTCOME" = "success" ] && echo success || echo failure)
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="Topic checks" \
-            -f description="format, lint, tests, packaging" -f target_url="$RUN_URL" >/dev/null
+            -f description="format, lint, tests, packaging, boot" -f target_url="$RUN_URL" >/dev/null

@@ -63,6 +63,22 @@ jobs:
           node .github/fork/sync.mjs bump "$NEXT"
           echo "version=$NEXT" >> "$GITHUB_OUTPUT"
 
+      # No backend settings: a TV keeps its own (nuvioRuntimeEnvV1).
+      - name: Package Tizen WGT
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          printf 'GITHUB_OWNER=%s\nGITHUB_REPO=%s\n' "${GITHUB_REPOSITORY%%/*}" "${GITHUB_REPOSITORY##*/}" > local.properties
+          npm run package:tizen
+          mv NuvioTV001_*.wgt "NuvioTV-Tizen-$VERSION.wgt"
+
+      # Nothing is committed, tagged or published for a package that does not
+      # start: a TV that updates itself to it could not be reached again.
+      - name: Boot smoke test
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node .github/fork/smoke-boot.mjs "NuvioTV-Tizen-$VERSION.wgt"
+
       - name: Commit and tag the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -142,15 +158,6 @@ jobs:
           { echo "Fork release $VERSION"; echo; sort "$RUNNER_TEMP/topics"; } > "$RUNNER_TEMP/tag-message"
           git tag -a "$VERSION" -F "$RUNNER_TEMP/tag-message"
           git push origin HEAD:fork "$VERSION"
-
-      # No backend settings: a TV keeps its own (nuvioRuntimeEnvV1).
-      - name: Package Tizen WGT
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          printf 'GITHUB_OWNER=%s\nGITHUB_REPO=%s\n' "${GITHUB_REPOSITORY%%/*}" "${GITHUB_REPOSITORY##*/}" > local.properties
-          npm run package:tizen
-          mv NuvioTV001_*.wgt "NuvioTV-Tizen-$VERSION.wgt"
 
       - name: Publish the release
         env:
