@@ -7,7 +7,7 @@
 //
 //   npm run smoke:boot [-- package.wgt]      (default: the newest *.wgt here)
 //
-//   CHROME_BIN        a Chromium 120 binary to use instead of downloading
+//   SMOKE_CHROME_BIN  a Chromium 120 binary to use instead of downloading
 //                     Chrome for Testing into .cache/
 //   SMOKE_TIMEOUT_MS  how long the shell may take to appear (default 30000)
 
@@ -32,7 +32,8 @@ const rootDir = process.cwd();
 
 // The TV's Chromium (Tizen 9), from Chrome for Testing.
 // Known limit: linux x64 only (CI and the development machines); elsewhere
-// CHROME_BIN names the browser.
+// SMOKE_CHROME_BIN names the browser (not CHROME_BIN: GitHub runners set it
+// to their own Chrome).
 const CHROME_VERSION = "120.0.6099.5";
 const CHROME_URL = `https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VERSION}/linux64/chrome-headless-shell-linux64.zip`;
 const CHROME_SHA256 = "441049d0ad013c53d1332f7d8c478d77e310caae052b340d180b6c673eb967f4";
@@ -54,9 +55,9 @@ function newestPackage() {
 }
 
 async function chromeBinary() {
-  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
+  if (process.env.SMOKE_CHROME_BIN) return process.env.SMOKE_CHROME_BIN;
   if (process.platform !== "linux" || process.arch !== "x64") {
-    throw new Error("Set CHROME_BIN to a Chromium 120 binary on this platform");
+    throw new Error("Set SMOKE_CHROME_BIN to a Chromium 120 binary on this platform");
   }
   const dir = path.join(rootDir, ".cache", `chrome-for-testing-${CHROME_VERSION}`);
   const binary = path.join(dir, "chrome-headless-shell-linux64", "chrome-headless-shell");
