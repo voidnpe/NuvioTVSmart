@@ -65,6 +65,10 @@ jobs:
 
       - name: Merge upstream into the fork branch
         id: merge
+        # Upstream's files may fail the pre-commit format check; they are
+        # formatted in a commit of their own below.
+        env:
+          HUSKY: 0
         run: |
           if git merge-base --is-ancestor upstream/main HEAD; then
             echo "merged=false" >> "$GITHUB_OUTPUT"
