@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  failureReason,
   mergePackageJson,
   mergedBranch,
   mergeScript,
@@ -243,4 +244,34 @@ test("a rollback release says which release it restores", () => {
       ""
     ].join("\n")
   );
+});
+
+test("a failed run is explained by the line of its log that says why", () => {
+  const log = (...lines) =>
+    lines.map((line) => `sync\tMerge upstream\t2026-11-30T03:17:42.1234567Z ${line}`).join("\n");
+  assert.equal(
+    failureReason(
+      log(
+        "Merge made by the 'ort' strategy.",
+        "\u001b[33m[warn]\u001b[39m js/app.js",
+        "husky - pre-commit script failed (code 1)",
+        "##[error]Process completed with exit code 1."
+      )
+    ),
+    "husky - pre-commit script failed (code 1)"
+  );
+  assert.equal(
+    failureReason(
+      log(
+        "remote: error: GH013: Repository rule violations found for refs/heads/fork.",
+        " ! [remote rejected] HEAD -> fork (push declined due to repository rule violations)",
+        "error: failed to push some refs",
+        "##[error]Process completed with exit code 1."
+      )
+    ),
+    "remote: error: GH013: Repository rule violations found for refs/heads/fork."
+  );
+  // Nothing reads like an error: the last line, safe inside a code span.
+  assert.equal(failureReason(log("checking", "`npm ci` stopped")), "'npm ci' stopped");
+  assert.equal(failureReason(""), "");
 });

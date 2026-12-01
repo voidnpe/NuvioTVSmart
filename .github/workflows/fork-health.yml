@@ -4,6 +4,8 @@ name: Fork health
 # keeps one issue open while anything is behind or broken: upstream not
 # merged, app changes no release carries, a release without its package, a
 # topic not on upstream or failing its checks, a fork workflow that failed.
+# The issue leads with the workflow that failed and why; what merely follows
+# from it is folded away.
 # The issue closes itself once everything is healthy again.
 
 on:
@@ -42,8 +44,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # What the issue says, in this order: the fork workflows that failed
+          # (lead), the other problems, and what only follows from those
+          # (consequences, folded).
+          : > "$RUNNER_TEMP/lead"
           : > "$RUNNER_TEMP/problems"
+          : > "$RUNNER_TEMP/consequences"
           problem() { echo "- $1" >> "$RUNNER_TEMP/problems"; }
+          consequence() { echo "$1" >> "$RUNNER_TEMP/consequences"; }
+
+          # The fork's own workflows: their latest finished run. A failed one
+          # is named first, with the step that failed and the line of its log
+          # that says why (sync.mjs failure-reason).
+          SYNC_FAILED=""
+          for WORKFLOW in fork-sync.yml fork-release.yml fork-rollback.yml fork-topic-checks.yml; do
+            RUN=$(gh run list --workflow "$WORKFLOW" --status completed --limit 1 --json conclusion,databaseId,url,workflowName \
+              -q '.[0] // empty | "\(.conclusion)\t\(.databaseId)\t\(.url)\t\(.workflowName)"' || true)
+            IFS=$'\t' read -r CONCLUSION ID URL NAME <<< "$RUN"
+            case "$CONCLUSION" in
+              success | skipped | cancelled | "") continue ;;
+            esac
+            STEP=$(gh run view "$ID" --json jobs -q '[.jobs[].steps[] | select(.conclusion == "failure") | .name][0] // "a step"' || echo "a step")
+            REASON=$(gh run view "$ID" --log-failed 2>/dev/null | node .github/fork/sync.mjs failure-reason || true)
+            printf '**%s failed** at "%s"%s ([run](%s))\n\n' "$NAME" "$STEP" "${REASON:+: \`$REASON\`}" "$URL" >> "$RUNNER_TEMP/lead"
+            [ "$WORKFLOW" = fork-sync.yml ] && SYNC_FAILED=1
+          done
+
           NOW=$(date +%s)
           age() { echo $(( NOW - $(git log -1 --format=%ct "$1") )); }
 
@@ -73,25 +99,41 @@ jobs:
             fi
           fi
 
-          # Topics: on upstream's main and passing their checks (three hours
-          # of grace after a push, while the checks run).
+          # Topics: passing their checks (three hours of grace after a push,
+          # while the checks run) and on upstream's main.
+          BEHIND=""
           for TOPIC in $(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/feat/*' 'refs/remotes/origin/fix/*' 'refs/remotes/origin/perf/*' 'refs/remotes/origin/ci/*'); do
-            git merge-base --is-ancestor origin/main "origin/$TOPIC" || problem "Topic $TOPIC is not on upstream's main."
+            git merge-base --is-ancestor origin/main "origin/$TOPIC" || BEHIND="$BEHIND $TOPIC"
             [ "$(age "origin/$TOPIC")" -lt 10800 ] && continue
             STATE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(git rev-parse "origin/$TOPIC")/status" \
               -q '[.statuses[] | select(.context == "Topic checks")][0].state // "missing"')
             [ "$STATE" = "success" ] || problem "Topic $TOPIC: Topic checks $STATE."
           done
-
-          # The fork's own workflows: their latest finished run.
-          for WORKFLOW in fork-sync.yml fork-release.yml fork-rollback.yml fork-topic-checks.yml; do
-            RESULT=$(gh run list --workflow "$WORKFLOW" --status completed --limit 1 --json conclusion,url -q '.[0] | "\(.conclusion) \(.url)"')
-            case "$RESULT" in
-              success* | skipped* | cancelled* | "") ;;
-              *) problem "Last $WORKFLOW run: $RESULT" ;;
-            esac
-          done
-          cat "$RUNNER_TEMP/problems"
+          # Topics not on upstream's main. After a failed sync that is all of
+          # them and says nothing new. After a sync that passed, the topics to
+          # look at are the ones that did not rebase; the ones stacked on
+          # them only wait.
+          if [ -n "$SYNC_FAILED" ] && [ -n "$BEHIND" ]; then
+            consequence "Topics not on upstream's main, as the sync stopped before it rebased them: $(echo "$BEHIND" | wc -w)"
+            for TOPIC in $BEHIND; do consequence "- $TOPIC"; done
+          elif [ -n "$BEHIND" ]; then
+            STACKED=""
+            for TOPIC in $BEHIND; do
+              for OTHER in $BEHIND; do
+                if [ "$(git rev-parse "origin/$OTHER")" != "$(git rev-parse "origin/$TOPIC")" ] &&
+                  git merge-base --is-ancestor "origin/$OTHER" "origin/$TOPIC"; then
+                  STACKED="$STACKED $TOPIC"
+                  continue 2
+                fi
+              done
+              problem "Topic $TOPIC did not rebase onto upstream's main."
+            done
+            if [ -n "$STACKED" ]; then
+              consequence "Topics stacked on those, waiting for the same rebase: $(echo "$STACKED" | wc -w)"
+              for TOPIC in $STACKED; do consequence "- $TOPIC"; done
+            fi
+          fi
+          cat "$RUNNER_TEMP/lead" "$RUNNER_TEMP/problems" "$RUNNER_TEMP/consequences"
 
       - name: Report
         env:
@@ -100,8 +142,18 @@ jobs:
         run: |
           TITLE="Fork health needs a hand"
           NUMBER=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number -q '.[0].number')
-          if [ -s "$RUNNER_TEMP/problems" ]; then
-            BODY=$(printf 'Checked %s:\n\n%s\n\nRun: %s\n' "$(date -u '+%F %H:%M UTC')" "$(cat "$RUNNER_TEMP/problems")" "$RUN_URL")
+          if [ -s "$RUNNER_TEMP/lead" ] || [ -s "$RUNNER_TEMP/problems" ]; then
+            {
+              printf 'Checked %s.\n\n' "$(date -u '+%F %H:%M UTC')"
+              cat "$RUNNER_TEMP/lead" "$RUNNER_TEMP/problems"
+              if [ -s "$RUNNER_TEMP/consequences" ]; then
+                printf '\n<details><summary>%s</summary>\n\n' "$(head -1 "$RUNNER_TEMP/consequences")"
+                tail -n +2 "$RUNNER_TEMP/consequences"
+                printf '\n</details>\n'
+              fi
+              printf '\nRun: %s\n' "$RUN_URL"
+            } > "$RUNNER_TEMP/body"
+            BODY=$(cat "$RUNNER_TEMP/body")
             if [ -n "$NUMBER" ]; then
               gh issue edit "$NUMBER" --body "$BODY"
             else

@@ -25,6 +25,8 @@
 //       file, which the release tag keeps for the releases after it.
 //   node .github/fork/sync.mjs restore-notes <tag>
 //       Prints the body of a rollback release.
+//   node .github/fork/sync.mjs failure-reason < log of a run's failed steps
+//       Prints the line that says why the run failed, for the health issue.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -235,6 +237,29 @@ export function restoreNotes(tag) {
   return releaseNotesBody({ forkNotes: [note] });
 }
 
+// Why a workflow run failed, from `gh run view --log-failed`: the first line
+// that reads like an error, else the last line before the step ended. A
+// guess from the wording; the issue links the run for the rest.
+export function failureReason(log) {
+  const lines = String(log || "")
+    .split("\n")
+    // "job<TAB>step<TAB>timestamp text", with colour codes and markers.
+    .map((line) =>
+      line
+        .replace(/^.*\t/, "")
+        .replace(/^\S*\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, "")
+        .replace(/\u001b\[[\d;]*m/g, "")
+        .replace(/^##\[\w+\]/, "")
+        .trim()
+    )
+    .filter((line) => line && !/^Process completed with exit code/.test(line));
+  const telling = lines.find((line) =>
+    /\b(error|fatal|rejected|failed|denied|conflict|cannot|not ok)\b|✖/i.test(line)
+  );
+  // Inside a Markdown code span in the issue.
+  return (telling || lines.at(-1) || "").replace(/`/g, "'").slice(0, 200);
+}
+
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" });
 }
@@ -326,10 +351,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else if (command === "next-version") console.log(nextForkVersion(args[0], args[1]));
   else if (command === "bump") bump(args[0]);
   else if (command === "release-notes") releaseNotes(...args);
+  else if (command === "failure-reason") console.log(failureReason(readFileSync(0, "utf8")));
   else if (command === "restore-notes") process.stdout.write(restoreNotes(args[0]));
   else {
     console.error(
-      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version> | release-notes <pull requests.json> <previous tag> <upstream subjects file> <1|0> <topics file> | restore-notes <tag>"
+      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version> | release-notes <pull requests.json> <previous tag> <upstream subjects file> <1|0> <topics file> | restore-notes <tag> | failure-reason"
     );
     process.exit(2);
   }
