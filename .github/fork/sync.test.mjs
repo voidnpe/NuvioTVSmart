@@ -275,3 +275,14 @@ test("a failed run is explained by the line of its log that says why", () => {
   assert.equal(failureReason(log("checking", "`npm ci` stopped")), "'npm ci' stopped");
   assert.equal(failureReason(""), "");
 });
+
+test("failureReason reads the failed step, not the warnings of later cleanup", () => {
+  const log = [
+    "check (fix/x, abc)\tUNKNOWN STEP\t2026-12-01T08:36:35.1Z Checking formatting...",
+    "check (fix/x, abc)\tUNKNOWN STEP\t2026-12-01T08:36:35.2Z [^[[33mwarn^[[39m] a.js",
+    "check (fix/x, abc)\tUNKNOWN STEP\t2026-12-01T08:36:35.2Z [^[[33mwarn^[[39m] Code style issues found in the above file.",
+    "check (fix/x, abc)\tUNKNOWN STEP\t2026-12-01T08:36:35.3Z ##[error]Process completed with exit code 123.",
+    "check (fix/x, abc)\tUNKNOWN STEP\t2026-12-01T08:36:36.0Z ##[warning]Node.js 20 is deprecated. Actions failed to update."
+  ].join("\n");
+  assert.equal(failureReason(log), "[warn] Code style issues found in the above file.");
+});

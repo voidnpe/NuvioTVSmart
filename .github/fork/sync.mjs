@@ -238,23 +238,29 @@ export function restoreNotes(tag) {
 }
 
 // Why a workflow run failed, from `gh run view --log-failed`: the first line
-// that reads like an error, else the last line before the step ended. A
-// guess from the wording; the issue links the run for the rest.
+// that reads like an error, else the last line before the step ended. Only
+// the output up to the failed step's exit counts: cleanup steps after it
+// print warnings of their own. A guess from the wording; the issue links the
+// run for the rest.
 export function failureReason(log) {
-  const lines = String(log || "")
-    .split("\n")
+  const all = String(log || "").split("\n");
+  const exit = all.findIndex((line) => /Process completed with exit code/.test(line));
+  const lines = (exit >= 0 ? all.slice(0, exit) : all)
     // "job<TAB>step<TAB>timestamp text", with colour codes and markers.
     .map((line) =>
       line
         .replace(/^.*\t/, "")
         .replace(/^\S*\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, "")
-        .replace(/\u001b\[[\d;]*m/g, "")
+        // Colour codes, raw or as gh prints them without a terminal ("^[[33m").
+        .replace(/(?:\u001b|\^\[)\[[\d;]*m/g, "")
         .replace(/^##\[\w+\]/, "")
         .trim()
     )
-    .filter((line) => line && !/^Process completed with exit code/.test(line));
+    .filter(Boolean);
   const telling = lines.find((line) =>
-    /\b(error|fatal|rejected|failed|denied|conflict|cannot|not ok)\b|✖/i.test(line)
+    /\b(error|fatal|rejected|failed|denied|conflict|cannot|not ok)\b|✖|Code style issues/i.test(
+      line
+    )
   );
   // Inside a Markdown code span in the issue.
   return (telling || lines.at(-1) || "").replace(/`/g, "'").slice(0, 200);
