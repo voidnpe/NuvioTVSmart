@@ -112,7 +112,14 @@ jobs:
           # in from main.
           npx prettier --write package.json >/dev/null
           git fetch --no-tags --depth=1 origin main
-          git diff --name-only --diff-filter=d FETCH_HEAD HEAD | xargs -r npx prettier --check --ignore-unknown
+          # A file upstream itself left unformatted is not the topic's to fix.
+          git diff --name-only --diff-filter=d FETCH_HEAD HEAD | while read -r FILE; do
+            if git cat-file -e "FETCH_HEAD:$FILE" 2>/dev/null &&
+              ! git show "FETCH_HEAD:$FILE" | npx prettier --check --stdin-filepath "$FILE" >/dev/null 2>&1; then
+              continue
+            fi
+            printf '%s\0' "$FILE"
+          done | xargs -0 -r npx prettier --check --ignore-unknown
           npm run lint
           npm test
           npm run test:boot-guard
