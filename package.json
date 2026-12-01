@@ -24,7 +24,6 @@
     "lint:home:incremental": "eslint \"js/ui/screens/home/**/*.js\" \"eslint.config.mjs\"",
     "lint:runtime": "eslint \"js/**/*.js\" --quiet --rule \"no-unused-vars: off\"",
     "package:tizen": "npm run build && node ./scripts/package-tizen.mjs",
-    "smoke:boot": "node .github/fork/smoke-boot.mjs",
     "package:tizen:store": "npm run build && node ./scripts/package-tizen.mjs --store",
     "package:webos": "npm run build && node ./scripts/package-webos.mjs",
     "package:webos:720": "npm run build && node ./scripts/package-webos.mjs --resolution=1280x720",
@@ -33,7 +32,8 @@
     "serve": "node ./scripts/serve.mjs",
     "sync": "node ./scripts/sync-wrapper.mjs",
     "sync:tizen": "node ./scripts/sync-wrapper.mjs --tizen",
-    "sync:webos": "node ./scripts/sync-wrapper.mjs --webos"
+    "sync:webos": "node ./scripts/sync-wrapper.mjs --webos",
+    "smoke:boot": "node .github/fork/smoke-boot.mjs"
   },
   "devDependencies": {
     "@csstools/postcss-global-data": "^4.0.0",
