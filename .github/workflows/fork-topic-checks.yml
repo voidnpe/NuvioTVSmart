@@ -20,10 +20,7 @@ on:
     workflows: ["Fork sync", "PR Template Check", "Release TV Artifacts"]
     types: [completed]
 
-permissions:
-  contents: read
-  statuses: write
-  actions: write
+permissions: {}
 
 # gh prefers a remote named upstream as its default repository.
 env:
@@ -32,6 +29,10 @@ env:
 jobs:
   topics:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Disables upstream's workflows and deletes their runs.
+      actions: write
     outputs:
       topics: ${{ steps.list.outputs.topics }}
     steps:
@@ -80,18 +81,24 @@ jobs:
     needs: topics
     if: needs.topics.outputs.topics != '[]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Reports the result on the topic's head.
+      statuses: write
     strategy:
       fail-fast: false
       matrix:
         topic: ${{ fromJson(needs.topics.outputs.topics) }}
     steps:
       - name: Check out ${{ matrix.topic.name }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ matrix.topic.sha }}
+          # The topic's own scripts run below: they get no token to find.
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm

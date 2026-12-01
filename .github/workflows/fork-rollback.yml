@@ -21,8 +21,10 @@ permissions: {}
 
 jobs:
   rollback:
+    # What the release job asks for.
     permissions:
       contents: write
+      pull-requests: read
     uses: ./.github/workflows/fork-release.yml
     with:
       restore: ${{ inputs.tag }}

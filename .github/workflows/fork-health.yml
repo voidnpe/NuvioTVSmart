@@ -16,11 +16,7 @@ on:
     workflows: ["Fork sync", "Fork release", "Fork rollback", "Fork topic checks"]
     types: [completed]
 
-permissions:
-  contents: read
-  issues: write
-  actions: read
-  statuses: read
+permissions: {}
 
 env:
   GH_REPO: ${{ github.repository }}
@@ -33,9 +29,17 @@ concurrency:
 jobs:
   health:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Keeps the health issue.
+      issues: write
+      # Reads the fork workflows' runs and the log of a failed one.
+      actions: read
+      # Reads the topics' check results.
+      statuses: read
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: fork
           fetch-depth: 0
