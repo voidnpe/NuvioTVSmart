@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   mergePackageJson,
+  mergedBranch,
   mergeScript,
   nextForkVersion,
   rebasePackageJson,
   releaseNote,
+  releaseNotesBody,
   releaseNoteTranslations,
+  releaseTopics,
   withVersion
 } from "./sync.mjs";
 
@@ -119,4 +122,112 @@ test("the translations travel in one comment the app reads", () => {
     it: { "Faster list": "Lista più veloce", "Chips --> focus": "Chip --> focus" },
     de: { "Chips --> focus": "Chips folgen" }
   });
+});
+
+const pullRequest = (number, headRefName, baseRefName = "main", note = `Note ${number}.`) => ({
+  number,
+  headRefName,
+  baseRefName,
+  title: `perf(x): title ${number}`,
+  body: `## Release note\n${note}\n- it: Nota ${number}.`
+});
+
+test("a merge names its topic branch, whatever commit the pull request is at now", () => {
+  assert.equal(mergedBranch("Merge branch 'perf/a' into fork"), "perf/a");
+  assert.equal(mergedBranch("Merge remote-tracking branch 'origin/fix/b' into fork"), "fix/b");
+  assert.equal(mergedBranch("Merge perf/c (#64) into fork"), "perf/c");
+  assert.equal(mergedBranch("chore(release): 1.5.300"), "");
+  // Names no topic has: upstream merges and free wording announce nothing.
+  const prs = [pullRequest(1, "perf/a")];
+  [
+    "Merge remote-tracking branch 'upstream/main' into fork",
+    "Merge branch 'main' into fork",
+    "Merge rebased topic branches into fork",
+    "Merge pull request #1987 from someone/perf/a"
+  ].forEach((subject) => assert.deepEqual(releaseTopics([subject], prs, new Set()), []));
+});
+
+test("a release announces the merged topics and their unreleased bases, each once", () => {
+  const prs = [
+    pullRequest(4, "perf/d", "perf/c"),
+    pullRequest(3, "perf/c", "perf/b"),
+    pullRequest(2, "perf/b", "perf/a"),
+    pullRequest(1, "perf/a")
+  ];
+  const numbers = (subjects, released) =>
+    releaseTopics(subjects, prs, new Set(released)).map((pr) => pr.number);
+  // A stacked topic brings the bases no release had yet.
+  assert.deepEqual(numbers(["Merge branch 'perf/b' into fork"], []), [2, 1]);
+  // A base released earlier is not repeated, nor anything below it.
+  assert.deepEqual(numbers(["Merge branch 'perf/d' into fork"], [2]), [4, 3]);
+  // Two merges that share a base say it once.
+  assert.deepEqual(
+    numbers(["Merge branch 'perf/c' into fork", "Merge branch 'perf/d' into fork"], [1]),
+    [3, 2, 4]
+  );
+  // A topic merged again after a fix was announced already.
+  assert.deepEqual(numbers(["Merge branch 'perf/a' into fork"], [1]), []);
+  // Bases that point at each other end.
+  const loop = [pullRequest(6, "perf/f", "perf/e"), pullRequest(5, "perf/e", "perf/f")];
+  assert.equal(releaseTopics(["Merge branch 'perf/f' into fork"], loop, new Set()).length, 2);
+});
+
+test("release notes are never empty and never say a line twice", () => {
+  const note = (line, it) => ({ line, translations: it ? { it } : {} });
+  assert.equal(
+    releaseNotesBody({
+      forkNotes: [note("Home is smoother.", "Home più fluida."), note("ci(fork): pin actions")],
+      upstreamSubjects: [
+        "fix(player): keep the subtitle `delay`",
+        "chore: bump",
+        "",
+        "Home is smoother."
+      ],
+      upstreamMerged: true
+    }),
+    [
+      "## Changes",
+      "- Home is smoother.",
+      "",
+      "## From NuvioTVSmart",
+      "- Keep the subtitle delay",
+      '<!-- release-note-translations {"it":{"Home is smoother.":"Home più fluida."}} -->',
+      ""
+    ].join("\n")
+  );
+  // The same note from two pull requests (a topic and the one stacked on it).
+  assert.equal(
+    releaseNotesBody({ forkNotes: [note("Faster."), note("faster.")] }),
+    "## Changes\n- Faster.\n"
+  );
+  // Upstream merged, with nothing a person would notice.
+  assert.equal(
+    releaseNotesBody({ upstreamSubjects: ["test: x"], upstreamMerged: true }),
+    "## Changes\n- Changes from NuvioTVSmart upstream\n"
+  );
+  // Nothing to name at all: a topic merged again, a commit on the fork branch.
+  const fallback = [
+    "## Changes",
+    "- Fixes and improvements.",
+    '<!-- release-note-translations {"it":{"Fixes and improvements.":"Correzioni e miglioramenti."}} -->',
+    ""
+  ].join("\n");
+  assert.equal(releaseNotesBody({}), fallback);
+  assert.equal(releaseNotesBody({ forkNotes: [note("ci(fork): pin actions")] }), fallback);
+});
+
+test("the rebuilt pull request and the repeated base, end to end", () => {
+  const prs = [pullRequest(2, "perf/b", "perf/a"), pullRequest(1, "perf/a")];
+  const body = (subjects, released) =>
+    releaseNotesBody({
+      forkNotes: releaseTopics(subjects, prs, new Set(released)).map((pr) =>
+        releaseNote(pr.title, pr.body)
+      )
+    });
+  // perf/a was merged at a commit its rebuilt pull request no longer has.
+  assert.match(body(["Merge branch 'perf/a' into fork"], []), /^## Changes\n- Note 1\.\n<!--/);
+  // perf/b, stacked on the released perf/a, says only its own line.
+  const stacked = body(["Merge branch 'perf/b' into fork"], [1]);
+  assert.match(stacked, /- Note 2\./);
+  assert.doesNotMatch(stacked, /Note 1\./);
 });

@@ -88,73 +88,31 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           PREVIOUS=$(git tag --merged HEAD --sort=-creatordate --list '[0-9]*.[0-9]*.[0-9]*' | while read -r TAG; do
             PATCH=${TAG##*.}; [ "$PATCH" -ge 100 ] && { echo "$TAG"; break; }; done)
-          # Written for the person at the TV, who sees these notes in the
-          # update dialog: only changes they can notice (no tests, CI or
-          # chores), no commit type, a capital letter, and no characters
-          # Markdown would take as markup.
-          user_lines() {
-            grep -Ev '^(test|ci|chore|docs|build|style|refactor)(\([^)]*\))?!?: ' |
-              sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/[_*`]/ /g' |
-              awk 'NF { print "- " toupper(substr($0, 1, 1)) substr($0, 2) }'
-          }
-          # A topic's changes, whatever commits carry them: a topic rebased
-          # onto upstream keeps its fingerprint. package.json is left out, as
-          # its test registrations move with upstream's own edits there.
-          fingerprint() {
-            git diff "$(git merge-base origin/main "$1")" "$1" -- . ':(exclude)package.json' ':(exclude)package-lock.json' |
-              git patch-id --stable | cut -d' ' -f1
-          }
-          # The fingerprints the previous release recorded in its tag.
-          RELEASED=""
-          [ -n "$PREVIOUS" ] && RELEASED=$(git tag -l --format='%(contents)' "$PREVIOUS" | sed -n 's/^topic //p')
-          : > "$RUNNER_TEMP/topics"
-          : > "$RUNNER_TEMP/translations"
-          # The fork's own changes: one line per topic in this release whose
-          # changes the previous release did not have. Stacked topics merged
-          # through another one count too. The line is the "## Release note"
-          # of the pull request's body, else its title (sync.mjs release-note).
-          FORK_LINES=$(gh pr list --state all --limit 500 --json number,headRefOid,title,body -q '.[] | "\(.number) \(.headRefOid) \((.body // "") + " " | @base64) \(.title)"' | while read -r NUMBER SHA BODY TITLE; do
-            git merge-base --is-ancestor "$SHA" HEAD 2>/dev/null || continue
-            FINGERPRINT=$(fingerprint "$SHA")
-            echo "topic $NUMBER $FINGERPRINT" >> "$RUNNER_TEMP/topics"
-            if [ -n "$RELEASED" ]; then
-              printf '%s\n' "$RELEASED" | grep -qx "$NUMBER $FINGERPRINT" && continue
-            elif [ -n "$PREVIOUS" ] && git merge-base --is-ancestor "$SHA" "$PREVIOUS"; then
-              continue
-            fi
-            printf '%s' "$BODY" | base64 -d | node .github/fork/sync.mjs release-note "$TITLE" "$RUNNER_TEMP/translations"
-          done | user_lines | sort -u)
+          # The fork's own lines: the pull requests of the topic branches
+          # merged since the previous release (sync.mjs release-notes).
+          gh pr list --state all --limit 500 --json number,headRefName,baseRefName,title,body > "$RUNNER_TEMP/prs.json"
           # Upstream's changes merged since the last fork release: the title
           # of each pull request merged into upstream main (or the subject of
           # a commit made there directly).
           UPSTREAM_MERGED=$(git merge-base HEAD origin/main)
-          UPSTREAM_LINES=""
+          UPSTREAM_NEW=1
+          : > "$RUNNER_TEMP/upstream-subjects"
           if [ -n "$PREVIOUS" ]; then
             UPSTREAM_BEFORE=$(git merge-base "$PREVIOUS" origin/main)
-            UPSTREAM_LINES=$(git log --first-parent --format='%s%n%b%n--end--' "$UPSTREAM_BEFORE..$UPSTREAM_MERGED" |
+            git log --first-parent --format='%s%n%b%n--end--' "$UPSTREAM_BEFORE..$UPSTREAM_MERGED" |
               awk 'BEGIN { first = 1 }
                 /^--end--$/ { if (t != "") print t; t = ""; first = 1; pr = 0; next }
                 first { first = 0; if ($0 ~ /^Merge pull request /) pr = 1; else if ($0 !~ /^Merge /) t = $0; next }
-                pr && t == "" && NF { t = $0 }' | user_lines)
+                pr && t == "" && NF { t = $0 }' > "$RUNNER_TEMP/upstream-subjects"
+            if git merge-base --is-ancestor "$UPSTREAM_MERGED" "$PREVIOUS"; then UPSTREAM_NEW=0; fi
           fi
-          {
-            if [ -n "$FORK_LINES" ]; then
-              echo "## Changes"
-              echo "$FORK_LINES"
-            fi
-            if [ -n "$UPSTREAM_LINES" ]; then
-              [ -n "$FORK_LINES" ] && echo
-              echo "## From NuvioTVSmart"
-              echo "$UPSTREAM_LINES"
-            elif [ -z "$PREVIOUS" ] || ! git merge-base --is-ancestor "$UPSTREAM_MERGED" "$PREVIOUS"; then
-              [ -n "$FORK_LINES" ] || echo "## Changes"
-              echo "- Changes from NuvioTVSmart upstream"
-            fi
-            # The lines in other languages, hidden on GitHub, read by the app.
-            node .github/fork/sync.mjs release-note-translations "$RUNNER_TEMP/translations"
-          } > "$RUNNER_TEMP/release-notes.md"
+          node .github/fork/sync.mjs release-notes "$RUNNER_TEMP/prs.json" "$PREVIOUS" \
+            "$RUNNER_TEMP/upstream-subjects" "$UPSTREAM_NEW" "$RUNNER_TEMP/topics" > "$RUNNER_TEMP/release-notes.md"
+          # A release without notes is never published.
+          grep -q '^- ' "$RUNNER_TEMP/release-notes.md"
           git commit -am "chore(release): $VERSION"
-          # The tag records each topic's fingerprint for the next release.
+          # The tag records the pull requests this release announced, so no
+          # later release announces them again.
           { echo "Fork release $VERSION"; echo; sort "$RUNNER_TEMP/topics"; } > "$RUNNER_TEMP/tag-message"
           git tag -a "$VERSION" -F "$RUNNER_TEMP/tag-message"
           git push origin HEAD:fork "$VERSION"

@@ -17,15 +17,15 @@
 //       The next fork release: upstream x.y.z -> x.y.(100 * (z + 1) + n).
 //   node .github/fork/sync.mjs bump <version>
 //       Writes the version into package.json, package-lock.json, appinfo.json.
-//   node .github/fork/sync.mjs release-note <title> <translations file> < body
-//       A pull request's line in the release notes: the English line of its
-//       body's "## Release note" section, else its title. The section's
-//       "- it: ..." lines go to the translations file, one JSON per line.
-//   node .github/fork/sync.mjs release-note-translations <translations file>
-//       The HTML comment the app reads those translations from.
+//   node .github/fork/sync.mjs release-notes <pull requests.json> <previous tag>
+//       <upstream subjects file> <upstream merged: 1|0> <topics file>
+//       Prints the body of the release at HEAD. Its own lines come from the
+//       topic branches the fork merged since the previous release (see
+//       releaseTopics); the pull requests announced are written to the topics
+//       file, which the release tag keeps for the releases after it.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const VERSION_FILES = ["package.json", "package-lock.json", "appinfo.json"];
@@ -137,6 +137,93 @@ export function releaseNoteTranslations(entries) {
   return `<!-- release-note-translations ${json} -->`;
 }
 
+// A commit subject or pull request line as the person at the TV reads it in
+// the update dialog: nothing for changes they cannot notice (tests, CI,
+// chores), no commit type, a capital letter, no Markdown markup.
+export function userLine(subject) {
+  const text = String(subject || "").trim();
+  if (/^(test|ci|chore|docs|build|style|refactor)(\([^)]*\))?!?: /.test(text)) return "";
+  return noteText(text.replace(/^[a-z]+(\([^)]*\))?!?: /, ""));
+}
+
+// The branch a merge commit on the fork branch names in its subject, as in
+// "Merge branch 'perf/x' into fork" or "Merge perf/x (#12) into fork".
+// Known limit: a merge whose subject does not start with the branch is not
+// recognised, and its release says the fallback line instead of the topic's.
+export function mergedBranch(subject) {
+  const match = /^Merge (?:remote-tracking )?(?:branch )?'?(?:origin\/)?([^'\s]+)/.exec(subject);
+  return match ? match[1] : "";
+}
+
+// The pull requests a release announces, from what the fork branch merged
+// since the previous release: the pull request of each merged topic branch
+// and the ones it is stacked on, down to the first one an earlier release
+// announced. Branch names identify a topic because its commits do not: the
+// sync rebases every topic onto upstream, so a pull request's head is soon a
+// different commit from the one the fork merged. `released` holds the numbers
+// earlier releases announced; each pull request is announced once.
+export function releaseTopics(mergeSubjects, pullRequests, released) {
+  const byBranch = new Map();
+  // Listed newest first: a branch used again belongs to its newest request.
+  pullRequests.forEach((pr) => {
+    if (!byBranch.has(pr.headRefName)) byBranch.set(pr.headRefName, pr);
+  });
+  const topics = new Map();
+  mergeSubjects.forEach((subject) => {
+    const stack = new Set();
+    let pr = byBranch.get(mergedBranch(subject));
+    while (pr && !stack.has(pr.number) && !released.has(pr.number)) {
+      stack.add(pr.number);
+      topics.set(pr.number, pr);
+      pr = byBranch.get(pr.baseRefName);
+    }
+  });
+  return [...topics.values()];
+}
+
+export const FALLBACK_NOTE = {
+  line: "Fixes and improvements.",
+  translations: { it: "Correzioni e miglioramenti." }
+};
+
+// The body of a fork release, as GitHub shows it and the app's update dialog
+// reads it. It never comes out empty and never says a line twice: a release
+// with nothing to name (a topic merged again after a fix, a commit made on the
+// fork branch itself) says so with the fallback line.
+export function releaseNotesBody({
+  forkNotes = [],
+  upstreamSubjects = [],
+  upstreamMerged = false
+}) {
+  const printed = new Set();
+  const once = (line) => {
+    const key = line.toLowerCase();
+    if (!line || printed.has(key)) return false;
+    printed.add(key);
+    return true;
+  };
+  let notes = forkNotes.map((note) => ({ ...note, line: userLine(note.line) }));
+  const fork = notes
+    .map((note) => note.line)
+    .filter(once)
+    .sort();
+  const upstream = upstreamSubjects.map(userLine).filter(once);
+  if (!upstream.length && upstreamMerged) fork.push("Changes from NuvioTVSmart upstream");
+  if (!fork.length && !upstream.length) {
+    fork.push(FALLBACK_NOTE.line);
+    notes = [FALLBACK_NOTE];
+  }
+  const bullets = (lines) => lines.map((line) => `- ${line}`);
+  const body = [];
+  if (fork.length) body.push("## Changes", ...bullets(fork));
+  if (fork.length && upstream.length) body.push("");
+  if (upstream.length) body.push("## From NuvioTVSmart", ...bullets(upstream));
+  // The lines in other languages, hidden on GitHub, read by the app.
+  const comment = releaseNoteTranslations(notes);
+  if (comment) body.push(comment);
+  return `${body.join("\n")}\n`;
+}
+
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" });
 }
@@ -193,29 +280,44 @@ function bump(version) {
   });
 }
 
+function releaseNotes(pullRequestsFile, previous, upstreamFile, upstreamMerged, topicsFile) {
+  const pullRequests = JSON.parse(readFileSync(pullRequestsFile, "utf8"));
+  const merges = (range) =>
+    git("log", "--first-parent", "--merges", "--format=%s", range).split("\n").filter(Boolean);
+  // Announced before: what the earlier release tags recorded, and every
+  // topic branch the fork merged before the previous release (tags older
+  // than this record keeping missed topics whose head had moved).
+  const released = new Set();
+  if (previous) {
+    const records = git("tag", "--merged", previous, "--format=%(contents)");
+    for (const [, number] of records.matchAll(/^topic (\d+)/gm)) released.add(Number(number));
+    const earlier = new Set(merges(previous).map(mergedBranch));
+    pullRequests.forEach((pr) => earlier.has(pr.headRefName) && released.add(pr.number));
+  }
+  const topics = releaseTopics(
+    merges(previous ? `${previous}..HEAD` : "HEAD"),
+    pullRequests,
+    released
+  );
+  writeFileSync(topicsFile, topics.map((pr) => `topic ${pr.number}\n`).join(""));
+  process.stdout.write(
+    releaseNotesBody({
+      forkNotes: topics.map((pr) => releaseNote(pr.title, pr.body)),
+      upstreamSubjects: readFileSync(upstreamFile, "utf8").split("\n"),
+      upstreamMerged: upstreamMerged === "1"
+    })
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...args] = process.argv.slice(2);
   if (command === "resolve") resolve({ rebase: args[0] === "--rebase" });
   else if (command === "next-version") console.log(nextForkVersion(args[0], args[1]));
   else if (command === "bump") bump(args[0]);
-  else if (command === "release-note") {
-    const note = releaseNote(args[0], readFileSync(0, "utf8"));
-    if (Object.keys(note.translations).length) {
-      appendFileSync(args[1], `${JSON.stringify(note)}\n`);
-    }
-    console.log(note.line);
-  } else if (command === "release-note-translations") {
-    const entries = existsSync(args[0])
-      ? readFileSync(args[0], "utf8")
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => JSON.parse(line))
-      : [];
-    const comment = releaseNoteTranslations(entries);
-    if (comment) console.log(comment);
-  } else {
+  else if (command === "release-notes") releaseNotes(...args);
+  else {
     console.error(
-      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version> | release-note <title> <file> | release-note-translations <file>"
+      "usage: sync.mjs resolve [--rebase] | next-version <fork> <upstream> | bump <version> | release-notes <pull requests.json> <previous tag> <upstream subjects file> <1|0> <topics file>"
     );
     process.exit(2);
   }
