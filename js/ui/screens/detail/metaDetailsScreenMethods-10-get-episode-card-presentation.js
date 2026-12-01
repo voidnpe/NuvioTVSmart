@@ -101,6 +101,17 @@ export function createMetaDetailsScreenMethods10() {
           thumbs.forEach((el) => this.applyEpisodeThumb(el));
           return;
         }
+        // Details scrolls inside .series-detail-content. A margin around the
+        // document viewport does not reach past that scroller's own clip, so
+        // with the viewport as root a thumbnail only started to load once its
+        // card was on screen, in the middle of the scroll that brought it
+        // there. With the scroller as root the margin is real: the cards
+        // within one screen below load while the hero is still in view.
+        const scroller = thumbs[0].closest(".series-detail-content");
+        if (this.episodeThumbObserver && this.episodeThumbObserver.root !== scroller) {
+          this.episodeThumbObserver.disconnect();
+          this.episodeThumbObserver = null;
+        }
         if (!this.episodeThumbObserver) {
           this.episodeThumbObserver = new IntersectionObserver(
             (entries) => {
@@ -113,7 +124,7 @@ export function createMetaDetailsScreenMethods10() {
                 }
               });
             },
-            { root: null, rootMargin: "300px", threshold: 0.01 }
+            { root: scroller, rootMargin: "300px 300px 100% 300px", threshold: 0.01 }
           );
         }
         thumbs.forEach((el) => this.episodeThumbObserver.observe(el));
