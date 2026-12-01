@@ -100,10 +100,12 @@ jobs:
         id: check
         run: |
           npm ci
-          # Upstream's own package.json can fail Prettier (it has, with two
-          # keys on one line); a topic is not blamed for upstream's format.
+          # Upstream's own files can fail Prettier (package.json has, with two
+          # keys on one line); a topic is checked only on the files it differs
+          # in from main.
           npx prettier --write package.json >/dev/null
-          npm run format:check
+          git fetch --no-tags --depth=1 origin main
+          git diff --name-only --diff-filter=d FETCH_HEAD HEAD | xargs -r npx prettier --check --ignore-unknown
           npm run lint
           npm test
           npm run test:boot-guard

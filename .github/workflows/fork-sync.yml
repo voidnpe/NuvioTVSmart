@@ -77,6 +77,13 @@ jobs:
             git add package.json package-lock.json appinfo.json
             git commit --no-edit
           fi
+          # Upstream does not check its format; the fork does. Format what the
+          # merge brought in, in a commit of its own.
+          npm ci
+          git diff --name-only --diff-filter=d HEAD^1 HEAD | xargs -r npx prettier --write --ignore-unknown >/dev/null
+          if ! git diff --quiet; then
+            git commit -qam "style: format files merged from upstream"
+          fi
           echo "merged=true" >> "$GITHUB_OUTPUT"
 
       - name: Check the merge
