@@ -50,8 +50,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream https://github.com/NuvioMedia/NuvioTVSmart.git
-          git fetch upstream main
-          git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+          # A network blip (GitHub's HTTP/2 resets now and then) must not stop
+          # the sync: each fetch gets three tries.
+          for TRY in 1 2 3; do
+            git fetch upstream main && git fetch origin '+refs/heads/*:refs/remotes/origin/*' && break
+            [ "$TRY" = 3 ] && exit 1
+            sleep $((TRY * 30))
+          done
 
       # Upstream's own workflows stay in the tree but must not run on the
       # fork; GitHub can enable a disabled workflow again, so every sync
@@ -172,7 +177,27 @@ jobs:
           BODY=$(printf 'The sync of %s stopped.\n\nTopics that did not rebase:%s\n\nRun: %s\n' "$(date -u +%F)" "${FAILED_TOPICS:- none}" "$RUN_URL")
           NUMBER=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number -q '.[0].number')
           if [ -n "$NUMBER" ]; then
+            # The same stuck topics every three hours say nothing new: only a
+            # change in what is stuck gets a comment.
+            LAST=$(gh issue view "$NUMBER" --json body,comments -q '(.comments[-1].body // .body)')
+            if printf '%s' "$LAST" | grep -qxF "Topics that did not rebase:${FAILED_TOPICS:- none}" && [ -n "$FAILED_TOPICS" ]; then
+              exit 0
+            fi
             gh issue comment "$NUMBER" --body "$BODY"
           else
             gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+      # A clean sync means nothing needs a hand any more: the issue closes
+      # itself, so a passing blip never waits for someone to close it.
+      - name: Close the issue once a sync runs clean
+        if: success() && steps.topics.outputs.failed == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Upstream sync needs a hand"
+          NUMBER=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number -q '.[0].number')
+          if [ -n "$NUMBER" ]; then
+            gh issue close "$NUMBER" --comment "The sync of $(date -u +%F) ran clean. Run: $RUN_URL"
           fi
