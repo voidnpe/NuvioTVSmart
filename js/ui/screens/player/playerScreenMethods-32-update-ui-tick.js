@@ -1,5 +1,6 @@
 import { syncPlayerPlaybackBadges } from "./playerPlaybackBadges.js";
 import { syncHtmlSubtitleClearance } from "./subtitleOverlayClearance.js";
+import { buildPlayerSlowTickStateKey, shouldRunPlayerSlowTick } from "./playerUiTickCadence.js";
 import { MediaServerScrobbleService } from "../../../data/mediaserver/mediaServerScrobbleService.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
@@ -73,8 +74,20 @@ export function createPlayerScreenMethods32() {
       }
     },
     updateUiTick() {
-      this.lastUiTickAt = uiTickNow();
+      const tickNow = uiTickNow();
+      this.lastUiTickAt = tickNow;
       this.cancelPendingUiTick?.();
+      const slowTickStateKey = buildPlayerSlowTickStateKey(this);
+      const runSlowTick = shouldRunPlayerSlowTick({
+        now: tickNow,
+        lastSlowTickAt: this.lastSlowUiTickAt,
+        stateKey: slowTickStateKey,
+        lastStateKey: this.lastSlowUiTickStateKey
+      });
+      if (runSlowTick) {
+        this.lastSlowUiTickAt = tickNow;
+        this.lastSlowUiTickStateKey = slowTickStateKey;
+      }
       if (this.playerRouteActive) MediaServerScrobbleService.update(this.buildScrobbleContext());
       if (this.isExternalFrameMode()) {
         return;
@@ -83,6 +96,7 @@ export function createPlayerScreenMethods32() {
       this.syncChaptersPanelHighlight?.();
       this.syncStartupGateAndParentalGuide?.();
       if (
+        runSlowTick &&
         (PlayerSettingsStore.get().skipIntroEnabled || PlayerSettingsStore.get().chaptersEnabled === true) &&
         !this.chapterSkipIntervalsLoaded &&
         !this.chaptersFetchInFlight &&
@@ -93,7 +107,9 @@ export function createPlayerScreenMethods32() {
         this.chapterSkipIntervalsRetryAt = Date.now() + 5000;
         void this.refreshChapterSkipIntervals?.();
       }
-      syncPlayerPlaybackBadges(this, PlayerController, renderPlayerImageBadgeChip, getTrackLanguageLabel);
+      if (runSlowTick) {
+        syncPlayerPlaybackBadges(this, PlayerController, renderPlayerImageBadgeChip, getTrackLanguageLabel);
+      }
       const isLivePlayback = this.isLivePlayback();
       const watchedMs = this.liveWatchClock.update(
         isLivePlayback,
@@ -102,15 +118,19 @@ export function createPlayerScreenMethods32() {
       this.uiRefs?.progressShell?.classList.toggle("hidden", isLivePlayback);
       if (isLivePlayback && this.seekPreviewSeconds != null) this.cancelSeekPreview();
       if (isLivePlayback && this.controlFocusZone === "progress") this.focusFirstControl();
-      this.ensureNextEpisodeStreamsPrefetch();
-      this.shouldShowNextEpisodeCard();
-      void this.refreshLoadingOverlayProgress();
+      if (runSlowTick) {
+        this.ensureNextEpisodeStreamsPrefetch();
+        this.shouldShowNextEpisodeCard();
+        void this.refreshLoadingOverlayProgress();
+      }
       const current = this.getPlaybackCurrentSeconds();
       this.updateActiveSkipInterval(current);
       this.updateSkipIntroCountdown(Date.now());
       const displayCurrent = this.getPlaybackDisplayCurrentSeconds();
       const duration = this.getPlaybackDisplayDurationSeconds();
-      this.evaluatePostPlayRecommendation();
+      if (runSlowTick) {
+        this.evaluatePostPlayRecommendation();
+      }
       const uiRefs = this.uiRefs || {};
       const uiState = this.lastUiTickState || (this.lastUiTickState = {});
       this.renderBufferedProgress();
@@ -119,7 +139,9 @@ export function createPlayerScreenMethods32() {
       this.renderSkipIntroButton();
       this.syncPlayerOverlayLayoutState();
       this.renderBitmapSubtitleAtCurrentTime();
-      this.maybeAutoplayNextEpisode();
+      if (runSlowTick) {
+        this.maybeAutoplayNextEpisode();
+      }
 
       const clock = uiRefs.clock;
       if (clock) {
@@ -164,7 +186,9 @@ export function createPlayerScreenMethods32() {
       this.renderControlsText();
 
       this.syncPauseOverlayState();
-      this.renderNextEpisodeCard();
+      if (runSlowTick) {
+        this.renderNextEpisodeCard();
+      }
       syncHtmlSubtitleClearance(this);
 
       if (this.seekOverlayVisible && this.seekPreviewSeconds == null) {
