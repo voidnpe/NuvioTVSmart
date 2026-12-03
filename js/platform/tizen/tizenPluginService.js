@@ -625,7 +625,7 @@ export const TizenPluginService = {
     return requestJson(`${started.baseUrl}/diagnostics`, {}, PROBE_TIMEOUT_MS);
   },
 
-  async request(method, payload = {}, { timeoutMs = 30000, signal } = {}) {
+  async request(method, payload = {}, { timeoutMs = 30000, signal, headers = null } = {}) {
     const started = await this.ensureStarted();
     if (started.status !== "success")
       throw new Error(started.detail || "Tizen plugin service unavailable");
@@ -641,15 +641,20 @@ export const TizenPluginService = {
         `${baseUrl}/${method}`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { ...headers, "Content-Type": "application/json" },
           body: JSON.stringify(payload),
           cache: "no-store"
         },
         timeoutMs,
         signal
       );
-      if (!response.ok || result.returnValue === false)
-        throw new Error(result.errorText || `Tizen plugin service HTTP ${response.status}`);
+      if (!response.ok || result.returnValue === false) {
+        // Callers such as the self-update read the route's own errorCode.
+        throw Object.assign(
+          new Error(result.errorText || `Tizen plugin service HTTP ${response.status}`),
+          { status: response.status, result }
+        );
+      }
       diagnostic("service request success", {
         ...requestDetails,
         httpStatus: response.status,

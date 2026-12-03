@@ -168,6 +168,11 @@ function createUrl(value, base) {
 // or redirect brought the request there. Public hosts never see it, so
 // providers cannot single out Nuvio's plugins by it.
 var PLUGIN_FETCH_HEADER = "X-Nuvio-Plugin-Fetch";
+// /app-update answers only requests that carry the secret the Tizen Plugin
+// Service makes at each start (tizen/plugin-service.js) and only Nuvio's
+// page can read. The Origin does not tell Nuvio apart: sandboxed frames
+// send null and every packaged web app file://.
+var APP_UPDATE_TOKEN_HEADER = "X-Nuvio-Service-Token";
 // Nuvio's own local services: the streaming server and its webOS fallback
 // ports (2710-2714, 3710-3714), the Plugin Service (2711), the subtitle and
 // audio service (2715) and the webOS Plugin Service (2721). Plugins must not
@@ -175,6 +180,8 @@ var PLUGIN_FETCH_HEADER = "X-Nuvio-Plugin-Fetch";
 var LOCAL_SERVICE_PORTS = [2710, 2711, 2712, 2713, 2714, 2715, 2721, 3710, 3711, 3712, 3713, 3714];
 var MAX_REQUEST_BYTES = 1024 * 1024;
 var MAX_SERVICE_REQUEST_BYTES = Math.ceil(MAX_REQUEST_BYTES / 3) * 4 + 64 * 1024;
+// /app-update carries the app's saved data across a one-time reinstall.
+var APP_UPDATE_MAX_REQUEST_BYTES = 9 * 1024 * 1024;
 var DEFAULT_RESPONSE_BYTES = 1024 * 1024;
 // Keep the service envelope consistent with the modern app policy. Plugin
 // fetches still request the Android 1 MiB cap; this upper bound is for
@@ -1196,6 +1203,16 @@ function memoryUsage() {
   return {};
 }
 
+// Compares in a time that does not depend on where the texts differ
+// (Node 4 has no crypto.timingSafeEqual). An empty secret never matches.
+function sameSecret(expected, given) {
+  var a = String(expected || "");
+  var b = String(given || "");
+  var difference = a.length ^ b.length;
+  for (var i = 0; i < a.length; i += 1) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return a.length > 0 && difference === 0;
+}
+
 function createPluginHttpServer(options) {
   var serverOptions = options || {};
   var port = serverOptions.port === undefined ? 2711 : serverOptions.port;
@@ -1421,15 +1438,16 @@ function createPluginHttpServer(options) {
     }
   }
 
-  function readBody(request, callback) {
+  function readBody(request, callback, maxBytes) {
+    var limit = maxBytes || MAX_SERVICE_REQUEST_BYTES;
     var chunks = [];
     var length = 0;
     request.on("data", function (chunk) {
       length += chunk.length;
-      if (length <= MAX_SERVICE_REQUEST_BYTES) chunks.push(chunk);
+      if (length <= limit) chunks.push(chunk);
     });
     request.on("end", function () {
-      if (length > MAX_SERVICE_REQUEST_BYTES) {
+      if (length > limit) {
         callback(new Error("Plugin service request is too large"));
         return;
       }
@@ -1458,9 +1476,52 @@ function createPluginHttpServer(options) {
     if (request.method === "OPTIONS") {
       response.writeHead(204, {
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "Content-Type"
+        "Access-Control-Allow-Headers": "Content-Type, " + APP_UPDATE_TOKEN_HEADER
       });
       response.end();
+      return;
+    }
+    if (request.url === "/app-update" && request.method === "POST") {
+      // Pages on the web reach 127.0.0.1 from the TV browser too. Nuvio's own
+      // page is told apart by the secret, not by its origin.
+      if (/^https?:/i.test(String(request.headers.origin || ""))) {
+        send(response, 403, { returnValue: false, errorText: "App update accepts Nuvio only" });
+        return;
+      }
+      var appUpdateToken =
+        typeof serverOptions.appUpdateToken === "function" ? serverOptions.appUpdateToken() : null;
+      if (!sameSecret(appUpdateToken, request.headers[APP_UPDATE_TOKEN_HEADER.toLowerCase()])) {
+        send(response, 401, {
+          returnValue: false,
+          errorCode: "TOKEN_REJECTED",
+          errorText: "App update needs the service's secret"
+        });
+        return;
+      }
+      if (!/^application\/json\b/i.test(String(request.headers["content-type"] || ""))) {
+        send(response, 415, { returnValue: false, errorText: "App update takes JSON" });
+        return;
+      }
+      readBody(
+        request,
+        function (bodyError, payload) {
+          if (bodyError) {
+            send(response, 400, { returnValue: false, errorText: bodyError.message });
+            return;
+          }
+          var appUpdate;
+          try {
+            appUpdate = require("./tizen/app-update/app-update.cjs");
+          } catch (_) {
+            send(response, 503, { returnValue: false, errorText: "App update is not packaged" });
+            return;
+          }
+          appUpdate.handleAppUpdate(payload, function (status, body) {
+            send(response, status, body);
+          });
+        },
+        APP_UPDATE_MAX_REQUEST_BYTES
+      );
       return;
     }
     if (request.url === "/poster-config" && request.method === "POST") {
@@ -1622,5 +1683,6 @@ function createPluginHttpServer(options) {
 module.exports = {
   createPluginHttpServer: createPluginHttpServer,
   PLUGIN_FETCH_HEADER: PLUGIN_FETCH_HEADER,
-  isNonPublicAddress: isNonPublicAddress
+  isNonPublicAddress: isNonPublicAddress,
+  legacyTrustedCa: legacyTrustedCa
 };
