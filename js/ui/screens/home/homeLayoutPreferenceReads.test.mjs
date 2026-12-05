@@ -22,6 +22,9 @@ function cardStubs(onRead) {
     customPosterEnabledScreens: ["home", "continue_watching"]
   };
   return {
+    preferredTmdbCardPosterSize: () => "w500",
+    TMDB_CARD_POSTER_SIZE: "w500",
+    Platform: { isTizen: () => false, isWebOS: () => false },
     LayoutPreferences: {
       get() {
         onRead();
@@ -35,6 +38,7 @@ function cardStubs(onRead) {
     buildPosterSubtitle: () => "",
     normalizeTmdbBackdropUrl: (value) => value,
     normalizeTmdbPosterUrl: (value) => value,
+    normalizeTmdbCardBackdropUrl: (value) => value,
     isTitleItemWatched: () => false,
     renderTitleWatchedBadge: () => "",
     escapeHtml: String,

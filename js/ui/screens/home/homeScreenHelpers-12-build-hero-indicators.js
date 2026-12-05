@@ -200,7 +200,12 @@ import { normalizeCatalogItem } from "./homeScreenHelpers-08-partition-continue-
 import { normalizeContinueWatchingItem } from "./homeScreenHelpers-09-normalize-continue-watching-item.js";
 import { isSeriesTypeForContinueWatching } from "./homeScreenHelpers-06-resolve-trailer-source.js";
 import { buildLazyImageAttributes } from "./homeScreenHelpers-14-get-home-grid-column-count.js";
-import { normalizeTmdbBackdropUrl, normalizeTmdbPosterUrl } from "../../../core/tmdb/tmdbImageUrl.js";
+import {
+  normalizeTmdbCardBackdropUrl,
+  normalizeTmdbPosterUrl,
+  preferredTmdbCardPosterSize,
+  TMDB_CARD_POSTER_SIZE
+} from "../../../core/tmdb/tmdbImageUrl.js";
 
 export function buildHeroIndicators(items = [], activeItem) {
   if (!Array.isArray(items) || items.length <= 1) {
@@ -286,14 +291,25 @@ export function renderContinueWatchingCard(item, index, options = {}) {
   const originalItem = normalizeContinueWatchingItem(item);
   // Row renderers pass the preferences they already read; a lone card still
   // falls back to a fresh read so direct callers keep their behaviour.
-  const normalized = customPosterForItem(originalItem, "continue_watching", "poster", options?.posterSettings || LayoutPreferences.get());
-  const subtitle = normalized.episodeTitle || "";
-  const isNextUp = Boolean(normalized?.isNextUp);
-  const hasAired = normalized?.hasAired !== false;
   const requestedCardStyle = String(options?.cardStyle || "card")
     .trim()
     .toLowerCase();
   const cardStyle = ["card", "wide", "poster"].includes(requestedCardStyle) ? requestedCardStyle : "card";
+  // Only the poster style paints a real poster at poster-card size. The wide
+  // and landscape cards are wider (up to about 520 px), and a backdrop or still
+  // standing in for a missing poster is cropped from a 16:9 image, so those
+  // keep the full card size.
+  const hasOwnPoster = Boolean(String(item?.poster || "").trim());
+  const normalized = customPosterForItem(
+    originalItem,
+    "continue_watching",
+    "poster",
+    options?.posterSettings || LayoutPreferences.get(),
+    cardStyle === "poster" && hasOwnPoster ? preferredTmdbCardPosterSize() : TMDB_CARD_POSTER_SIZE
+  );
+  const subtitle = normalized.episodeTitle || "";
+  const isNextUp = Boolean(normalized?.isNextUp);
+  const hasAired = normalized?.hasAired !== false;
   const useEpisodeThumbnails = continueWatchingUsesEpisodeThumbnails(cardStyle, options?.useEpisodeThumbnails);
   const blurNextUp = Boolean(options?.blurNextUp && isNextUp && useEpisodeThumbnails);
   const rowKey = String(options?.rowKey || "continue_watching").trim() || "continue_watching";
@@ -330,7 +346,10 @@ export function renderContinueWatchingCard(item, index, options = {}) {
             hasAired
           }
         );
-  const normalizeCardImageUrl = cardStyle === "card" ? normalizeTmdbBackdropUrl : normalizeTmdbPosterUrl;
+  // The wide and poster styles also show episode stills and backdrops, which
+  // must not drop to a poster size: only "original" is bounded there, as before.
+  const normalizeCardImageUrl =
+    cardStyle === "card" ? normalizeTmdbCardBackdropUrl : (source) => normalizeTmdbPosterUrl(source, TMDB_CARD_POSTER_SIZE);
   const uniqueCardImageSources = uniqueNonEmptyValues(cardImageSources.map((source) => normalizeCardImageUrl(source)));
   const cardImage = uniqueCardImageSources[0] || "";
   const fallbackQueue = encodeHeroBackdropFallbacks(uniqueCardImageSources.slice(1));
@@ -354,7 +373,7 @@ export function renderContinueWatchingCard(item, index, options = {}) {
              data-item-type="${escapeAttribute(normalized.type || "movie")}"
              data-item-title="${escapeAttribute(normalized.title || "Untitled")}">
       <div class="home-continue-media">
-        ${cardImage ? `<img class="home-continue-bg"${posterFallbackAttributes({ rawPosterUrl: originalCardImages[0] })} ${continueImageAttrs}${fallbackQueue ? ` data-fallback-srcs="${escapeAttribute(fallbackQueue)}"` : ""} alt="" aria-hidden="true" decoding="async" onerror="${buildImageFallbackErrorHandler()}" />` : ""}
+        ${cardImage ? `<img class="home-continue-bg"${posterFallbackAttributes({ rawPosterUrl: originalCardImages[0], rawLandscapePosterUrl: originalCardImages[0] }, cardStyle === "card")} ${continueImageAttrs}${fallbackQueue ? ` data-fallback-srcs="${escapeAttribute(fallbackQueue)}"` : ""} alt="" aria-hidden="true" decoding="async" onerror="${buildImageFallbackErrorHandler()}" />` : ""}
         <span class="home-continue-badge">${escapeHtml(normalized.progressStatus || t("home.continueStatusContinue", {}, "Continue"))}</span>
         <div class="home-continue-copy">
           ${normalized.episodeCode ? `<div class="home-continue-kicker">${escapeHtml(normalized.episodeCode)}</div>` : ""}
