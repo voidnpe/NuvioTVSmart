@@ -309,9 +309,19 @@ export function formatEpisodeCardDate(value = "") {
   if (Number.isNaN(parsed.getTime())) {
     return "";
   }
-  return parsed.toLocaleDateString(I18n.getLocale(), {
-    month: "long",
-    day: "numeric",
-    year: "numeric"
-  });
+  return episodeCardDateFormat(I18n.getLocale()).format(parsed);
+}
+
+// toLocaleDateString(locale, options) builds a new Intl.DateTimeFormat for
+// every call (ECMA-402 defines it as formatting through one); a season's cards
+// share the locale and the options, so they share the formatter.
+let episodeCardDateFormatter = null;
+function episodeCardDateFormat(locale) {
+  if (!episodeCardDateFormatter || episodeCardDateFormatter.locale !== locale) {
+    episodeCardDateFormatter = {
+      locale,
+      format: new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", year: "numeric" }).format
+    };
+  }
+  return episodeCardDateFormatter;
 }
