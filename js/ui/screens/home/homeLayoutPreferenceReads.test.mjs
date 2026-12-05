@@ -29,6 +29,7 @@ function cardStubs(onRead) {
       }
     },
     Router: { getCurrent: () => "home" },
+    Platform: { isTizen: () => false, isWebOS: () => false },
     isCollectionFolderItem: () => false,
     normalizeCatalogItem: (item) => item,
     firstNonEmpty: (...values) => values.find(Boolean) || "",
@@ -279,4 +280,66 @@ test("a continue watching section reads layout preferences once for all cards", 
     true
   );
   assert.equal(reads, 0, "a loading-only section never reads preferences");
+});
+
+test("a hero preload reuses the screen's layout preferences", async () => {
+  let reads = 0;
+  const preloaded = [];
+  const context = vm.createContext({
+    LayoutPreferences: {
+      get() {
+        reads++;
+        return {};
+      }
+    },
+    I18n: { t: (key, params, { fallback } = {}) => fallback || key },
+    isCollectionFolderItem: () => false,
+    normalizeCatalogItem: (item) => item,
+    normalizeContinueWatchingItem: (item) => item,
+    firstNonEmpty: (...values) => values.find(Boolean) || "",
+    localizedGenreLabel: String,
+    formatContentTypeLabel: String,
+    formatRuntimeText: () => "",
+    extractReleaseDateText: () => "",
+    renderHeroMdbListRatings: () => "",
+    showHomeRatings: () => true,
+    continueWatchingRating: () => "",
+    resolveImdbRating: () => "",
+    buildHeroBackdropSources: (item) => [item.background],
+    buildHeroDisplayModel: () => ({}),
+    preloadHeroBackdrop: (url) => preloaded.push(url),
+    preloadHeroLogo: (url) => preloaded.push(url)
+  });
+  const presentation = await readFile(
+    here("./homeScreenHelpers-11-build-hero-display-model.js"),
+    "utf8"
+  );
+  const helpers = await readFile(
+    here("./homeScreenHelpers-02-extract-release-date-text.js"),
+    "utf8"
+  );
+  vm.runInContext(
+    [
+      slice(
+        presentation,
+        "export function buildModernHeroPresentation",
+        "export function renderModernHeroMetaGroup"
+      ),
+      slice(helpers, "export function preloadHeroAssets", "export function prepareHeroImageEnter")
+    ].join("\n"),
+    context
+  );
+  const hero = { id: "tt1", type: "movie", background: "backdrop.jpg", logo: "logo.png" };
+  await context.preloadHeroAssets(hero, "modern", { homeImdbRatingsVisibility: "show" });
+  assert.equal(reads, 0, "the screen's preferences are used as they are");
+  assert.deepEqual(preloaded, ["backdrop.jpg", "logo.png"]);
+
+  const methods = await readFile(
+    here("./homeScreenMethods-10-schedule-modern-hero-update.js"),
+    "utf8"
+  );
+  const calls = (methods.match(/preloadHeroAssets\([^)]*\)/g) || []).filter(
+    (call) => !call.includes("this.layoutPrefs")
+  );
+  assert.deepEqual(calls, [], "every modern hero preload passes this.layoutPrefs");
 });
