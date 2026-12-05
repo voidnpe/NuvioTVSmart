@@ -72,9 +72,9 @@ export function createStreamScreenMethods01() {
       this.streamVirtualPendingAnchor = null;
     },
     shouldUseStreamVirtualization(streams = []) {
-      // Keep ordinary-sized Tizen lists on the stable eager path. The Android
-      // LazyColumn equivalent is still used for genuinely long lists, where a
-      // full DOM would make every D-pad layout pass scale with result count.
+      // The Android LazyColumn equivalent: only lists of a dozen cards or
+      // fewer stay on the eager path, where a full DOM would otherwise make
+      // every write and D-pad layout pass scale with result count.
       return Array.isArray(streams) && streams.length > STREAM_VIRTUALIZATION_THRESHOLD;
     },
     getStreamVirtualKeys(streams = []) {
