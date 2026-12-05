@@ -243,7 +243,24 @@ export function streamDebridIdentity(item = {}) {
   ].join("::");
 }
 
+// A list of thousands of streams is keyed again for every arriving source
+// (merge) and every render (virtual rows). Stream items are replaced, never
+// changed in place, so the key of an item is computed once.
+const streamMergeKeys = new WeakMap();
+
 export function streamMergeKey(item = {}) {
+  if (!item || typeof item !== "object") {
+    return computeStreamMergeKey(item);
+  }
+  let key = streamMergeKeys.get(item);
+  if (key === undefined) {
+    key = computeStreamMergeKey(item);
+    streamMergeKeys.set(item, key);
+  }
+  return key;
+}
+
+function computeStreamMergeKey(item = {}) {
   const debridIdentity = streamDebridIdentity(item);
   if (debridIdentity) {
     return `debrid::${debridIdentity}`;
