@@ -47,6 +47,9 @@ export function createHomeScreenMethods30() {
       this.continueWatchingMenu = null;
       this.posterHoldMenu = null;
       this.posterListPicker = null;
+      // Home stays mounted, hidden, behind the next screen: a queued burst
+      // must not move focus there.
+      this.dropQueuedHomeFocus?.();
       this.persistCurrentFocusState();
       this.homeLoadToken = (this.homeLoadToken || 0) + 1;
       this.cancelInitialHomeLoadTimeout();
