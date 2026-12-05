@@ -3298,6 +3298,8 @@
     <string name="library_sort_released_asc">Släppt</string>
     <string name="stream_resume_from_time">Fortsätt från %1$s</string>
     <string name="stream_resume_from_percent">Fortsätt från %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s har ingen matchande ström</string>
+    <string name="stream_binge_group_missing_unnamed">Källan du använde senast har ingen matchande ström</string>
     <string name="settings_player_badges_title">Märken i spelaren</string>
     <string name="settings_player_badges_description">Visa markeringar för den video som spelas upp och det valda ljudspåret.</string>
     <string name="settings_player_badges_pack_title">Paket med spelarmarkeringar</string>

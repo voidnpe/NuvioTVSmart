@@ -3300,6 +3300,8 @@
     <string name="library_sort_released_asc">Udgivet</string>
     <string name="stream_resume_from_time">Fortsæt fra %1$s</string>
     <string name="stream_resume_from_percent">Fortsæt fra %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s har ingen matchende stream</string>
+    <string name="stream_binge_group_missing_unnamed">Den kilde, du brugte sidst, har ingen matchende stream</string>
     <string name="settings_player_badges_title">Badges i afspilleren</string>
     <string name="settings_player_badges_description">Vis mærker for den video, der afspilles, og det valgte lydspor.</string>
     <string name="settings_player_badges_pack_title">Badge-pakke til afspilleren</string>

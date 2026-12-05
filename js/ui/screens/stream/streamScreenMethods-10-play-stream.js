@@ -186,6 +186,11 @@ export function createStreamScreenMethods10() {
           return;
         }
       }
+      // Likewise once the list shows that the remembered source had nothing:
+      // after a key press nothing starts by itself while the user browses.
+      if (this.bingeGroupMissingShown) {
+        this.autoPlayAttempted = true;
+      }
 
       if (isBackEvent(event)) {
         event?.preventDefault?.();

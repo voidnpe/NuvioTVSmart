@@ -3385,6 +3385,8 @@
     <string name="library_sort_released_asc">Lansat ↑</string>
     <string name="stream_resume_from_time">Continuare de la %1$s</string>
     <string name="stream_resume_from_percent">Reia de la %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s nu are niciun stream potrivit</string>
+    <string name="stream_binge_group_missing_unnamed">Sursa folosită ultima dată nu are niciun stream potrivit</string>
     <string name="settings_player_badges_title">Insigne în player</string>
     <string name="settings_player_badges_description">Afișează etichete pentru videoclipul redat și pista audio selectată.</string>
     <string name="settings_player_badges_pack_title">Pachet de insigne pentru player</string>

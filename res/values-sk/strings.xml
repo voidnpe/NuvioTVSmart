@@ -3329,6 +3329,8 @@
     <string name="library_servers_empty_title">Nie sú vybrané žiadne knižnice</string>
     <string name="library_servers_empty_message">Vyberte knižnice, ktoré sa majú zobrazovať, v Nastaveniach v sekcii Obsah a objavovanie -&gt; Médiálne servery.</string>
     <string name="stream_resume_from_percent">Pokračovať od %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s nemá žiadny zodpovedajúci stream</string>
+    <string name="stream_binge_group_missing_unnamed">Zdroj, ktorý ste použili naposledy, nemá žiadny zodpovedajúci stream</string>
     <string name="settings_player_badges_title">Odznaky v prehrávači</string>
     <string name="settings_player_badges_description">Zobraziť označenia pre prehrávané video a vybranú zvukovú stopu.</string>
     <string name="settings_player_badges_pack_title">Sada ikon pre prehrávač</string>

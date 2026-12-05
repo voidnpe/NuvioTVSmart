@@ -1,4 +1,4 @@
-import { expectedEpisodeFilename } from "../../../core/streams/filenameEpisodeMatcher.js";
+import { chooseStreamToAutoPlay, rememberedBingeGroup, rememberedSourceAnswered } from "../../../core/streams/bingeGroupReuse.js";
 import { StreamLinkCacheStore, activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
 import { cachedStreamLinkCandidate } from "../../../core/streams/streamLinkReuse.js";
 /* eslint-disable no-unused-vars */
@@ -13,8 +13,6 @@ export function createStreamScreenMethods05() {
     addonRepository,
     PlayerSettingsStore,
     StreamPreferencesStore,
-    selectAutoPlayStream,
-    isAutoPlayEffectivelyEnabled,
     buildStreamResumeIdentity,
     t,
     clamp,
@@ -117,55 +115,69 @@ export function createStreamScreenMethods05() {
       if (this.autoResumeUiActive || this.autoPlayAttempted || this.autoPlayCountdown) {
         return;
       }
-      // Resume already navigated away, or there is nothing to play.
-      if (Router.getCurrent() !== "stream" || !this.streams.length) {
+      // Resume already navigated away, or the user asked to pick the source.
+      if (Router.getCurrent() !== "stream" || this.params?.manualSelection) {
         return;
       }
-      const settings = PlayerSettingsStore.get();
-      if (this.params?.manualSelection) {
-        return;
-      }
-      const savedPreference =
-        settings.streamAutoPlayPreferBingeGroupForNextEpisode && settings.streamAutoPlayReuseBingeGroup
-          ? StreamPreferencesStore.getLatestForContent(this.params?.itemId)
-          : null;
-      const preferredBingeGroup = String(savedPreference?.bingeGroup || "").trim();
-      // Android may reuse a remembered group before the search timeout, including
-      // MANUAL mode. An explicit manualSelection route above always wins.
-      const autoPlayMode = String(settings.streamAutoPlayMode || "MANUAL").toUpperCase();
-      if ((autoPlayMode === "MANUAL" && !preferredBingeGroup) || !isAutoPlayEffectivelyEnabled(settings)) return;
-      if (!allLoaded && !this.autoPlaySelectionReady && !preferredBingeGroup) return;
       const installedAddonNames = new Set(
         (addonRepository.getCachedInstalledAddons() || [])
           .map((addon) => String(addon?.displayName || addon?.name || "").trim())
           .filter(Boolean)
       );
-      const selected = selectAutoPlayStream(
+      const settings = PlayerSettingsStore.get();
+      const saved = StreamPreferencesStore.getLatestForContent(this.params?.itemId);
+      const settled = allLoaded || this.autoPlaySelectionReady;
+      const group = rememberedBingeGroup(settings, saved);
+      // The remembered source has answered, every source has, or the wait for
+      // it is over: from here the normal rules may pick and the list may show.
+      // An entry that does not say where it came from waits as on Android, for
+      // the search to settle.
+      const answered = rememberedSourceAnswered(saved, this.settledSources, this.sourceChips);
+      const groupSettled = !group || allLoaded || this.rememberedSourceWaitOver || (answered ?? settled);
+      const selected = chooseStreamToAutoPlay(
         this.getFilteredStreams().filter((stream) => !stream.partyShared),
         {
-          mode: settings.streamAutoPlayMode,
-          source: settings.streamAutoPlaySource,
-          regexPattern: settings.streamAutoPlayRegex,
+          settings,
+          saved,
+          season: this.params?.season,
+          episode: this.params?.episode,
           installedAddonNames,
-          selectedAddons: settings.streamAutoPlaySelectedAddons,
-          selectedPlugins: settings.streamAutoPlaySelectedPlugins,
-          preferredBingeGroup,
-          preferredFilename: expectedEpisodeFilename(savedPreference?.filename, this.params?.season, this.params?.episode ?? 0),
-          preferredInfoHash: savedPreference?.infoHash,
-          preferBingeGroupInSelection: Boolean(preferredBingeGroup)
+          settled,
+          groupSettled,
+          listShown: !this.bingeGroupReuseUiActive
         }
       );
-      if (!selected?.id) {
-        if (allLoaded) {
-          this.autoPlayAttempted = true;
-        }
+      if (selected?.id) {
+        this.autoPlayAttempted = true;
+        this.cancelAutoPlaySelectionWait();
+        void this.playStream(selected.id, { autoSelected: true });
         return;
       }
-      this.autoPlayAttempted = true;
-      this.cancelAutoPlaySelectionWait();
-      void this.playStream(selected.id, { autoSelected: true });
+      if (allLoaded) {
+        this.autoPlayAttempted = true;
+      }
+      // The remembered source had nothing for this episode and the normal rules
+      // picked nothing yet: show the list, saying why it did not continue from
+      // there (by name when the entry kept it). The normal rules may still pick
+      // once the search settles; with an unlimited auto-play timeout that is
+      // only when every source answered, too long to keep the overlay. A list
+      // already on screen (a watch party's shared link) gets no line.
+      if (group && groupSettled && this.bingeGroupReuseUiActive) {
+        this.bingeGroupMissingShown = true;
+        this.cancelRememberedSourceWait();
+        this.bingeGroupReuseUiActive = false;
+        this.bingeGroupMissingSource = String(saved?.addonName || "").trim();
+        this.requestRender({ delayMs: 0 });
+      }
+    },
+    cancelRememberedSourceWait() {
+      if (this.rememberedSourceWaitTimer) {
+        clearTimeout(this.rememberedSourceWaitTimer);
+        this.rememberedSourceWaitTimer = null;
+      }
     },
     cancelAutoPlaySelectionWait() {
+      this.cancelRememberedSourceWait();
       if (this.autoPlaySelectionWaitTimer) {
         clearTimeout(this.autoPlaySelectionWaitTimer);
         this.autoPlaySelectionWaitTimer = null;
@@ -230,7 +242,7 @@ export function createStreamScreenMethods05() {
           </div>`;
     },
     renderContinueWatchingResumeOverlay() {
-      if (!this.autoResumeUiActive) {
+      if (!this.autoResumeUiActive && !this.bingeGroupReuseUiActive) {
         return "";
       }
       const title = String(this.params?.episodeTitle || this.params?.itemTitle || this.params?.playerTitle || "").trim();

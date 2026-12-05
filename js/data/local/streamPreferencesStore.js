@@ -98,6 +98,7 @@ export const StreamPreferencesStore = {
       streamId: sid,
       cachedAtMs: Date.now(),
       bingeGroup: String(metadata?.bingeGroup || "").trim() || null,
+      addonName: String(metadata?.addonName || "").trim() || null,
       resumeIdentity: String(metadata?.resumeIdentity || "").trim() || null
     });
     if (entries.length > MAX_ENTRIES) {
