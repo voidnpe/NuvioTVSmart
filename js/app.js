@@ -30,12 +30,17 @@ import { runAfterFirstHomePaint } from "./runtime/startupScheduler.js";
 import { Platform } from "./platform/index.js";
 import { TizenCapabilities } from "./platform/tizen/tizenCapabilities.js";
 import { PluginServiceClient } from "./platform/pluginServiceClient.js";
-import { getTvRuntimePerformanceProfile } from "./platform/tvRuntimePerformance.js";
+import {
+  getTvRuntimePerformanceProfile,
+  setSessionTvTier
+} from "./platform/tvRuntimePerformance.js";
 import {
   createFramePaceMonitor,
   readMeasuredTvVerdict,
   readStoredTvVerdict,
   storeMeasuredTvTier,
+  clearMeasuredTvTier,
+  readForcedTvTier,
   TV_FRAME_PACE_POLICY
 } from "./platform/tvAdaptiveTier.js";
 import { LocalStore } from "./core/storage/localStore.js";
@@ -312,18 +317,25 @@ function applyPerformanceMode() {
   );
 }
 
-// A TV on the full profile is watched after every key press; one that cannot
-// hold its frame rate is moved to the constrained profile from the next launch
-// of this build on.
+// Every TV of a modern generation is watched after Home key presses, at the
+// cost of one 350 ms frame count per key. A TV that falls behind for two
+// windows of twelve keys loses the effect set; once the same windows, measured
+// without it, stay calm it gets it back. Each fall back in a session doubles
+// the calm stretch needed before the next try, so a TV that cannot hold the
+// effects does not flip between the two. Launches start from the stored
+// measurement (tvAdaptiveTier.js), which a steady session clears.
+// The frame count makes every frame after a key a main-thread frame, so a TV
+// that starts on the full profile and holds it gets a "full" verdict for this
+// build and is not watched again; so does one whose probes ran out.
 function watchTvFramePace() {
   const profile = getTvRuntimePerformanceProfile();
-  if (!profile.isTvRuntime || profile.isPerformanceConstrained) {
+  if (!profile.isTvRuntime || profile.isLegacyTvRuntime || readForcedTvTier() === "constrained") {
     return;
   }
-  // Watching costs a requestAnimationFrame loop after each key, which makes
-  // every frame a main-thread frame: once this build has a verdict on this TV
-  // it is not watched again.
-  if (readMeasuredTvVerdict(APP_VERSION)) {
+  // Watching costs a requestAnimationFrame loop after each key: a TV on the
+  // full profile that this build already measured fast is left alone. A slow
+  // verdict keeps the watch, which is what gives the TV its effects back.
+  if (!profile.isPerformanceConstrained && readMeasuredTvVerdict(APP_VERSION) === "full") {
     return;
   }
   const FAST_BURST_KEY_GAP_MS = 380;
@@ -347,19 +359,16 @@ function watchTvFramePace() {
     slowLostMs: isModernTizen ? 90 : TV_FRAME_PACE_POLICY.slowLostMs,
     consecutiveSlowWindows: 2
   };
-  const monitor = createFramePaceMonitor({
-    shouldSample: shouldSampleFramePace,
-    policy: pacePolicy,
-    onSlow: (lostMs) => {
-      detachListener();
-      // The verdict applies from the next launch of this build. Switching now
-      // would change scrolling, layers and the hero under the user's hands in
-      // the middle of a session.
-      storeMeasuredTvTier({ tier: "constrained", appVersion: APP_VERSION, lostMs });
-      console.warn(
-        `TV measured slow (${Math.round(lostMs)} ms lost per key): constrained profile from the next launch`
-      );
-    },
+  let monitor = null;
+  let demotions = 0;
+  let storedSlowSession = false;
+  const setTier = (tier) => {
+    setSessionTvTier(tier);
+    applyPerformanceMode();
+  };
+  // How the first watch of a launch on the full profile ends when the TV does
+  // not fall behind. Either way the listener goes: no more frame loops.
+  const boundedVerdicts = {
     onFast: (lostMs) => {
       detachListener();
       storeMeasuredTvTier({ tier: "full", appVersion: APP_VERSION, lostMs });
@@ -378,9 +387,50 @@ function watchTvFramePace() {
         });
       }
     }
-  });
-  // Readable from the remote inspector when a set's tier is in question.
-  globalThis.__NUVIO_FRAME_PACE__ = monitor;
+  };
+  const watchFull = (warmupMs, bounded = false) => {
+    monitor = createFramePaceMonitor({
+      shouldSample: shouldSampleFramePace,
+      policy: { ...pacePolicy, warmupMs },
+      onSlow: (lostMs) => {
+        demotions += 1;
+        if (!storedSlowSession) {
+          storedSlowSession = true;
+          storeMeasuredTvTier({ tier: "constrained", appVersion: APP_VERSION, lostMs });
+        }
+        setTier("constrained");
+        console.warn(`TV moved to the constrained profile (${Math.round(lostMs)} ms lost per key)`);
+        watchRecovery();
+      },
+      ...(bounded ? boundedVerdicts : { onSteady: () => clearMeasuredTvTier() })
+    });
+    // Readable from the remote inspector when a set's tier is in question.
+    globalThis.__NUVIO_FRAME_PACE__ = monitor;
+  };
+  const watchRecovery = () => {
+    const recovery = createFramePaceMonitor({
+      shouldSample: shouldSampleFramePace,
+      policy: {
+        ...pacePolicy,
+        slowLostMs: Infinity,
+        steadyLostMs: TV_FRAME_PACE_POLICY.recoverLostMs,
+        steadyWindows: Math.min(8, 2 * 2 ** Math.max(0, demotions - 1))
+      },
+      onSteady: () => {
+        recovery.stop();
+        setTier("full");
+        console.warn("TV moved back to the full profile");
+        watchFull(0);
+      }
+    });
+    monitor = recovery;
+    globalThis.__NUVIO_FRAME_PACE__ = monitor;
+  };
+  if (profile.isPerformanceConstrained) {
+    watchRecovery();
+  } else {
+    watchFull(TV_FRAME_PACE_POLICY.warmupMs, true);
+  }
   onKeyDown = (event) => {
     if (!shouldSampleHomeRoute()) {
       return;

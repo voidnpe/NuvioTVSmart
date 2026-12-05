@@ -175,7 +175,10 @@ export class NuvioDialog {
 
     // Buttons
     if (this.buttons.length > 0) {
-      this._renderButtons(panel);
+      const actions = document.createElement("div");
+      this._actionsEl = actions;
+      panel.appendChild(actions);
+      this._renderButtons();
     }
 
     backdrop.appendChild(panel);
@@ -211,17 +214,10 @@ export class NuvioDialog {
     return this;
   }
 
-  _renderButtons(panel) {
-    if (!this._actionsEl) {
-      const actions = document.createElement("div");
-      actions.className = `nuvio-dialog-actions${this.actionsClassName ? ` ${this.actionsClassName}` : ""}`;
-      panel.appendChild(actions);
-      this._actionsEl = actions;
-    }
-    const actions = this._actionsEl;
-    this._buttonEls.forEach((el) => {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    });
+  _renderButtons() {
+    if (!this._actionsEl) return;
+    this._actionsEl.className = `nuvio-dialog-actions${this.actionsClassName ? ` ${this.actionsClassName}` : ""}`;
+    this._actionsEl.textContent = "";
     this._buttonEls = [];
 
     this.buttons.forEach((btn, i) => {
@@ -248,37 +244,52 @@ export class NuvioDialog {
       });
       // Magic Remote pointer: move the highlight with the cursor.
       el.addEventListener("mouseenter", () => this._focusIndex(i));
-      actions.appendChild(el);
+      this._actionsEl.appendChild(el);
       this._buttonEls.push(el);
     });
   }
 
-  // Replaces the subtitle text of a mounted dialog in place.
-  setSubtitle(text) {
-    this.subtitle = text;
-    if (!this._panel) return;
-    if (!this._subtitleEl) {
-      const subtitleEl = document.createElement("div");
-      subtitleEl.className = "nuvio-dialog-subtitle";
-      this._panel.insertBefore(subtitleEl, this._titleEl.nextSibling);
-      this._subtitleEl = subtitleEl;
+  // Replace the actions after mount, e.g. once an optional action is known to be available.
+  // The dialog keeps its focus on one of them, so a dialog that changes state does not flash.
+  setButtons(buttons = [], { actionsClassName, focusIndex = 0 } = {}) {
+    this.buttons = Array.isArray(buttons) ? buttons : [];
+    if (actionsClassName !== undefined) {
+      this.actionsClassName = actionsClassName;
     }
-    this._subtitleEl.textContent = text || "";
-  }
-
-  // Replaces the buttons of a mounted dialog in place and focuses one of them,
-  // so a dialog that changes state does not flash or lose focus. An OK still
-  // held from the press that changed them does not act on the new ones.
-  setButtons(buttons, { focusIndex = 0 } = {}) {
-    this.buttons = buttons || [];
-    if (!this._panel || this._destroyed) return;
+    if (this._destroyed) return this;
+    // An OK still held from the press that changed the buttons does not act on the new ones.
     if (this._enterDown) this._enterSuppressed = true;
-    this._renderButtons(this._panel);
-    this._focusIndex(focusIndex);
+    if (this._panel && !this._actionsEl) {
+      const actions = document.createElement("div");
+      this._actionsEl = actions;
+      this._panel.appendChild(actions);
+    }
+    this._renderButtons();
+    if (this._buttonEls.length > 0) {
+      this._focusIndex(focusIndex);
+    }
+    return this;
   }
 
   setDismissible(dismissible) {
     this.dismissible = dismissible !== false;
+    return this;
+  }
+
+  setSubtitle(text) {
+    this.subtitle = text;
+    if (!this._panel) return this;
+    if (this._subtitleEl) {
+      this._subtitleEl.textContent = text;
+      return this;
+    }
+    if (!text) return this;
+    const subtitle = document.createElement("div");
+    subtitle.className = "nuvio-dialog-subtitle";
+    subtitle.textContent = text;
+    this._subtitleEl = subtitle;
+    this._panel.insertBefore(subtitle, this._titleEl?.nextSibling || null);
+    return this;
   }
 
   setButtonSelected(key, selected) {
@@ -286,6 +297,15 @@ export class NuvioDialog {
     const el = this._buttonEls.find((button) => button.dataset.key === normalizedKey);
     if (!el) return false;
     this._setButtonSelected(el, Boolean(selected));
+    return true;
+  }
+
+  setButtonLabel(key, text) {
+    const normalizedKey = String(key || "");
+    const el = this._buttonEls.find((button) => button.dataset.key === normalizedKey);
+    const label = el?.querySelector(".nuvio-dialog-button-label");
+    if (!label) return false;
+    label.textContent = text;
     return true;
   }
 

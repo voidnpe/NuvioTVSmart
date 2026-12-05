@@ -10,13 +10,21 @@ const source = (await readFile(new URL("./nuvioDialog.js", import.meta.url), "ut
 function fakeEl() {
   const listeners = {};
   const classes = new Set();
+  let text = "";
   const el = {
     dataset: {},
     style: {},
     children: [],
     listeners,
     parentNode: null,
-    textContent: "",
+    // As in the DOM, setting the text drops the children.
+    get textContent() {
+      return text;
+    },
+    set textContent(value) {
+      text = String(value ?? "");
+      el.children.length = 0;
+    },
     classList: {
       add: (c) => classes.add(c),
       remove: (c) => classes.delete(c),

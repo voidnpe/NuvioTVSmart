@@ -11,7 +11,8 @@ import {
 
 // Watching the frame pace runs a requestAnimationFrame loop after each key,
 // which makes those frames main-thread frames. Once a build has a verdict on
-// a TV, slow or fast, the watch stops for good.
+// a TV that holds the full profile, the watch stops for good. A TV that falls
+// behind keeps being watched: that is what gives it its effects back.
 
 function drive(policy, frameMs, keys) {
   let clock = 0;
@@ -85,13 +86,28 @@ test("a stored verdict is read per build; only a slow one changes the tier", () 
   assert.equal(readMeasuredTvTier("1.5.211", storage), null);
   storeMeasuredTvTier({ tier: "constrained", appVersion: "1.5.211" }, storage);
   assert.equal(readMeasuredTvVerdict("1.5.211", storage), "constrained");
+  assert.equal(readMeasuredTvTier("1.5.211", storage), null, "one slow session is not a tier");
+  storeMeasuredTvTier({ tier: "constrained", appVersion: "1.5.211" }, storage);
   assert.equal(readMeasuredTvTier("1.5.211", storage), "constrained");
+  // A fast verdict replaces the count of slow sessions.
+  storeMeasuredTvTier({ tier: "full", appVersion: "1.5.211" }, storage);
+  storeMeasuredTvTier({ tier: "constrained", appVersion: "1.5.211" }, storage);
+  assert.equal(readMeasuredTvTier("1.5.211", storage), null);
 });
 
-test("the app does not watch a build that already has a verdict, and stores a fast one", async () => {
+test("the app does not watch a build it already measured fast, and stores a fast verdict", async () => {
   const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
   const watch = app.slice(app.indexOf("function watchTvFramePace()"));
-  assert.match(watch, /if \(readMeasuredTvVerdict\(APP_VERSION\)\) \{\s*return;/);
+  assert.match(
+    watch,
+    /if \(!profile\.isPerformanceConstrained && readMeasuredTvVerdict\(APP_VERSION\) === "full"\) \{\s*return;/
+  );
+  // Only the first watch of a launch on the full profile is bounded.
+  assert.match(watch, /watchFull\(TV_FRAME_PACE_POLICY\.warmupMs, true\)/);
+  assert.match(
+    watch,
+    /bounded \? boundedVerdicts : \{ onSteady: \(\) => clearMeasuredTvTier\(\) \}/
+  );
   assert.match(
     watch,
     /onFast: \(lostMs\) => \{\s*detachListener\(\);\s*storeMeasuredTvTier\(\{ tier: "full"/

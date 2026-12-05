@@ -1,8 +1,13 @@
 // The model year says which engine a TV has, not how fast its board is: a 2023
 // entry-level set gets the full effect set and cannot hold it. This measures
 // what the TV actually delivers after each D-pad press and, when it falls
-// behind, moves it to the constrained profile from its next launch on.
+// behind, moves it to the constrained profile. One slow session (a busy start,
+// a network hiccup) only demotes that session: the tier sticks across launches
+// once two sessions in a row were slow, and even then the TV is measured again
+// after a week. A session that holds its frame rate clears the record.
 const STORAGE_KEY = "nuvio.tvMeasuredTier";
+const CONFIRMING_SLOW_SESSIONS = 2;
+const RECHECK_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 // Test hook: "full" or "constrained" pins the tier whatever the TV reports.
 const FORCED_TIER_KEY = "nuvio.debug.forceTvTier";
 
@@ -12,11 +17,22 @@ export const TV_FRAME_PACE_POLICY = Object.freeze({
   sampleKeys: 12,
   frameMs: 16.7,
   lateFrameMs: 25,
+  // A gap this long is a discrete commit/decode stall, not the steady frame
+  // pacing this policy measures. Discard the whole window instead of billing
+  // the stall as lost animation time and demoting a TV that navigates smoothly.
+  maxFrameIntervalMs: 250,
+  // Keys are sampled one per burst, so stale samples must not chain into a slow
+  // window minutes after the navigation that produced them.
+  sampleMaxAgeMs: 30000,
   // Measured with every effect on: a 2025 OLED loses about 33 ms of each
   // window, a 2019 entry-level set 75 to 120 ms (up to a third of every
   // animation). The limit sits between the two.
   slowLostMs: 60,
   consecutiveSlowWindows: 1,
+  // A demoted TV gets its animations back once the same windows, measured
+  // without them, stay this calm: well under the slow limit, so the effects
+  // fit back in with margin instead of tipping it over again.
+  recoverLostMs: 15,
   // Startup renders and first-run network work are not the steady state.
   warmupMs: 20000
 });
@@ -34,17 +50,31 @@ export function readForcedTvTier(storage = globalThis.localStorage) {
   return value === "full" || value === "constrained" ? value : null;
 }
 
-/** "constrained" when this TV was measured slow on this app version, else null. */
-export function readMeasuredTvTier(appVersion = "", storage = globalThis.localStorage) {
+function readStoredTier(storage, appVersion) {
   try {
     const stored = JSON.parse(readStorage(storage, STORAGE_KEY) || "null");
     // A new build may be lighter: let it be measured again.
     return stored?.tier === "constrained" && stored.appVersion === String(appVersion)
-      ? "constrained"
+      ? stored
       : null;
   } catch (_error) {
     return null;
   }
+}
+
+/** "constrained" when this build was measured slow in consecutive sessions recently, else null. */
+export function readMeasuredTvTier(
+  appVersion = "",
+  storage = globalThis.localStorage,
+  nowMs = Date.now()
+) {
+  const stored = readStoredTier(storage, appVersion);
+  // Records written before sessions were counted read as one slow session.
+  const slowSessions = Number(stored?.slowSessions) || (stored ? 1 : 0);
+  return slowSessions >= CONFIRMING_SLOW_SESSIONS &&
+    nowMs - Number(stored.at || 0) < RECHECK_AFTER_MS
+    ? "constrained"
+    : null;
 }
 
 /** The stored verdict for this app version: "full", "constrained" or null. */
@@ -72,17 +102,30 @@ export function readStoredTvVerdict(storage = globalThis.localStorage) {
   }
 }
 
+// A "full" verdict replaces the record of slow sessions, as clearing it does.
 export function storeMeasuredTvTier(
   { tier, appVersion = "", lostMs = 0 },
-  storage = globalThis.localStorage
+  storage = globalThis.localStorage,
+  nowMs = Date.now()
 ) {
+  const previous = readStoredTier(storage, appVersion);
+  const slowSessions =
+    tier === "constrained" ? (Number(previous?.slowSessions) || (previous ? 1 : 0)) + 1 : 0;
   try {
     storage?.setItem?.(
       STORAGE_KEY,
-      JSON.stringify({ tier, appVersion: String(appVersion), lostMs, at: Date.now() })
+      JSON.stringify({ tier, appVersion: String(appVersion), lostMs, at: nowMs, slowSessions })
     );
   } catch (_error) {
     // Without storage the TV is simply measured again next launch.
+  }
+}
+
+export function clearMeasuredTvTier(storage = globalThis.localStorage) {
+  try {
+    storage?.removeItem?.(STORAGE_KEY);
+  } catch (_error) {
+    // Nothing stored means nothing to clear.
   }
 }
 
@@ -91,14 +134,18 @@ export function median(values) {
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
 }
 
-// onSlow(typical) when the TV falls behind; onFast(typical) after as many
-// smooth windows in a row as a slow verdict needs; onUndecided() when the probes
-// of this launch ran out without one window measured. Either way the monitor is
-// done and later keys start no frame loop.
+// onSlow(typical) when the TV falls behind; onSteady() once it has held its
+// frame rate, after which the monitor keeps watching. A caller that passes
+// onFast or onUndecided asks for a bounded watch instead:
+// onFast(typical) after as many smooth windows in a row as a slow verdict
+// needs, onUndecided() when the probes of this launch ran out without one
+// window measured. Either way that monitor is done and later keys start no
+// frame loop.
 export function createFramePaceMonitor({
   onSlow,
-  onFast,
-  onUndecided,
+  onSteady = null,
+  onFast = null,
+  onUndecided = null,
   policy = TV_FRAME_PACE_POLICY,
   now = () => globalThis.performance.now(),
   requestFrame = (callback) => globalThis.requestAnimationFrame(callback),
@@ -106,23 +153,44 @@ export function createFramePaceMonitor({
 } = {}) {
   const startedAt = now();
   const samples = [];
+  const sampleTimestamps = [];
   let sampling = false;
   let reported = false;
   let slowWindowStreak = 0;
-  let smoothWindowStreak = 0;
+  let steadyWindowStreak = 0;
+  let steadyReported = false;
+  let lastWindowAt = 0;
+  const steadyLostMs = Number(policy.steadyLostMs ?? policy.slowLostMs);
+  const noteSteadyWindow = (requiredWindows, typical) => {
+    if (typical > steadyLostMs) {
+      steadyWindowStreak = 0;
+      return;
+    }
+    steadyWindowStreak += 1;
+    if (!steadyReported && steadyWindowStreak >= Number(policy.steadyWindows || requiredWindows)) {
+      steadyReported = true;
+      onSteady?.();
+    }
+  };
   let windowsCompleted = 0;
   let lastMedianMs = 0;
   // Every probe is a frame loop of windowMs. A probe that a burst of keys
   // interrupts gives no sample: the burst's own frames would read as a slow
-  // TV. With quick keys the windows might then never fill, so after maxProbes
-  // the monitor decides on the windows it has, or reports it has none.
+  // TV. With quick keys the windows might then never fill, so a bounded watch
+  // decides after maxProbes on the windows it has, or reports it has none.
+  const bounded = typeof onFast === "function" || typeof onUndecided === "function";
   const requiredWindows = Math.max(1, Number(policy.consecutiveSlowWindows || 1));
-  const maxProbes = Number(policy.maxProbes || 2 * policy.sampleKeys * requiredWindows);
+  const maxProbes =
+    Number(policy.maxProbes) || (bounded ? 2 * policy.sampleKeys * requiredWindows : Infinity);
   const windowMedians = [];
+  let smoothWindowStreak = 0;
   let probes = 0;
 
   return {
     samples,
+    stop() {
+      reported = true;
+    },
     getStats: () => ({
       probes,
       windowsCompleted,
@@ -142,9 +210,13 @@ export function createFramePaceMonitor({
       sampling = true;
       probes += 1;
       const keyAt = now();
-      let lastFrameAt = keyAt;
+      let lastFrameAt = null;
       let lostMs = 0;
-      const giveUp = () => {
+      const maxFrameIntervalMs =
+        Number(policy.maxFrameIntervalMs) > 0 ? Number(policy.maxFrameIntervalMs) : 1000;
+      // The probe is over, with or without a sample.
+      const endProbe = () => {
+        sampling = false;
         if (probes < maxProbes || reported) return;
         reported = true;
         if (!windowMedians.length) {
@@ -157,46 +229,74 @@ export function createFramePaceMonitor({
       };
       const onFrame = () => {
         const frameAt = now();
-        const interval = frameAt - lastFrameAt;
-        lastFrameAt = frameAt;
-        if (globalThis.document?.hidden || interval > 1000) {
-          sampling = false;
-          giveUp();
+        if (globalThis.document?.hidden) {
+          endProbe();
           return;
         }
-        if (interval > policy.lateFrameMs) {
-          lostMs += interval - policy.frameMs;
+        if (lastFrameAt === null) {
+          // Anchor cadence to the first rAF so key dispatch and the initial
+          // vsync wait are not billed as lost animation time.
+          if (frameAt - keyAt > maxFrameIntervalMs) {
+            endProbe();
+            return;
+          }
+          lastFrameAt = frameAt;
+        } else {
+          const interval = frameAt - lastFrameAt;
+          lastFrameAt = frameAt;
+          if (interval > maxFrameIntervalMs) {
+            // A discrete commit/decode stall says nothing about steady pacing.
+            endProbe();
+            return;
+          }
+          if (interval > policy.lateFrameMs) {
+            lostMs += interval - policy.frameMs;
+          }
         }
         if (frameAt - keyAt < policy.windowMs) {
           requestFrame(onFrame);
           return;
         }
-        sampling = false;
         if (typeof shouldSample === "function" && !shouldSample()) {
-          giveUp();
+          endProbe();
           return;
         }
+        const sampleMaxAgeMs = Math.max(0, Number(policy.sampleMaxAgeMs || 0));
+        if (sampleMaxAgeMs > 0) {
+          while (sampleTimestamps.length && frameAt - sampleTimestamps[0] > sampleMaxAgeMs) {
+            samples.shift();
+            sampleTimestamps.shift();
+          }
+          if (lastWindowAt > 0 && frameAt - lastWindowAt > sampleMaxAgeMs) {
+            slowWindowStreak = 0;
+          }
+        }
         samples.push(lostMs);
+        sampleTimestamps.push(frameAt);
         const requiredSlowWindows = Math.max(1, Number(policy.consecutiveSlowWindows || 1));
         if (requiredSlowWindows > 1) {
           if (samples.length >= policy.sampleKeys) {
             const typical = median(samples);
             windowsCompleted += 1;
             lastMedianMs = typical;
+            lastWindowAt = frameAt;
             windowMedians.push(typical);
             samples.length = 0;
+            sampleTimestamps.length = 0;
             if (typical > policy.slowLostMs) {
+              steadyWindowStreak = 0;
+              smoothWindowStreak = 0;
               slowWindowStreak += 1;
               if (slowWindowStreak >= requiredSlowWindows) {
                 reported = true;
                 onSlow?.(typical);
               }
-              smoothWindowStreak = 0;
             } else {
               slowWindowStreak = 0;
+              noteSteadyWindow(requiredSlowWindows, typical);
               smoothWindowStreak += 1;
               // As many smooth windows in a row as a slow verdict needs.
-              if (smoothWindowStreak >= requiredSlowWindows) {
+              if (bounded && smoothWindowStreak >= requiredSlowWindows) {
                 reported = true;
                 onFast?.(typical);
               }
@@ -205,20 +305,26 @@ export function createFramePaceMonitor({
         } else {
           if (samples.length > policy.sampleKeys) {
             samples.shift();
+            sampleTimestamps.shift();
           }
           if (samples.length >= policy.sampleKeys) {
             const typical = median(samples);
             windowsCompleted += 1;
             lastMedianMs = typical;
-            reported = true;
+            lastWindowAt = frameAt;
             if (typical > policy.slowLostMs) {
+              reported = true;
               onSlow?.(typical);
             } else {
-              onFast?.(typical);
+              noteSteadyWindow(1, typical);
+              if (bounded) {
+                reported = true;
+                onFast?.(typical);
+              }
             }
           }
         }
-        giveUp();
+        endProbe();
       };
       requestFrame(onFrame);
     }
