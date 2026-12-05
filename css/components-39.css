@@ -404,6 +404,21 @@
   display: none;
 }
 
+/* Tizen rasterizes in software. These rails scroll sideways with scrollLeft;
+   as plain scrollers each step repainted every visible card of the rail
+   (about 9 tiles per key on the cast rail). With a layer of their own the
+   step is a compositor scroll, and only the cards whose focus changed are
+   redrawn. */
+.tizen-tv .series-episode-track,
+.tizen-tv .movie-cast-track,
+.tizen-tv .series-cast-track,
+.tizen-tv .detail-morelike-track,
+.tizen-tv .detail-company-track,
+.tizen-tv .detail-comments-track,
+.tizen-tv .series-season-row {
+  will-change: scroll-position;
+}
+
 .series-cast-track {
   display: flex;
   gap: 18px;
