@@ -49,6 +49,7 @@ export function createStreamScreenMethods02() {
       if (!changed) {
         return;
       }
+      this.streamVirtualHeightsVersion = Number(this.streamVirtualHeightsVersion || 0) + 1;
 
       const previousModel = this.streamVirtualModel;
       const previousScrollTop = this.getListScrollTop(list);
