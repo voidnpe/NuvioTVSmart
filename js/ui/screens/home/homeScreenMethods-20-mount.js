@@ -272,7 +272,28 @@ export function createHomeScreenMethods20() {
           this.requestBackgroundRender();
         });
     },
+    // One projection at a time. Each catalog row that arrives asks for one,
+    // and each runs over every Home item (thousands): they overlapped, about
+    // fifty per Home load. A request made while one runs is kept for a single
+    // follow-up, which reads the rows and watched items of that moment.
     async refreshWatchedTitleState({ token = this.homeLoadToken } = {}) {
+      if (this.watchedTitleProjectionRunning) {
+        this.watchedTitleProjectionQueuedToken = token;
+        return;
+      }
+      this.watchedTitleProjectionRunning = true;
+      try {
+        await this.projectWatchedTitleState({ token });
+      } finally {
+        this.watchedTitleProjectionRunning = false;
+        const queued = this.watchedTitleProjectionQueuedToken;
+        this.watchedTitleProjectionQueuedToken = null;
+        if (queued != null && queued === this.homeLoadToken) {
+          void this.refreshWatchedTitleState({ token: queued });
+        }
+      }
+    },
+    async projectWatchedTitleState({ token = this.homeLoadToken } = {}) {
       const requestId = Number(this.watchedTitleProjectionRequestId || 0) + 1;
       this.watchedTitleProjectionRequestId = requestId;
       const baseWatchedItems = this.watchedItems;

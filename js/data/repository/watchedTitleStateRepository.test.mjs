@@ -184,3 +184,29 @@ test("specials alone never mark a series as watched", async (t) => {
     false
   );
 });
+
+test("catalog items are only read, and copied only to trim their id", async (t) => {
+  installFixtures(t, { watched: MAIN_EPISODES });
+  let copied = 0;
+  const series = { ...SERIES };
+  // A property only a copy reads.
+  Object.defineProperty(series, "description", {
+    enumerable: true,
+    get: () => {
+      copied += 1;
+      return "Long text";
+    }
+  });
+  const items = await watchedTitleStateRepository.getTitleWatchedItems([series], {
+    baseWatchedItems: MAIN_EPISODES
+  });
+  assert.equal(copied, 0);
+  assert.ok(items.some((item) => item.season == null && watchedItemsShareIdentity(item, SERIES)));
+
+  // An id with spaces is still trimmed for the comparison.
+  const spaced = await watchedTitleStateRepository.getTitleWatchedItems(
+    [{ ...SERIES, id: " tt100 " }],
+    { baseWatchedItems: MAIN_EPISODES }
+  );
+  assert.ok(spaced.some((item) => item.season == null && item.contentId === "tt100"));
+});
