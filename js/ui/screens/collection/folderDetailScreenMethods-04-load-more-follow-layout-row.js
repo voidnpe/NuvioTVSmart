@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./folderDetailScreen.js";
+import { getHomeTrackCardParent } from "../home/homeTrackStrip.js";
 
 export function createFolderDetailScreenMethods04() {
   const {
@@ -90,7 +91,7 @@ export function createFolderDetailScreenMethods04() {
             )
             .join("");
           const fragment = document.createRange().createContextualFragment(newMarkup);
-          track.appendChild(fragment);
+          getHomeTrackCardParent(track).appendChild(fragment);
           ScreenUtils.indexFocusables(track);
           HomeScreen.buildNavigationModel.call(this);
           this.heroCandidates = [this.heroItem, ...(this.rows || []).flatMap((row) => row?.result?.data?.items || [])].filter(

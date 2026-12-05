@@ -1,4 +1,5 @@
 import { LayoutPreferences } from "../../../data/local/layoutPreferences.js";
+import { wrapHomeTrackCards } from "./homeTrackStrip.js";
 import { unchangedHomeRowMarkup } from "./homeDomUpdate.js";
 import { I18n } from "../../../i18n/index.js";
 import { isMediaServerResumeRow } from "./homeUtils.js";
@@ -191,7 +192,7 @@ export function renderModernHomeLayout({
           <h2 class="home-row-title">${escapeHtml(rowTitle)}</h2>
         </div>
         <div class="home-track" data-track-row-key="${escapeHtml(rowKey)}">
-          ${cardsMarkup}
+          ${wrapHomeTrackCards(cardsMarkup)}
         </div>
       </section>
     `;
