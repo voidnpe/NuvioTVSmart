@@ -65,12 +65,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for WORKFLOW in pr-template-check.yml release-platform-artifacts.yml; do
+          for WORKFLOW in pr-template-check.yml issue-template-check.yml release-platform-artifacts.yml; do
             gh workflow disable "$WORKFLOW" --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
           done
 
+      # The workflow's own token may not push a change to a workflow file,
+      # and upstream's main brings one now and then. A token with the
+      # workflow scope, stored as the secret FORK_SYNC_TOKEN, may; it is used
+      # for this push only, so the pushes below still start no workflow.
       - name: Mirror main
-        run: git push origin upstream/main:main
+        id: mirror
+        env:
+          PUSH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+        run: |
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
+          # The empty value drops the header the checkout stored.
+          if git -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$AUTH" \
+            push origin upstream/main:main 2> "$RUNNER_TEMP/mirror.log"; then
+            exit 0
+          fi
+          cat "$RUNNER_TEMP/mirror.log" >&2
+          if grep -qiE 'refusing to allow .* workflow' "$RUNNER_TEMP/mirror.log"; then
+            echo "workflow_refused=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit 1
 
       - name: Merge upstream into the fork branch
         id: merge
@@ -171,10 +189,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FAILED_TOPICS: ${{ steps.topics.outputs.failed }}
+          WORKFLOW_REFUSED: ${{ steps.mirror.outputs.workflow_refused }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           TITLE="Upstream sync needs a hand"
           BODY=$(printf 'The sync of %s stopped.\n\nTopics that did not rebase:%s\n\nRun: %s\n' "$(date -u +%F)" "${FAILED_TOPICS:- none}" "$RUN_URL")
+          if [ "$WORKFLOW_REFUSED" = "true" ]; then
+            BODY=$(printf '%s\n\nCause: upstream changed a workflow file, and the token of this workflow may not push that to main. Nothing was synced. From a clone that has the upstream remote, this fixes it:\n\n    git fetch upstream && git push origin upstream/main:main\n\nTo let the sync do it by itself, store a token with the workflow scope as the secret FORK_SYNC_TOKEN.' "$BODY")
+          fi
           NUMBER=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number -q '.[0].number')
           if [ -n "$NUMBER" ]; then
             # The same stuck topics every three hours say nothing new: only a
