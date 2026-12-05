@@ -625,7 +625,7 @@ export const TizenPluginService = {
     return requestJson(`${started.baseUrl}/diagnostics`, {}, PROBE_TIMEOUT_MS);
   },
 
-  async request(method, payload = {}, { timeoutMs = 30000, signal } = {}) {
+  async request(method, payload = {}, { timeoutMs = 30000, signal, retried = false } = {}) {
     const started = await this.ensureStarted();
     if (started.status !== "success")
       throw new Error(started.detail || "Tizen plugin service unavailable");
@@ -635,6 +635,7 @@ export const TizenPluginService = {
       ? await acquireFetchSlot(started.baseUrl, signal)
       : leastBusyBaseUrl(started.baseUrl);
     const requestDetails = serviceRequestDetails(method, baseUrl, timeoutMs, payload, signal);
+    let slotReleased = false;
     diagnostic("service request begin", requestDetails);
     try {
       const { response, payload: result } = await requestPluginService(
@@ -658,7 +659,8 @@ export const TizenPluginService = {
       return result;
     } catch (error) {
       // Connection refused: the service died, so the next request probes and restarts it.
-      if (error?.name === "TypeError" && !signal?.aborted) {
+      const serviceGone = error?.name === "TypeError" && !signal?.aborted;
+      if (serviceGone) {
         cachedReachable = null;
         reachableBaseUrls = [];
       }
@@ -666,9 +668,23 @@ export const TizenPluginService = {
         ...requestDetails,
         error: diagnosticError(error)
       });
+      // A plugin fetch that met a stopped service is sent once more through a
+      // restarted one; otherwise that scraper loses its result for the visit.
+      // Only GET and HEAD: the service may have stopped after it forwarded the
+      // request, and a repeated POST (a sign-in, adding a magnet) is not
+      // harmless.
+      const fetchMethod = String(payload?.method || "GET").toUpperCase();
+      const repeatable = fetchMethod === "GET" || fetchMethod === "HEAD";
+      if (serviceGone && method === "fetch" && repeatable && !retried) {
+        if (holdsSlot) {
+          releaseFetchSlot(baseUrl);
+          slotReleased = true;
+        }
+        return this.request(method, payload, { timeoutMs, signal, retried: true });
+      }
       throw error;
     } finally {
-      if (holdsSlot) releaseFetchSlot(baseUrl);
+      if (holdsSlot && !slotReleased) releaseFetchSlot(baseUrl);
     }
   },
 
