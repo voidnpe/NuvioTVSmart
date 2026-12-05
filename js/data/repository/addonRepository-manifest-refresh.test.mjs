@@ -226,3 +226,27 @@ test("profile-scoped reads are reused until the key is written again", async () 
   LocalStore.set("installedAddonEnabledStates", envelope);
   assert.equal(addonRepository.isAddonEnabled(url), false);
 });
+
+test("revalidating an unchanged manifest leaves the stored cache untouched", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_800_000_000_000 });
+  const repository = repositoryFromDisk();
+  const stored = storage.get("addonManifestCacheV2");
+  const cachedAtMs = repository.manifestCacheTimestamps.get(URL);
+  assert.ok(cachedAtMs > 0, "the disk entry is loaded");
+
+  t.mock.timers.tick(60_000);
+  repository.setManifestCacheEntry(URL, manifest());
+  t.mock.timers.tick(1_000);
+  assert.equal(storage.get("addonManifestCacheV2"), stored);
+  assert.equal(
+    repository.manifestCacheTimestamps.get(URL),
+    1_800_000_060_000,
+    "the size cap still sees when the manifest was last used"
+  );
+
+  repository.setManifestCacheEntry(URL, manifest("updated"));
+  t.mock.timers.tick(1_000);
+  const written = JSON.parse(storage.get("addonManifestCacheV2"));
+  assert.equal(written.entries[URL].addon.catalogs[0].id, "updated");
+  assert.equal(written.entries[URL].cachedAtMs, 1_800_000_061_000);
+});
