@@ -179,7 +179,44 @@ class StreamRepository {
     return { status: "success", data: streams };
   }
 
-  async getStreamsFromAllAddons(type, videoId, options = {}) {
+  // Details starts the add-on part of a movie's source search while the user
+  // reads it (owner decision D19). Plugins wait until Streams asks for the
+  // same search: one plugin search moves megabytes for a title that may
+  // never be played. Resolves to a cancel function, a no-op once Streams has
+  // taken the search over.
+  async prefetchStreams(type, videoId, options = {}) {
+    const { installedAddons, requestKey } = await this.buildStreamSearchRequest(
+      type,
+      videoId,
+      options
+    );
+    const cancel = this.streamSearchSessions.prefetch(
+      requestKey,
+      this.streamSearchProducer(type, videoId, options, installedAddons)
+    );
+    return cancel || (() => {});
+  }
+
+  // One producer for a search Streams starts and one Details prefetches, so
+  // both report the same events to the session.
+  streamSearchProducer(type, videoId, options, installedAddons) {
+    return ({ signal, emitAddon, emitChunk, emitResult, pluginStart }) =>
+      this.fetchStreamsFromAllSources(
+        type,
+        videoId,
+        {
+          ...options,
+          signal,
+          pluginStart,
+          onAddon: emitAddon,
+          onChunk: emitChunk,
+          onResult: emitResult
+        },
+        installedAddons
+      );
+  }
+
+  async buildStreamSearchRequest(type, videoId, options = {}) {
     const installedAddons = (
       await addonRepository.getInstalledAddons({ includeMediaServers: true })
     ).map((addon, index) => ({
@@ -198,24 +235,23 @@ class StreamRepository {
       searchMode: options?.preferredPluginOnly === true ? "pluginOnly" : "",
       sourceConfiguration: buildStreamSourceConfiguration(installedAddons)
     };
+    return { installedAddons, requestKey };
+  }
+
+  async getStreamsFromAllAddons(type, videoId, options = {}) {
+    const { installedAddons, requestKey } = await this.buildStreamSearchRequest(
+      type,
+      videoId,
+      options
+    );
     return this.streamSearchSessions.observe(requestKey, {
       forceRefresh: options?.forceRefresh === true,
+      // A prefetched search runs its plugin part with these options.
+      pluginOptions: options,
       signal: options?.signal || null,
       onAddon: options?.onAddon,
       onChunk: options?.onChunk,
-      producer: ({ signal, emitAddon, emitChunk, emitResult }) =>
-        this.fetchStreamsFromAllSources(
-          type,
-          videoId,
-          {
-            ...options,
-            signal,
-            onAddon: emitAddon,
-            onChunk: emitChunk,
-            onResult: emitResult
-          },
-          installedAddons
-        )
+      producer: this.streamSearchProducer(type, videoId, options, installedAddons)
     });
   }
 
@@ -469,8 +505,19 @@ class StreamRepository {
     if (options.signal?.aborted) abortPluginWork();
     const forwardCallerAbort = () => abortPluginWork();
     options.signal?.addEventListener?.("abort", forwardCallerAbort, { once: true });
+    // A prefetched search (Details) starts its plugin part only when Streams
+    // asks for it; the plugin deadline starts then too.
+    const pluginStart = options.pluginStart ? Promise.resolve(options.pluginStart) : null;
     const pluginTask = (async () => {
       try {
+        let pluginOptions = options;
+        if (pluginStart) {
+          const started = await pluginStart;
+          if (!started) return [];
+          // The options of the screen that claimed the search, e.g. the
+          // remembered binge group that orders the plugins.
+          if (typeof started === "object") pluginOptions = { ...options, ...started };
+        }
         const progressivePluginGroups = [];
         while (acceptPluginChunks && !pluginAbortController?.signal.aborted) {
           const ready = await this.waitForLocalPluginSearch(pluginAbortController?.signal || null);
@@ -512,7 +559,7 @@ class StreamRepository {
               });
             };
             const pluginStreams = await this.getPluginStreams(type, videoId, {
-              ...options,
+              ...pluginOptions,
               signal: attemptController?.signal || options.signal || null,
               onPluginGroup
             });
@@ -553,12 +600,16 @@ class StreamRepository {
     // Start the plugin deadline before waiting for addon requests so a slow
     // plugin cannot keep the whole source load open beyond the same budget.
     let pluginTimeoutId = 0;
-    const pluginTimeout = new Promise((resolve) => {
-      pluginTimeoutId = setTimeout(() => {
-        abortPluginWork();
-        resolve([]);
-      }, pluginSearchTimeoutMs(type));
-    });
+    const startPluginDeadline = () =>
+      new Promise((resolve) => {
+        pluginTimeoutId = setTimeout(() => {
+          abortPluginWork();
+          resolve([]);
+        }, pluginSearchTimeoutMs(type));
+      });
+    const pluginTimeout = pluginStart
+      ? pluginStart.then((started) => (started ? startPluginDeadline() : []))
+      : startPluginDeadline();
     const pluginStreamsPromise = Promise.race([pluginTask, pluginTimeout]);
 
     const settledResults = await Promise.allSettled(addonTasks);
