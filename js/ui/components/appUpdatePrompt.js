@@ -1,6 +1,7 @@
 import { I18n } from "../../i18n/index.js";
 import { resolveHomebrewInstaller } from "../../core/update/homebrewUpdateInstaller.js";
 import { NuvioDialog } from "./nuvioDialog.js";
+import { composeReleaseNotes } from "../../core/update/releaseNotes.js";
 
 let installInProgress = false;
 
@@ -8,55 +9,56 @@ function t(key, fallback) {
   return I18n.t(key, {}, { fallback });
 }
 
-function normalizeReleaseNoteLine(rawLine) {
-  return String(rawLine || "")
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/(\*\*|__|\*|_|~~|`)/g, "")
-    .trim();
-}
+// The section headings fork releases group their lines under.
+const RELEASE_NOTE_HEADINGS = {
+  Changes: ["update_release_notes_changes", "Changes"],
+  "From NuvioTVSmart": ["update_release_notes_upstream", "From NuvioTVSmart"]
+};
 
-export function buildReleaseNotesContent(notes, documentRef = globalThis.document) {
+// The notes of every release this TV has not installed, up to the offered
+// one, in the UI language where a release brings it.
+export function buildReleaseNotesContent(update, documentRef = globalThis.document) {
   const container = documentRef.createElement("div");
   container.className = "app-update-notes";
   container.setAttribute("tabindex", "-1");
 
-  const lines = String(notes || "")
-    .replace(/\r\n?/g, "\n")
-    .split("\n");
-  let renderedLineCount = 0;
-
-  lines.forEach((rawLine) => {
-    const trimmed = String(rawLine || "").trim();
-    if (!trimmed) {
-      return;
-    }
-
-    let className = "app-update-notes-paragraph";
-    let content = trimmed;
-    if (/^#{1,3}\s+/.test(trimmed)) {
-      className = "app-update-notes-heading";
-      content = trimmed.replace(/^#{1,3}\s+/, "");
-    } else if (/^[-*+]\s+/.test(trimmed)) {
-      className = "app-update-notes-bullet";
-      content = trimmed.replace(/^[-*+]\s+/, "");
-    }
-
+  const append = (className, text) => {
     const line = documentRef.createElement("div");
     line.className = className;
-    line.textContent = normalizeReleaseNoteLine(content);
+    line.textContent = text;
     container.appendChild(line);
-    renderedLineCount += 1;
+  };
+  const releases = update?.releases?.length
+    ? update.releases
+    : [{ tag: update?.tag, notes: update?.notes }];
+  const { versions, moreCount } = composeReleaseNotes(releases, { locale: I18n.getLocale() });
+  // One version needs no heading: the dialog already shows it.
+  const withVersions = versions.length > 1 || moreCount > 0;
+  versions.forEach((version) => {
+    if (withVersions) {
+      append(
+        "app-update-notes-version",
+        /^[vV]/.test(version.tag) ? version.tag : `v${version.tag}`
+      );
+    }
+    version.items.forEach((item) => {
+      if (item.kind === "heading") {
+        const known = RELEASE_NOTE_HEADINGS[item.text];
+        append("app-update-notes-heading", known ? t(known[0], known[1]) : item.text);
+      } else {
+        append(`app-update-notes-${item.kind}`, item.text);
+      }
+    });
   });
+  if (moreCount > 0) {
+    append("app-update-notes-more", I18n.getQuantityString("update_release_notes_more", moreCount));
+  }
 
-  if (renderedLineCount === 0) {
-    const fallback = documentRef.createElement("div");
-    fallback.className = "app-update-notes-paragraph";
-    fallback.textContent = t(
-      "update_release_notes_unavailable",
-      "No release description is available."
+  if (!versions.length) {
+    append(
+      "app-update-notes-paragraph",
+      t("update_release_notes_unavailable", "No release description is available.")
     );
-    container.appendChild(fallback);
   }
 
   return container;
@@ -83,7 +85,7 @@ export function showAppUpdatePrompt(
   notesLabel.textContent = t("update_release_notes", "What's new");
   content.appendChild(notesLabel);
 
-  const notes = buildReleaseNotesContent(update.notes, documentRef);
+  const notes = buildReleaseNotesContent(update, documentRef);
   content.appendChild(notes);
 
   const error = documentRef.createElement("div");

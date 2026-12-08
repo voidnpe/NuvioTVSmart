@@ -1132,6 +1132,12 @@
     <string name="update_installer_required">Используйте Nuvio TV Installer, чтобы обновить приложение на телевизоре.</string>
     <string name="update_release_notes">Список изменений</string>
     <string name="update_release_notes_unavailable">Описание выпуска недоступно.</string>
+    <string name="update_release_notes_changes">Изменения</string>
+    <string name="update_release_notes_upstream">Из NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">И ещё %1$d изменение</string>
+    <string name="update_release_notes_more_few">И ещё %1$d изменения</string>
+    <string name="update_release_notes_more_many">И ещё %1$d изменений</string>
+    <string name="update_release_notes_more_other">И ещё %1$d изменения</string>
     <string name="update_downloading">Скачивание обновления</string>
     <string name="update_download">Скачать</string>
     <string name="update_downloading_ellipsis">Скачивание…</string>

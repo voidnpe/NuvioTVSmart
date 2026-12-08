@@ -862,6 +862,12 @@
     <string name="update_installer_required">Norėdami atnaujinti programą televizoriuje, naudokite Nuvio TV Installer.</string>
     <string name="update_release_notes">Atnaujinimo aprašas</string>
     <string name="update_release_notes_unavailable">Leidimo aprašymas nepasiekiamas.</string>
+    <string name="update_release_notes_changes">Pakeitimai</string>
+    <string name="update_release_notes_upstream">Iš NuvioTVSmart</string>
+    <string name="update_release_notes_more_one">Ir dar %1$d pakeitimas</string>
+    <string name="update_release_notes_more_few">Ir dar %1$d pakeitimai</string>
+    <string name="update_release_notes_more_many">Ir dar %1$d pakeitimo</string>
+    <string name="update_release_notes_more_other">Ir dar %1$d pakeitimų</string>
     <string name="update_downloading">Atsiunčiama…</string>
     <string name="update_download">Atsisiųsti</string>
     <string name="update_downloading_ellipsis">Atsiunčiama…</string>
