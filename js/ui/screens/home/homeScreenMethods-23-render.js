@@ -377,14 +377,11 @@ export function createHomeScreenMethods23() {
       // reusable while that measurement (or the geometric fallback DOM) is the
       // one the model was built from.
       const gridModelStale =
-        this.layoutMode === "grid" &&
-        (!this.homeGridColumnCount || this.navModel?.gridColumnCount !== this.homeGridColumnCount);
+        this.layoutMode === "grid" && (!this.homeGridColumnCount || this.navModel?.gridColumnCount !== this.homeGridColumnCount);
       // Read the model before the teardown below: an unchanged render must keep
       // the mounted model instead of invalidating it and rebuilding it.
       const navigationModelValid =
-        Boolean(this.navModel) &&
-        this.navModel.domVersion === Number(this.navigationDomVersion || 0) &&
-        !gridModelStale;
+        Boolean(this.navModel) && this.navModel.domVersion === Number(this.navigationDomVersion || 0) && !gridModelStale;
       // Background updates often reproduce the mounted markup exactly. The DOM,
       // navigation model and image index are still valid then, so only a real
       // markup change or an invalidated model needs the DOM-derived setup.

@@ -358,10 +358,10 @@ export function renderContinueWatchingCard(item, index, options = {}) {
   const episodeStill = String(item?.episodeThumbnail || "").trim();
   const blurNextUp = Boolean(
     options?.blurNextUp &&
-      useEpisodeThumbnails &&
-      (isNextUp || !isWatchProgressCompleted(normalized)) &&
-      episodeStill &&
-      normalizeCardImageUrl(episodeStill) === cardImage
+    useEpisodeThumbnails &&
+    (isNextUp || !isWatchProgressCompleted(normalized)) &&
+    episodeStill &&
+    normalizeCardImageUrl(episodeStill) === cardImage
   );
   const fallbackQueue = encodeHeroBackdropFallbacks(uniqueCardImageSources.slice(1));
   // Like posters, Continue Watching art has to reach the lazy hydration pass,
