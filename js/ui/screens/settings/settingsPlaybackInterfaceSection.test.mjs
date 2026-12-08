@@ -10,9 +10,7 @@ const stripModule = (source) =>
     .replace(/^export /gm, "");
 
 async function loadFunction(fileName, exportName, overrides = {}) {
-  const source = stripModule(
-    await readFile(new URL(fileName, import.meta.url), "utf8")
-  );
+  const source = stripModule(await readFile(new URL(fileName, import.meta.url), "utf8"));
   const context = vm.createContext({
     internals: overrides.internals || {},
     ...overrides.globals
