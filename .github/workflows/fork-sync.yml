@@ -145,7 +145,10 @@ jobs:
           # Test registrations in package.json conflict with upstream's own
           # edits there; those are resolved by rule, anything else stops.
           rebase_onto_upstream() {
-            git rebase --update-refs upstream/main && return 0
+            # Two topics stacked on one base rewrite its commits twice. With a
+            # fixed date both rewrites give the same commits, so both topics
+            # still contain their base.
+            git rebase --committer-date-is-author-date --update-refs upstream/main && return 0
             while [ -d "$(git rev-parse --git-path rebase-merge)" ]; do
               node "$RUNNER_TEMP/sync.mjs" resolve --rebase || return 1
               GIT_EDITOR=true git rebase --continue && return 0
