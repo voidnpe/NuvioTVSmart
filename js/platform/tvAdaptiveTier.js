@@ -114,13 +114,28 @@ export function readMeasuredTvTier(
     : null;
 }
 
+/** The stored verdict for this app version: "full", "constrained" or null. */
+export function readMeasuredTvVerdict(appVersion = "", storage = globalThis.localStorage) {
+  try {
+    const stored = JSON.parse(readStorage(storage, STORAGE_KEY) || "null");
+    return (stored?.tier === "full" || stored?.tier === "constrained") &&
+      stored.appVersion === String(appVersion)
+      ? stored.tier
+      : null;
+  } catch (_error) {
+    return null;
+  }
+}
+
+// A "full" verdict replaces the record of slow sessions, as clearing it does.
 export function storeMeasuredTvTier(
   { tier, appVersion = "", lostMs = 0 },
   storage = globalThis.localStorage,
   nowMs = Date.now()
 ) {
   const previous = readStoredTier(storage, appVersion);
-  const slowSessions = (Number(previous?.slowSessions) || (previous ? 1 : 0)) + 1;
+  const slowSessions =
+    tier === "constrained" ? (Number(previous?.slowSessions) || (previous ? 1 : 0)) + 1 : 0;
   try {
     storage?.setItem?.(
       STORAGE_KEY,
@@ -144,9 +159,15 @@ export function median(values) {
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
 }
 
+// onSlow(typical) when the TV falls behind; onSteady() once it has held its
+// frame rate, after which the monitor keeps watching. A caller that passes
+// onFast asks for a bounded watch instead: onFast(typical) after as many smooth
+// windows in a row as a slow verdict needs. Either way that monitor is done and
+// later keys start no frame loop.
 export function createFramePaceMonitor({
   onSlow,
   onSteady = null,
+  onFast = null,
   policy = TV_FRAME_PACE_POLICY,
   now = () => globalThis.performance.now(),
   requestFrame = (callback) => globalThis.requestAnimationFrame(callback),
@@ -175,6 +196,8 @@ export function createFramePaceMonitor({
   };
   let windowsCompleted = 0;
   let lastMedianMs = 0;
+  const bounded = typeof onFast === "function";
+  let smoothWindowStreak = 0;
   let lastSamples = [];
 
   return {
@@ -262,6 +285,7 @@ export function createFramePaceMonitor({
             sampleTimestamps.length = 0;
             if (typical > policy.slowLostMs) {
               steadyWindowStreak = 0;
+              smoothWindowStreak = 0;
               slowWindowStreak += 1;
               if (slowWindowStreak >= requiredSlowWindows) {
                 reported = true;
@@ -270,6 +294,12 @@ export function createFramePaceMonitor({
             } else {
               slowWindowStreak = 0;
               noteSteadyWindow(requiredSlowWindows, typical);
+              smoothWindowStreak += 1;
+              // As many smooth windows in a row as a slow verdict needs.
+              if (bounded && smoothWindowStreak >= requiredSlowWindows) {
+                reported = true;
+                onFast?.(typical);
+              }
             }
           }
         } else {
@@ -288,6 +318,10 @@ export function createFramePaceMonitor({
               onSlow?.(typical);
             } else {
               noteSteadyWindow(1, typical);
+              if (bounded) {
+                reported = true;
+                onFast?.(typical);
+              }
             }
           }
         }
