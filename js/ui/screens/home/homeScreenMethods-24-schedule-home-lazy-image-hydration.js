@@ -449,7 +449,7 @@ export function createHomeScreenMethods24() {
         }
       });
       // Complete geometry reads before changing image layout/loading state.
-      if (this.isLegacyTvRuntime()) {
+      if (this.isLegacyTvRuntime() || this.isPerformanceConstrained()) {
         this.commitHomeLazyImageSources(pendingLoads, anchorNode, anchorRow);
       } else {
         pendingLoads.forEach(({ image, src, row, priority, rect, fit }) => {
@@ -694,6 +694,7 @@ export function createHomeScreenMethods24() {
       } else {
         entriesToCheck = this.homeLazyImageHydrationIndex;
       }
+      const distantEntries = [];
       entriesToCheck.forEach((entry) => {
         const row = entry?.row;
         if (!(row instanceof HTMLElement) || !row.isConnected || row === anchorRow) {
@@ -718,6 +719,13 @@ export function createHomeScreenMethods24() {
             return;
           }
         }
+        distantEntries.push(entry);
+      });
+      // Read every row rect before releasing any artwork. Releasing mutates
+      // image attributes, so interleaving it with getBoundingClientRect()
+      // forces a layout read/write/read cycle on each row.
+      distantEntries.forEach((entry) => {
+        const row = entry.row;
         let hasRemainingHydrated = false;
         (entry.images || []).forEach((image) => {
           if (this.releaseHomeLazyImage(image)) {
@@ -815,7 +823,7 @@ export function createHomeScreenMethods24() {
         this.homeLazyImageCommitRaf = 0;
         let assigned = 0;
         while (pending.length && assigned < HOME_LEGACY_LAZY_HYDRATION_MAX_PER_FRAME) {
-          const { image, src, row, priority } = pending.shift();
+          const { image, src, row, priority, rect, fit } = pending.shift();
           if (!(image instanceof HTMLImageElement) || !image.isConnected) {
             continue;
           }
@@ -823,7 +831,7 @@ export function createHomeScreenMethods24() {
           if (!currentSrc) {
             continue;
           }
-          this.assignHomeLazyImageSource(image, currentSrc || src, priority, { row });
+          this.assignHomeLazyImageSource(image, currentSrc || src, priority, { row, rect, fit });
           assigned += 1;
         }
         if (pending.length) {

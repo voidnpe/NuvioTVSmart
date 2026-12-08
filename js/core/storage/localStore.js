@@ -37,15 +37,21 @@ export const LocalStore = {
       if (typeof rawValue === "string" && localStorage.getItem(key) === rawValue) {
         return true;
       }
-      localStorage.setItem(key, rawValue);
-      revisions.set(key, ++storageRevision);
-      if (typeof rawValue === "string") {
-        LocalStoreBackup.scheduleSet(key, rawValue);
-      }
+      this.setRaw(key, rawValue);
       return true;
     } catch (e) {
       console.error("LocalStore set error:", e);
       return false;
+    }
+  },
+
+  // Write an already-serialized value so hot paths can keep their raw-string
+  // memo without parsing the same localStorage value back.
+  setRaw(key, rawValue) {
+    localStorage.setItem(key, rawValue);
+    revisions.set(key, ++storageRevision);
+    if (typeof rawValue === "string") {
+      LocalStoreBackup.scheduleSet(key, rawValue);
     }
   },
 
