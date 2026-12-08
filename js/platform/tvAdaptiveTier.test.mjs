@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   TV_FRAME_PACE_POLICY,
@@ -8,6 +9,7 @@ import {
   getRecoveryTrialDelayMs,
   readForcedTvTier,
   readMeasuredTvTier,
+  readStoredTvVerdict,
   shouldAttemptTvRecoveryTrial,
   storeMeasuredTvTier
 } from "./tvAdaptiveTier.js";
@@ -160,6 +162,100 @@ test("the forced tier accepts only known values and survives broken storage", ()
   };
   assert.equal(readForcedTvTier(broken), null);
   assert.equal(readMeasuredTvTier("1.0.0", broken), null);
+});
+
+test("probes stop after maxProbes when bursts discard every sample, without a verdict", () => {
+  const policy = {
+    windowMs: 350,
+    sampleKeys: 12,
+    frameMs: 16.7,
+    lateFrameMs: 25,
+    slowLostMs: 90,
+    consecutiveSlowWindows: 2,
+    warmupMs: 0
+  };
+  let started = 0;
+  let clock = 0;
+  let undecided = 0;
+  const queue = [];
+  const monitor = createFramePaceMonitor({
+    onSlow: () => assert.fail("no verdict expected"),
+    onFast: () => assert.fail("no verdict expected"),
+    onUndecided: () => (undecided += 1),
+    now: () => clock,
+    requestFrame: (callback) => queue.push(callback),
+    // Allowed when the probe starts, refused when it ends (a burst came in).
+    shouldSample: () => queue.length === 0 && (started += 1) > 0 && clock % 2 === 0,
+    policy
+  });
+  for (let key = 0; key < 200; key += 1) {
+    clock = key * 1000;
+    monitor.noteKey();
+    while (queue.length) {
+      clock += 17;
+      queue.shift()();
+    }
+  }
+  assert.equal(monitor.getStats().probes, 48);
+  assert.equal(monitor.getStats().windowsCompleted, 0);
+  assert.equal(undecided, 1);
+});
+
+test("a launch left undecided keeps the verdict an earlier build stored", async () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  assert.equal(readStoredTvVerdict(storage), null);
+  storeMeasuredTvTier({ tier: "constrained", appVersion: "1.5.211", lostMs: 120 }, storage);
+  assert.deepEqual(readStoredTvVerdict(storage), { tier: "constrained", lostMs: 120 });
+  assert.equal(readMeasuredTvTier("1.5.212", storage), null, "not this build's own verdict");
+
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  const watch = app.slice(app.indexOf("function watchTvFramePace()"));
+  assert.match(
+    watch,
+    /onUndecided: \(\) => \{\s*detachListener\(\);[^}]*const previous = readStoredTvVerdict\(\);\s*if \(previous\) \{\s*storeMeasuredTvTier\(\{\s*tier: previous\.tier,\s*appVersion: APP_VERSION/
+  );
+});
+
+test("after maxProbes the windows measured so far decide", () => {
+  const policy = {
+    windowMs: 350,
+    sampleKeys: 2,
+    frameMs: 16.7,
+    lateFrameMs: 25,
+    slowLostMs: 90,
+    consecutiveSlowWindows: 2,
+    warmupMs: 0,
+    maxProbes: 6
+  };
+  let clock = 0;
+  const queue = [];
+  const verdicts = [];
+  // Alternating slow and fast windows never reach two in a row.
+  const frameFor = (probe) => (Math.floor((probe - 1) / 2) % 2 === 0 ? 45 : 17);
+  const monitor = createFramePaceMonitor({
+    onSlow: (typical) => verdicts.push(["slow", typical]),
+    onFast: (typical) => verdicts.push(["fast", typical]),
+    now: () => clock,
+    requestFrame: (callback) => queue.push(callback),
+    policy
+  });
+  for (let key = 0; key < 20; key += 1) {
+    clock = key * 1000;
+    monitor.noteKey();
+    const probe = monitor.getStats().probes;
+    while (queue.length) {
+      clock += frameFor(probe);
+      queue.shift()();
+    }
+  }
+  assert.equal(monitor.getStats().probes, 6);
+  assert.equal(monitor.getStats().windowsCompleted, 3);
+  assert.equal(verdicts.length, 1);
+  assert.equal(verdicts[0][0], "slow");
 });
 
 test("a recovery watch reports steady only after calm windows, and never slow", () => {

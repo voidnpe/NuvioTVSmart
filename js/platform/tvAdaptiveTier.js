@@ -127,6 +127,18 @@ export function readMeasuredTvVerdict(appVersion = "", storage = globalThis.loca
   }
 }
 
+/** The stored verdict of any app version, { tier, lostMs }, or null. */
+export function readStoredTvVerdict(storage = globalThis.localStorage) {
+  try {
+    const stored = JSON.parse(readStorage(storage, STORAGE_KEY) || "null");
+    return stored?.tier === "full" || stored?.tier === "constrained"
+      ? { tier: stored.tier, lostMs: Number(stored.lostMs) || 0 }
+      : null;
+  } catch (_error) {
+    return null;
+  }
+}
+
 // A "full" verdict replaces the record of slow sessions, as clearing it does.
 export function storeMeasuredTvTier(
   { tier, appVersion = "", lostMs = 0 },
@@ -161,13 +173,16 @@ export function median(values) {
 
 // onSlow(typical) when the TV falls behind; onSteady() once it has held its
 // frame rate, after which the monitor keeps watching. A caller that passes
-// onFast asks for a bounded watch instead: onFast(typical) after as many smooth
-// windows in a row as a slow verdict needs. Either way that monitor is done and
-// later keys start no frame loop.
+// onFast or onUndecided asks for a bounded watch instead:
+// onFast(typical) after as many smooth windows in a row as a slow verdict
+// needs, onUndecided() when the probes of this launch ran out without one
+// window measured. Either way that monitor is done and later keys start no
+// frame loop.
 export function createFramePaceMonitor({
   onSlow,
   onSteady = null,
   onFast = null,
+  onUndecided = null,
   policy = TV_FRAME_PACE_POLICY,
   now = () => globalThis.performance.now(),
   requestFrame = (callback) => globalThis.requestAnimationFrame(callback),
@@ -196,8 +211,17 @@ export function createFramePaceMonitor({
   };
   let windowsCompleted = 0;
   let lastMedianMs = 0;
-  const bounded = typeof onFast === "function";
+  // Every probe is a frame loop of windowMs. A probe that a burst of keys
+  // interrupts gives no sample: the burst's own frames would read as a slow
+  // TV. With quick keys the windows might then never fill, so a bounded watch
+  // decides after maxProbes on the windows it has, or reports it has none.
+  const bounded = typeof onFast === "function" || typeof onUndecided === "function";
+  const requiredWindows = Math.max(1, Number(policy.consecutiveSlowWindows || 1));
+  const maxProbes =
+    Number(policy.maxProbes) || (bounded ? 2 * policy.sampleKeys * requiredWindows : Infinity);
+  const windowMedians = [];
   let smoothWindowStreak = 0;
+  let probes = 0;
   let lastSamples = [];
 
   return {
@@ -206,6 +230,7 @@ export function createFramePaceMonitor({
       reported = true;
     },
     getStats: () => ({
+      probes,
       windowsCompleted,
       slowWindowStreak,
       lastMedianMs,
@@ -215,29 +240,43 @@ export function createFramePaceMonitor({
     // Call on every key press. Presses that arrive while a window is open
     // (held keys) are covered by that window.
     noteKey() {
-      if (reported || sampling || now() - startedAt < policy.warmupMs) {
+      if (reported || sampling || probes >= maxProbes || now() - startedAt < policy.warmupMs) {
         return;
       }
       if (typeof shouldSample === "function" && !shouldSample()) {
         return;
       }
       sampling = true;
+      probes += 1;
       const keyAt = now();
       let lastFrameAt = null;
       let lostMs = 0;
       const maxFrameIntervalMs =
         Number(policy.maxFrameIntervalMs) > 0 ? Number(policy.maxFrameIntervalMs) : 1000;
+      // The probe is over, with or without a sample.
+      const endProbe = () => {
+        sampling = false;
+        if (probes < maxProbes || reported) return;
+        reported = true;
+        if (!windowMedians.length) {
+          onUndecided?.();
+          return;
+        }
+        const typical = median(windowMedians);
+        if (typical > policy.slowLostMs) onSlow?.(typical);
+        else onFast?.(typical);
+      };
       const onFrame = () => {
         const frameAt = now();
         if (globalThis.document?.hidden) {
-          sampling = false;
+          endProbe();
           return;
         }
         if (lastFrameAt === null) {
           // Anchor cadence to the first rAF so key dispatch and the initial
           // vsync wait are not billed as lost animation time.
           if (frameAt - keyAt > maxFrameIntervalMs) {
-            sampling = false;
+            endProbe();
             return;
           }
           lastFrameAt = frameAt;
@@ -246,7 +285,7 @@ export function createFramePaceMonitor({
           lastFrameAt = frameAt;
           if (interval > maxFrameIntervalMs) {
             // A discrete commit/decode stall says nothing about steady pacing.
-            sampling = false;
+            endProbe();
             return;
           }
           if (interval > policy.lateFrameMs) {
@@ -257,8 +296,8 @@ export function createFramePaceMonitor({
           requestFrame(onFrame);
           return;
         }
-        sampling = false;
         if (typeof shouldSample === "function" && !shouldSample()) {
+          endProbe();
           return;
         }
         const sampleMaxAgeMs = Math.max(0, Number(policy.sampleMaxAgeMs || 0));
@@ -281,6 +320,7 @@ export function createFramePaceMonitor({
             lastMedianMs = typical;
             lastSamples = samples.slice();
             lastWindowAt = frameAt;
+            windowMedians.push(typical);
             samples.length = 0;
             sampleTimestamps.length = 0;
             if (typical > policy.slowLostMs) {
@@ -325,6 +365,7 @@ export function createFramePaceMonitor({
             }
           }
         }
+        endProbe();
       };
       requestFrame(onFrame);
     }
