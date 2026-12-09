@@ -83,3 +83,97 @@ test("a TV asks a resizing poster service for card-sized artwork, nobody else do
     Platform.current = null;
   }
 });
+
+async function onTizenAtPixelRatioOne(run) {
+  const { Platform } = await import("../../platform/index.js");
+  const { resetPreferredTmdbCardPosterSizeForTests } = await import("../tmdb/tmdbImageUrl.js");
+  const previous = globalThis.__NUVIO_PLATFORM__;
+  globalThis.__NUVIO_PLATFORM__ = "tizen";
+  Platform.current = null;
+  resetPreferredTmdbCardPosterSizeForTests();
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete globalThis.__NUVIO_PLATFORM__;
+    else globalThis.__NUVIO_PLATFORM__ = previous;
+    Platform.current = null;
+    resetPreferredTmdbCardPosterSizeForTests();
+  }
+}
+
+test("a TV poster card takes w342, a landscape card keeps a w500 poster", async () => {
+  await onTizenAtPixelRatioOne(() => {
+    const item = {
+      id: "tt1",
+      poster: "https://image.tmdb.org/t/p/w600_and_h900_bestv2/poster.jpg"
+    };
+    assert.equal(
+      customPosterForItem(item, "home", "poster", SETTINGS).poster,
+      "https://image.tmdb.org/t/p/w342/poster.jpg"
+    );
+    assert.equal(
+      customPosterForItem(
+        { ...item, poster: "https://image.tmdb.org/t/p/original/poster.jpg" },
+        "home",
+        "landscape",
+        SETTINGS
+      ).poster,
+      "https://image.tmdb.org/t/p/w500/poster.jpg"
+    );
+    assert.equal(
+      customPosterForItem(item, "home", "landscape", SETTINGS).poster,
+      item.poster,
+      "a landscape card leaves the add-on's own poster size alone"
+    );
+  });
+});
+
+const THETVDB_POSTERS = [
+  "https://artworks.thetvdb.com/banners/v4/series/81189/posters/5f6e1a.jpg",
+  "https://artworks.thetvdb.com/banners/posters/81189-10.jpg",
+  "https://artworks.thetvdb.com/banners/series/81189/posters/62d1b.jpg",
+  "https://artworks.thetvdb.com/banners/posters/5c3b1.jpg"
+];
+
+test("a TV poster card takes TheTVDB's thumbnail and keeps the full file as fallback", async () => {
+  await onTizenAtPixelRatioOne(() => {
+    for (const poster of THETVDB_POSTERS) {
+      const item = customPosterForItem({ id: "tt1", poster }, "home", "poster", SETTINGS);
+      assert.equal(item.poster, poster.replace(/\.jpg$/, "_t.jpg"));
+      assert.equal(item.rawPosterUrl, poster);
+      assert.equal(posterFallbackAttributes(item), ` data-original-poster="${poster}"`);
+      assert.equal(
+        customPosterForItem(item, "home", "poster", SETTINGS).poster,
+        item.poster,
+        "a thumbnail stays a thumbnail"
+      );
+      assert.equal(customPosterForItem(item, "home", "poster", SETTINGS).rawPosterUrl, poster);
+      assert.equal(
+        customPosterForItem({ id: "tt1", poster }, "home", "landscape", SETTINGS).poster,
+        poster,
+        "a landscape card keeps the full poster"
+      );
+    }
+    const thumbnail = "https://artworks.thetvdb.com/banners/posters/81189-10_t.jpg";
+    const item = customPosterForItem({ id: "tt1", poster: thumbnail }, "home", "poster", SETTINGS);
+    assert.equal(item.poster, thumbnail);
+    assert.equal(item.rawPosterUrl, undefined, "nothing was rewritten, nothing to fall back to");
+    for (const other of [
+      "https://artworks.thetvdb.com/banners/posters/81189-10.png",
+      "https://artworks.thetvdb.com/banners/posters/81189-10.jpg?x=1",
+      "https://cdn.example.org/banners/posters/81189-10.jpg"
+    ]) {
+      assert.equal(
+        customPosterForItem({ id: "tt1", poster: other }, "home", "poster", SETTINGS).poster,
+        other
+      );
+    }
+  });
+});
+
+test("a browser keeps TheTVDB's full poster", () => {
+  const poster = THETVDB_POSTERS[1];
+  const item = customPosterForItem({ id: "tt1", poster }, "home", "poster", SETTINGS);
+  assert.equal(item.poster, poster);
+  assert.equal(item.rawPosterUrl, undefined);
+});

@@ -3,7 +3,10 @@ import { CUSTOM_POSTER_SCREENS } from "./customPosterScreens.js";
 import {
   normalizeTmdbBackdropUrl,
   normalizeTmdbPosterUrl,
-  preferredTmdbCardPosterSize
+  preferredTmdbCardPosterSize,
+  TMDB_CARD_POSTER_SIZE,
+  TMDB_SMALL_CARD_POSTER_SIZE,
+  thetvdbThumbnailUrl
 } from "../tmdb/tmdbImageUrl.js";
 import { Platform } from "../../platform/index.js";
 export { CUSTOM_POSTER_SCREENS } from "./customPosterScreens.js";
@@ -132,25 +135,39 @@ export function resolveCustomPoster(pattern, ids, type, shape = "poster") {
 // at 342 px). Services that resize on request are asked for the card's width,
 // the same width the TV takes from TMDB. Other hosts stay untouched.
 const WIDTH_PARAM_BY_HOST = { "easyposters.realbestia.com": "w" };
-function tvCardSizedPoster(url) {
+function tvCardSizedPoster(url, size = preferredTmdbCardPosterSize()) {
   if (!url || !(Platform.isTizen() || Platform.isWebOS())) return url;
+  // TheTVDB posters are 680x1000 (up to 760 KB); the 340x500 thumbnail covers
+  // the card at w342's width. A missing one falls back through rawPosterUrl.
+  const thumbnail = size === TMDB_SMALL_CARD_POSTER_SIZE ? thetvdbThumbnailUrl(url) : url;
+  if (thumbnail !== url) return thumbnail;
   const param = WIDTH_PARAM_BY_HOST[/^https?:\/\/([^/?#]+)/i.exec(url)?.[1]?.toLowerCase()];
   if (!param || new RegExp(`[?&]${param}=`).test(url)) return url;
-  const width = preferredTmdbCardPosterSize().slice(1);
+  const width = size.slice(1);
   return `${url}${url.includes("?") ? "&" : "?"}${param}=${width}`;
 }
 export function customPosterForItem(
   item,
   screen,
   shape = "poster",
-  settings = LayoutPreferences.get()
+  settings = LayoutPreferences.get(),
+  // A landscape card only shows the poster when it has no backdrop, at its own
+  // 415 px width, so it keeps the full card size rather than the poster card's.
+  // A caller painting a poster-shaped image into a wider box passes
+  // TMDB_CARD_POSTER_SIZE.
+  posterSize = shape === "poster" ? preferredTmdbCardPosterSize() : TMDB_CARD_POSTER_SIZE
 ) {
   if (!item) return item;
   // Keep every screen on the same source sizes as Home. The helpers are
   // idempotent and leave artwork from any other host byte-for-byte unchanged.
+  const boundedPoster = normalizeTmdbPosterUrl(item.poster, posterSize);
+  const cardPoster = tvCardSizedPoster(boundedPoster, posterSize);
   const normalizedItem = {
     ...item,
-    poster: tvCardSizedPoster(normalizeTmdbPosterUrl(item.poster)),
+    // A resized copy can be missing where the full file exists: keep the
+    // original for the error fallback.
+    ...(cardPoster !== boundedPoster && !item.rawPosterUrl ? { rawPosterUrl: item.poster } : {}),
+    poster: cardPoster,
     backdrop: normalizeTmdbBackdropUrl(item.backdrop),
     background: normalizeTmdbBackdropUrl(item.background),
     landscapePoster: normalizeTmdbBackdropUrl(item.landscapePoster),
@@ -165,7 +182,7 @@ export function customPosterForItem(
   const type = item.apiType || item.type || item.contentType || "movie";
   const poster =
     shape === "poster"
-      ? tvCardSizedPoster(resolveCustomPoster(pattern, ids, type, shape))
+      ? tvCardSizedPoster(resolveCustomPoster(pattern, ids, type, shape), posterSize)
       : resolveCustomPoster(pattern, ids, type, shape);
   const landscape = supportsShape ? resolveCustomPoster(pattern, ids, type, "landscape") : null;
   if (!poster && !landscape) return item;
@@ -204,6 +221,10 @@ export function installCustomPosterFallback() {
         delete image.dataset.originalPoster;
         if (image.getAttribute("src") !== original) {
           event.stopImmediatePropagation();
+          // Home puts dataset.originalSrc back into data-src when a released
+          // card is hydrated again; without this it would be the failed url,
+          // and the card would stay blank with no fallback left.
+          if (image.dataset.originalSrc) image.dataset.originalSrc = original;
           image.src = original;
           return;
         }
