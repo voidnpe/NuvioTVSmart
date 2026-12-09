@@ -215,13 +215,11 @@ export function selectAutoPlayStream(streams, options = {}) {
       ? !selectedAddons.size || selectedAddons.has(addonName)
       : !selectedPlugins.size || selectedPlugins.has(addonName);
   });
-  if (!candidates.length) {
-    return null;
-  }
 
   // Android gives a binge-group match priority over the normal mode, including MANUAL,
-  // and searches every stream, not just the source-filtered candidates. In bingeGroupOnly
-  // mode, a miss must open the picker.
+  // and searches every stream, not just the source-filtered candidates, so it comes
+  // before the empty-candidates check. In bingeGroupOnly mode, a miss must open the
+  // picker.
   const preferredBingeGroup = String(options.preferredBingeGroup || "").trim();
   if (options.preferBingeGroupInSelection && preferredBingeGroup) {
     const bingeGroupMatch =
@@ -235,7 +233,7 @@ export function selectAutoPlayStream(streams, options = {}) {
     }
   }
 
-  if (mode === STREAM_AUTO_PLAY_MODE.MANUAL) {
+  if (!candidates.length || mode === STREAM_AUTO_PLAY_MODE.MANUAL) {
     return null;
   }
 

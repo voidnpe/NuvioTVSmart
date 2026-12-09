@@ -3298,6 +3298,8 @@
     <string name="library_sort_released_asc">Objavljeno</string>
     <string name="stream_resume_from_time">Rezime iz %1$s</string>
     <string name="stream_resume_from_percent">Sažetak iz %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s nema odgovarajući stream</string>
+    <string name="stream_binge_group_missing_unnamed">Izvor koji ste zadnji koristili nema odgovarajući stream</string>
     <string name="settings_player_badges_title">Oznake u plejeru</string>
     <string name="settings_player_badges_description">Prikaži bedževe za video koji se reproducira i odabranu audio stazu.</string>
     <string name="settings_player_badges_pack_title">Paket bedževa za plejer</string>

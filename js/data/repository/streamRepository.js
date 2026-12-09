@@ -203,7 +203,8 @@ class StreamRepository {
       signal: options?.signal || null,
       onAddon: options?.onAddon,
       onChunk: options?.onChunk,
-      producer: ({ signal, emitAddon, emitChunk, emitResult }) =>
+      onSourceSettled: options?.onSourceSettled,
+      producer: ({ signal, emitAddon, emitChunk, emitSourceSettled, emitResult }) =>
         this.fetchStreamsFromAllSources(
           type,
           videoId,
@@ -212,6 +213,7 @@ class StreamRepository {
             signal,
             onAddon: emitAddon,
             onChunk: emitChunk,
+            onSourceSettled: emitSourceSettled,
             onResult: emitResult
           },
           installedAddons
@@ -232,6 +234,18 @@ class StreamRepository {
 
     const onChunk = typeof options?.onChunk === "function" ? options.onChunk : null;
     const onResult = typeof options?.onResult === "function" ? options.onResult : null;
+    // Each source reports when it has finished, also with nothing or an error,
+    // after its chunk: { addonName } per addon, { scraperId } per plugin
+    // scraper (with "group by repository" several share one name) and
+    // { allPlugins: true } once the plugin search is over.
+    const notifySourceSettled = (source) => {
+      if (options.signal?.aborted || typeof options?.onSourceSettled !== "function") return;
+      try {
+        options.onSourceSettled(source);
+      } catch (error) {
+        console.warn("Stream source settled callback failed", error);
+      }
+    };
 
     // Android's stream flow is completion-ordered. Keep the first completion
     // position for each logical provider and replace only its later merged
@@ -311,6 +325,7 @@ class StreamRepository {
 
     const addonSourceAddons = options.preferredPluginOnly === true ? [] : installedAddons;
     const addonTasks = addonSourceAddons.map(async (addon) => {
+      let announced = false;
       try {
         // Match Android's stream capability filter: an addon is eligible only
         // when its stream resource supports the requested type and ID prefix.
@@ -347,6 +362,7 @@ class StreamRepository {
         }
         const orderIndex = Number(addon.orderIndex ?? Number.MAX_SAFE_INTEGER);
         notifyAddon(addon, orderIndex);
+        announced = true;
         let addonStreams = [];
         let streamRequestSucceeded = false;
         if (canStream) {
@@ -418,9 +434,11 @@ class StreamRepository {
             }
           }))
         };
-        return prepareDebridGroup(group);
+        return await prepareDebridGroup(group);
       } catch (_) {
         return null;
+      } finally {
+        if (announced) notifySourceSettled({ addonName: addon.displayName });
       }
     });
 
@@ -511,10 +529,18 @@ class StreamRepository {
                 }
               });
             };
+            const onPluginSettled = (scraperId) => {
+              progressiveWork = progressiveWork.then(() => {
+                if (acceptPluginChunks && !attemptController?.signal.aborted) {
+                  notifySourceSettled({ scraperId });
+                }
+              });
+            };
             const pluginStreams = await this.getPluginStreams(type, videoId, {
               ...options,
               signal: attemptController?.signal || options.signal || null,
-              onPluginGroup
+              onPluginGroup,
+              onPluginSettled
             });
             await progressiveWork;
 
@@ -559,7 +585,10 @@ class StreamRepository {
         resolve([]);
       }, pluginSearchTimeoutMs(type));
     });
-    const pluginStreamsPromise = Promise.race([pluginTask, pluginTimeout]);
+    const pluginStreamsPromise = Promise.race([pluginTask, pluginTimeout]).then((groups) => {
+      notifySourceSettled({ allPlugins: true });
+      return groups;
+    });
 
     const settledResults = await Promise.allSettled(addonTasks);
     const addonsWithStreams = settledResults
@@ -622,7 +651,8 @@ class StreamRepository {
       signal: options?.signal || null,
       priorityBingeGroup: options?.priorityBingeGroup || null,
       preferredPluginOnly: options?.preferredPluginOnly === true,
-      onGroup: (result) => options?.onPluginGroup?.(mapPluginStreamGroup(result))
+      onGroup: (result) => options?.onPluginGroup?.(mapPluginStreamGroup(result)),
+      onScraperSettled: (scraper) => options?.onPluginSettled?.(scraper.id)
     });
 
     return pluginResults.map(mapPluginStreamGroup);

@@ -3298,6 +3298,8 @@
     <string name="library_sort_released_asc">Izdano</string>
     <string name="stream_resume_from_time">Nadaljuj od %1$s</string>
     <string name="stream_resume_from_percent">Nadaljuj od %1$d%</string>
+    <string name="stream_binge_group_missing">%1$s nima ustreznega pretoka</string>
+    <string name="stream_binge_group_missing_unnamed">Vir, ki ste ga nazadnje uporabili, nima ustreznega pretoka</string>
     <string name="settings_player_badges_title">Znakci v predvajalniku</string>
     <string name="settings_player_badges_description">Prikaži oznake za predvajani video in izbrano zvočno skladbo.</string>
     <string name="settings_player_badges_pack_title">Paket značk za predvajalnik</string>

@@ -71,6 +71,8 @@ export function createStreamScreenPartyMethods() {
         const appeared = shared && shared !== previousShared;
         previousShared = shared;
         previousSource = source;
+        // The host's link must not stay hidden behind the remembered-source state.
+        if (shared) this.bingeGroupReuseUiActive = false;
         this._filteredStreamsCache = null;
         // Android focuses the shared card when a link arrives, unless the user is browsing.
         if (appeared && !this.streamUserMovedFocus)

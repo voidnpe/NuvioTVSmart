@@ -300,6 +300,7 @@ export function createPlayerScreenMethods06() {
       }
       StreamPreferencesStore.set(prefContentId, prefVideoId, streamCandidate.id, {
         bingeGroup: streamCandidate?.behaviorHints?.bingeGroup || streamCandidate?.raw?.behaviorHints?.bingeGroup || "",
+        addonName: streamCandidate?.addonName || "",
         filename: streamCandidate?.behaviorHints?.filename || streamCandidate?.raw?.behaviorHints?.filename || null,
         infoHash: streamCandidate?.infoHash || streamCandidate?.raw?.infoHash || null,
         resumeIdentity: buildStreamResumeIdentity(streamCandidate)

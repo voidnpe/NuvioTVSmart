@@ -3315,6 +3315,8 @@
     <string name="library_servers_empty_title">No hay bibliotecas seleccionadas</string>
     <string name="library_servers_empty_message">Elige qué bibliotecas mostrar en Configuración, en Contenido y descubrimiento &gt; Servidores multimedia.</string>
     <string name="stream_resume_from_percent">Reanudar desde el %1$d%%</string>
+    <string name="stream_binge_group_missing">%1$s no tiene una fuente equivalente</string>
+    <string name="stream_binge_group_missing_unnamed">La fuente que usaste la última vez no tiene un enlace equivalente</string>
     <string name="settings_player_badges_title">Insignias en el reproductor</string>
     <string name="settings_player_badges_description">Mostrar iconos para el video que se está reproduciendo y la pista de audio seleccionada.</string>
     <string name="settings_player_badges_pack_title">Paquete de insignias para el reproductor</string>

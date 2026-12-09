@@ -3308,6 +3308,8 @@
     <string name="party_invite_qr">ওয়াচ পার্টি আমন্ত্রণের QR কোড</string>
     <string name="stream_resume_from_time">%1$s থেকে পুনরায় দেখুন</string>
     <string name="stream_resume_from_percent">%1$d%% থেকে পুনরায় দেখুন</string>
+    <string name="stream_binge_group_missing">%1$s-এ কোনো মিলে যাওয়া স্ট্রিম নেই</string>
+    <string name="stream_binge_group_missing_unnamed">শেষবার আপনি যে সোর্স ব্যবহার করেছিলেন তাতে কোনো মিলে যাওয়া স্ট্রিম নেই</string>
     <string name="settings_player_badges_title">প্লেয়ারে ব্যাজসমূহ</string>
     <string name="settings_player_badges_description">চলমান ভিডিও এবং নির্বাচিত অডিও ট্র্যাকের জন্য ব্যাজ দেখান।</string>
     <string name="settings_player_badges_pack_title">প্লেয়ার ব্যাজ প্যাক</string>
