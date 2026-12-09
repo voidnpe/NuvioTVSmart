@@ -44,6 +44,7 @@ import {
 } from "./platform/tvRuntimePerformance.js";
 import {
   createFramePaceMonitor,
+  readMeasuredTvVerdict,
   getRecoveryTrialDelayMs,
   shouldAttemptTvRecoveryTrial,
   storeMeasuredTvTier,
@@ -326,9 +327,18 @@ function applyPerformanceMode() {
 // full profile after Home input stops, because fast browsing never produces
 // the calm key windows the recovery monitor needs. Launches start from the
 // stored measurement (tvAdaptiveTier.js), which a steady session clears.
+// The frame count makes every frame after a key a main-thread frame, so a TV
+// that starts on the full profile and holds it gets a "full" verdict for this
+// build and is not watched again.
 function watchTvFramePace() {
   const profile = getTvRuntimePerformanceProfile();
   if (!profile.isTvRuntime || profile.isLegacyTvRuntime || readForcedTvTier() === "constrained") {
+    return;
+  }
+  // Watching costs a requestAnimationFrame loop after each key: a TV on the
+  // full profile that this build already measured fast is left alone. A slow
+  // verdict keeps the watch, which is what gives the TV its effects back.
+  if (!profile.isPerformanceConstrained && readMeasuredTvVerdict(APP_VERSION) === "full") {
     return;
   }
   setFramePaceHomeActivityProvider(() =>
@@ -340,6 +350,13 @@ function watchTvFramePace() {
   let burstSuppressUntil = 0;
   const nowMs = () =>
     typeof globalThis.performance?.now === "function" ? globalThis.performance.now() : Date.now();
+  let onKeyDown = null;
+  const detachListener = () => {
+    if (onKeyDown) {
+      document.removeEventListener("keydown", onKeyDown, true);
+      onKeyDown = null;
+    }
+  };
   const shouldSampleHomeRoute = () => Router.getCurrent() === "home";
   const shouldSampleFramePace = () => shouldSampleHomeRoute() && nowMs() >= burstSuppressUntil;
   const isModernTizen = profile.platform === "tizen" && !profile.isLegacyTvRuntime;
@@ -366,6 +383,14 @@ function watchTvFramePace() {
   const setTier = (tier) => {
     setSessionTvTier(tier);
     applyPerformanceMode();
+  };
+  // How the first watch of a launch on the full profile ends when the TV does
+  // not fall behind. Either way the listener goes: no more frame loops.
+  const boundedVerdicts = {
+    onFast: (lostMs) => {
+      detachListener();
+      storeMeasuredTvTier({ tier: "full", appVersion: APP_VERSION, lostMs });
+    }
   };
   const attemptRecoveryTrial = () => {
     recoveryTrialTimer = null;
@@ -398,7 +423,7 @@ function watchTvFramePace() {
     }
     recoveryTrialTimer = setTimeout(attemptRecoveryTrial, getRecoveryTrialDelayMs(demotions));
   };
-  const watchFull = (warmupMs) => {
+  const watchFull = (warmupMs, bounded = false) => {
     clearRecoveryTrial();
     monitor = createFramePaceMonitor({
       shouldSample: shouldSampleFramePace,
@@ -420,7 +445,7 @@ function watchTvFramePace() {
         );
         watchRecovery();
       },
-      onSteady: () => clearMeasuredTvTier()
+      ...(bounded ? boundedVerdicts : { onSteady: () => clearMeasuredTvTier() })
     });
     globalThis.__NUVIO_FRAME_PACE__ = monitor;
   };
@@ -451,27 +476,23 @@ function watchTvFramePace() {
   if (profile.isPerformanceConstrained) {
     watchRecovery();
   } else {
-    watchFull(TV_FRAME_PACE_POLICY.warmupMs);
+    watchFull(TV_FRAME_PACE_POLICY.warmupMs, true);
   }
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (!shouldSampleHomeRoute()) {
-        return;
-      }
-      const now = nowMs();
-      const isFastRepeatOrBurst =
-        Boolean(event?.repeat) ||
-        (lastHomeKeyAt > 0 && now - lastHomeKeyAt < FAST_BURST_KEY_GAP_MS);
-      lastHomeKeyAt = now;
-      if (isFastRepeatOrBurst) {
-        burstSuppressUntil = now + FAST_BURST_SUPPRESS_MS;
-        return;
-      }
-      monitor.noteKey();
-    },
-    true
-  );
+  onKeyDown = (event) => {
+    if (!shouldSampleHomeRoute()) {
+      return;
+    }
+    const now = nowMs();
+    const isFastRepeatOrBurst =
+      Boolean(event?.repeat) || (lastHomeKeyAt > 0 && now - lastHomeKeyAt < FAST_BURST_KEY_GAP_MS);
+    lastHomeKeyAt = now;
+    if (isFastRepeatOrBurst) {
+      burstSuppressUntil = now + FAST_BURST_SUPPRESS_MS;
+      return;
+    }
+    monitor.noteKey();
+  };
+  document.addEventListener("keydown", onKeyDown, true);
 }
 
 function isAddonRemoteMode() {
