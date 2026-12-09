@@ -4,6 +4,7 @@ import * as internals from "./playerScreenContext.js";
 export function createPlayerScreenMethods20() {
   const {
     PlayerController,
+    Router,
     hasEpisodeAiredRule,
     resolvePlaybackSourceName,
     MAX_PAUSE_OVERLAY_CAST,
@@ -298,6 +299,96 @@ export function createPlayerScreenMethods20() {
       this.pauseOverlayVisible = false;
       this.renderPauseOverlay();
       return this.navigateBackToStreamScreen({ forceDetail: true });
+    },
+    enterNextEpisodeEndPrompt() {
+      const nextEpisode = this.resolveNextEpisodeInfo();
+      if (!nextEpisode?.hasAired || this.nextEpisodeLaunching || this.isPartyControlLocked?.() || this.stillWatchingPromptVisible) {
+        return false;
+      }
+      this.nextEpisodeEndPromptVisible = true;
+      this.nextEpisodeEndPromptAccepted = false;
+      this.nextEpisodeEndPromptFocus = "continue";
+      this.loadingVisible = false;
+      this.bufferingActive = false;
+      this.paused = true;
+      this.dismissPauseOverlay();
+      this.updateLoadingVisibility();
+      this.updateMediaSessionPlaybackState();
+      this.setControlsVisible(false, { focus: false });
+      this.renderNextEpisodeCard();
+      this.renderNextEpisodeEndPrompt();
+      return true;
+    },
+    /** The next episode is loading after Yes; the ended video must not take the keys. */
+    isNextEpisodeEndPromptLaunching() {
+      return Boolean(this.nextEpisodeEndPromptAccepted && this.nextEpisodeLaunching);
+    },
+    setNextEpisodeEndPromptFocus(focus) {
+      this.nextEpisodeEndPromptFocus = focus === "return" ? "return" : "continue";
+      // Only the classes change: rebuilding the buttons under a pointer would refire hover.
+      this.uiRefs?.nextEpisodeEndPrompt?.querySelectorAll?.(".player-end-prompt-btn").forEach((button) => {
+        const focused = (button.dataset.playerPointerAction === "endPromptReturn") === (this.nextEpisodeEndPromptFocus === "return");
+        button.classList.toggle("focused", focused);
+        if (focused) button.focus?.();
+      });
+    },
+    hideNextEpisodeEndPrompt() {
+      this.nextEpisodeEndPromptVisible = false;
+      this.renderNextEpisodeEndPrompt();
+    },
+    async onNextEpisodeEndPromptContinue() {
+      if (!this.nextEpisodeEndPromptVisible) {
+        return false;
+      }
+      this.hideNextEpisodeEndPrompt();
+      this.consecutiveAutoPlayCount = 0;
+      // Yes is an answer, like Android which starts the next episode at once: the card
+      // shows "Finding source" right away (even after a dismissal) and no countdown runs.
+      this.nextEpisodeEndPromptAccepted = true;
+      this.resetNextEpisodeCardDismissal();
+      const handled = await this.playNextEpisode({ userInitiated: true, skipCountdown: true });
+      if (!handled && Router.getCurrent() === "player" && !this.nextEpisodeLaunching) {
+        this.leavePlayerAfterNaturalEnd();
+      }
+      return true;
+    },
+    onNextEpisodeEndPromptReturn() {
+      if (!this.nextEpisodeEndPromptVisible) {
+        return false;
+      }
+      this.hideNextEpisodeEndPrompt();
+      this.leavePlayerAfterNaturalEnd();
+      return true;
+    },
+    renderNextEpisodeEndPrompt() {
+      const overlay = this.uiRefs?.nextEpisodeEndPrompt;
+      if (!overlay) {
+        return;
+      }
+      const nextEpisode = this.nextEpisodeEndPromptVisible ? this.resolveNextEpisodeInfo() : null;
+      overlay.classList.toggle("hidden", !nextEpisode);
+      if (!nextEpisode) {
+        overlay.innerHTML = "";
+        return;
+      }
+      const episodeLine =
+        [nextEpisode.episodeLabel, nextEpisode.episodeTitle].filter(Boolean).join(" - ") || t("next_episode_label", {}, "Next Episode");
+      const continueFocused = this.nextEpisodeEndPromptFocus !== "return";
+      overlay.innerHTML = `
+          <section class="player-end-prompt-shell" role="dialog" aria-modal="true" aria-labelledby="playerEndPromptTitle">
+            <h2 id="playerEndPromptTitle" class="player-end-prompt-title">${escapeHtml(t("player_next_episode_prompt_title", {}, "Continue watching?"))}</h2>
+            <p class="player-end-prompt-message">${escapeHtml(t("player_next_episode_prompt_message", {}, "Do you want to play the next episode?"))}</p>
+            <div class="player-end-prompt-episode">
+              <span class="player-end-prompt-episode-label">${escapeHtml(t("next_episode_label", {}, "Next Episode"))}</span>
+              <span class="player-end-prompt-episode-title">${escapeHtml(episodeLine)}</span>
+            </div>
+            <div class="player-end-prompt-actions">
+              <button class="player-end-prompt-btn is-primary focusable${continueFocused ? " focused" : ""}" type="button" tabindex="-1" data-player-pointer-action="endPromptContinue">${escapeHtml(t("player_next_episode_prompt_yes", {}, "Yes"))}</button>
+              <button class="player-end-prompt-btn focusable${continueFocused ? "" : " focused"}" type="button" tabindex="-1" data-player-pointer-action="endPromptReturn">${escapeHtml(t("player_next_episode_prompt_no", {}, "No, return to details"))}</button>
+            </div>
+          </section>
+        `;
+      overlay.querySelector(".player-end-prompt-btn.focused")?.focus?.();
     },
     getDisplayEpisodeTitle() {
       const rawEpisodeTitle = String(

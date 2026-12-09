@@ -84,7 +84,9 @@ export function createPlayerScreenMethods22() {
         skipIntervals: settings.skipIntroEnabled ? this.skipIntervals : [],
         thresholdMode: settings.nextEpisodeThresholdMode,
         thresholdPercent: settings.nextEpisodeThresholdPercent,
-        thresholdMinutesBeforeEnd: settings.nextEpisodeThresholdMinutesBeforeEnd
+        thresholdMinutesBeforeEnd: settings.nextEpisodeThresholdMinutesBeforeEnd,
+        // With autoplay on, autoplay owns the short tail and starts at the real end.
+        shortTailIsEnd: !settings.autoplayNextEpisode
       });
     },
     hasPlaybackReachedNaturalEnd() {
@@ -262,6 +264,7 @@ export function createPlayerScreenMethods22() {
         this.shouldShowNextEpisodeCard() &&
         !this.nextEpisodeCardDismissed &&
         !this.stillWatchingPromptVisible &&
+        !this.nextEpisodeEndPromptVisible &&
         !this.loadingVisible &&
         !this.pauseOverlayVisible &&
         !this.subtitleDialogVisible &&

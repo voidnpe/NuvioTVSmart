@@ -217,6 +217,9 @@ export function initializePlayerMountState(params, initialStreamUrl) {
   this.stillWatchingPromptTimer = null;
   this.stillWatchingPromptFocusArmed = false;
   this.stillWatchingPromptFocus = "continue";
+  this.nextEpisodeEndPromptVisible = false;
+  this.nextEpisodeEndPromptFocus = "continue";
+  this.nextEpisodeEndPromptAccepted = false;
   this.playerBackNavigationInProgress = false;
   this.playerFallbackNavigationInFlight = false;
   this.playerHiddenExitPending = false;
@@ -270,6 +273,7 @@ export function initializePlayerMountState(params, initialStreamUrl) {
   this.parentalGuideExiting = false;
   this.parentalGuideShown = false;
   this.parentalGuideTimer = null;
+  this.postPlayEpisodeMetadataRetryTimer = null;
   this.parentalGuideExitTimer = null;
   this.parentalGuideLineEnterTimer = null;
   this.parentalGuideLineExitTimer = null;
