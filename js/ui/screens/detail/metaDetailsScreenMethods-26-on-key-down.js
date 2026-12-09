@@ -5,6 +5,7 @@ import * as internals from "./metaDetailsScreenContext.js";
 
 export function createMetaDetailsScreenMethods26() {
   const {
+    normalizeTmdbBackdropUrl,
     Router,
     ScreenUtils,
     watchProgressRepository,
@@ -482,7 +483,7 @@ export function createMetaDetailsScreenMethods26() {
           playerTitle: this.meta?.name || this.params?.fallbackTitle || this.params?.itemId || "Untitled",
           playerSubtitle: this.params?.itemType === "series" ? this.nextEpisodeToWatch?.title || "" : "",
           playerEpisodeTitle: this.nextEpisodeToWatch?.title || "",
-          playerBackdropUrl: this.meta?.background || this.meta?.poster || null,
+          playerBackdropUrl: normalizeTmdbBackdropUrl(this.meta?.background || this.meta?.poster || "") || null,
           playerLogoUrl: this.meta?.logo || null,
           episodes: this.episodes || [],
           streamCandidates: this.streamItems || [],
