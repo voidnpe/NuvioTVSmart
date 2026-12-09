@@ -144,3 +144,166 @@ test("eager Stream list leaves filter focus alone when late results arrive", () 
 
   assert.deepEqual(screen.focusState, { zone: "filter", index: 1 });
 });
+
+// A container that keeps the route's shell, chip track and list as nodes, so
+// a test can see which of them a render writes.
+function mountedContainer() {
+  const writes = [];
+  const node = (name) => {
+    let html = "";
+    return {
+      scrollLeft: 0,
+      get innerHTML() {
+        return html;
+      },
+      set innerHTML(value) {
+        writes.push(name);
+        html = value;
+      }
+    };
+  };
+  const backdrop = { style: { transition: "" } };
+  const shell = {
+    className: "",
+    querySelector: (selector) => (selector === ".stream-route-backdrop" ? backdrop : null)
+  };
+  const chipTrack = node("chips");
+  const list = node("list");
+  let routeHtml = "";
+  return {
+    writes,
+    shell,
+    backdrop,
+    chipTrack,
+    list,
+    get innerHTML() {
+      return routeHtml;
+    },
+    set innerHTML(value) {
+      writes.push("route");
+      routeHtml = value;
+    },
+    querySelector(selector) {
+      if (!routeHtml) return null;
+      if (selector === ".stream-route-shell") return shell;
+      if (selector === ".stream-route-chip-track") return chipTrack;
+      if (selector === ".stream-route-list") return list;
+      return null;
+    },
+    querySelectorAll: () => []
+  };
+}
+
+test("a late source rewrites the list, not the whole route", () => {
+  const [a, b, c] = ["A", "B", "C"].map(stream);
+  const screen = createScreen({ zone: "card", row: 1, action: "play" });
+  const container = mountedContainer();
+  screen.container = container;
+  let chips = '<button class="stream-route-chip">All</button>';
+  screen.buildSourceChipMarkup = () => chips;
+  renderWith(screen, [a, b]);
+  // The second render marks the shell stable (no entrance animation).
+  renderWith(screen, [a, b]);
+  assert.deepEqual(container.writes, ["route"]);
+  assert.equal(container.shell.className, "stream-route-shell stable");
+  container.writes.length = 0;
+
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, ["list"], "the backdrop and header stay");
+  assert.match(container.list.innerHTML, /data-stream-row="0">C</);
+  assert.equal(screen.focusState.row, 2, "focus still follows source B");
+
+  chips += '<button class="stream-route-chip">C</button>';
+  container.chipTrack.scrollLeft = 120;
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, ["list", "chips"]);
+  assert.equal(container.chipTrack.scrollLeft, 0, "as fresh as a full write left it");
+
+  renderWith(screen, [c, a, b]);
+  assert.equal(container.writes.length, 2, "unchanged markup writes nothing");
+
+  // In-place filter changes reset renderedMarkup: both parts are written again.
+  screen.renderedMarkup = null;
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes.slice(2), ["chips", "list"], "the shell stays");
+
+  container.writes.length = 0;
+  screen.hasPendingSourceLoads = () => true;
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, [], "the loading class changes in place");
+  assert.equal(container.shell.className, "stream-route-shell stable is-loading");
+  assert.equal(container.backdrop.style.transition, "", "the backdrop keeps its own transition");
+
+  screen.getHeaderMeta = () => ({
+    isSeries: false,
+    title: "Demo",
+    resumeLabel: "Resume from 10:00"
+  });
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, ["route"], "a change outside the parts is written whole");
+
+  // As after cleanup and mount.
+  screen.renderedMarkup = null;
+  screen.renderedStreamParts = null;
+  renderWith(screen, [c, a, b]);
+  assert.deepEqual(container.writes, ["route", "route"], "a new visit is written whole");
+});
+
+// The same focus rules on the windowed path, which every list longer than a
+// dozen cards takes from its first render.
+function createWindowedScreen(focusState) {
+  const screen = createScreen(focusState);
+  screen.shouldUseStreamVirtualization =
+    createStreamScreenMethods01().shouldUseStreamVirtualization;
+  screen.requestStreamVirtualMeasure = () => {};
+  screen.requestStreamVirtualSync = () => {};
+  return screen;
+}
+const many = (count, prefix = "S") =>
+  Array.from({ length: count }, (_, index) => stream(`${prefix}${index}`));
+
+test("a list longer than a dozen cards is windowed from its first render", () => {
+  const screen = createWindowedScreen({ zone: "card", row: 0, action: "play" });
+  assert.equal(screen.shouldUseStreamVirtualization(many(12)), false);
+  renderWith(screen, many(13));
+  assert.equal(screen.streamVirtualized, true);
+  assert.equal(screen.streamVirtualWindow.end - screen.streamVirtualWindow.start + 1, 12);
+});
+
+test("windowed Stream list keeps the focused source when a late result sorts above it", () => {
+  const list = many(20);
+  const screen = createWindowedScreen({ zone: "card", row: 0, action: "play" });
+  renderWith(screen, list);
+  screen.focusState = { ...screen.focusState, row: 5, index: 5 };
+
+  renderWith(screen, [stream("Late"), ...list]);
+
+  assert.equal(screen.focusState.zone, "card");
+  assert.equal(screen.focusState.row, 6, "focus must follow S5 to its new row");
+});
+
+test("windowed Stream list keeps the first result rule before the user moves focus", () => {
+  const list = many(20);
+  const screen = createWindowedScreen({ zone: "card", row: 0, action: "play" });
+  screen.streamUserMovedFocus = false;
+  renderWith(screen, list);
+
+  renderWith(screen, [stream("Late"), ...list]);
+
+  assert.equal(
+    screen.focusState.row,
+    0,
+    "an earlier source still replaces the initial first result"
+  );
+});
+
+test("windowed Stream list leaves filter focus alone when late results arrive", () => {
+  const list = many(20);
+  const screen = createWindowedScreen({ zone: "card", row: 1, action: "play" });
+  renderWith(screen, list);
+  screen.focusState = { zone: "filter", index: 1 };
+
+  renderWith(screen, [stream("Late"), ...list]);
+
+  assert.deepEqual(screen.focusState, { zone: "filter", index: 1 });
+});
