@@ -33,6 +33,8 @@ export function createStreamScreenMethods02() {
       if (!(this.streamVirtualHeights instanceof Map)) {
         this.streamVirtualHeights = new Map();
       }
+      // Rows of the first render are not written by a sync; observe them here.
+      this.observeStreamVirtualRows(windowNode, true);
       let changed = false;
       windowNode.querySelectorAll(".stream-route-card-row[data-stream-row]").forEach((row) => {
         const key = String(row.dataset.streamKey || "");
@@ -58,8 +60,9 @@ export function createStreamScreenMethods02() {
       const previousAnchorOffset = previousAnchorIndex >= 0 ? Number(previousModel.offsets[previousAnchorIndex] || 0) : 0;
       this.streamVirtualModel = null;
       const model = this.getStreamVirtualModel(this.streamVirtualItems);
-      this.streamVirtualWindow = null;
-      this.syncStreamVirtualization(null, { force: true });
+      // A card's markup does not depend on row heights: new heights move the
+      // spacers and the window's edges, and the mounted cards stay.
+      this.syncStreamVirtualization(null);
       if (previousAnchorKey) {
         const nextAnchorIndex = model.keys.indexOf(previousAnchorKey);
         if (nextAnchorIndex >= 0) {
