@@ -3,7 +3,13 @@ import { detachTrailerVideoSource } from "../../../core/media/trailerVideoSource
 import { getTrailerCleanupDelayMs } from "../../../platform/tvPerformancePolicy.js";
 
 export function createHomeScreenMethods12() {
-  const { getTvRuntimePerformanceProfile, firstNonEmpty, isCollectionFolderItem, normalizeCollectionFolderItem } = internals;
+  const {
+    getTvRuntimePerformanceProfile,
+    firstNonEmpty,
+    isCollectionFolderItem,
+    normalizeCollectionFolderItem,
+    ensureExpandedPosterParts
+  } = internals;
 
   return {
     syncCollectionHeroMedia(hero = null) {
@@ -40,6 +46,7 @@ export function createHomeScreenMethods12() {
         return;
       }
       const hydrate = () => {
+        this.buildExpandedPosterParts(node);
         const backdrop = node.querySelector(".home-poster-expanded-backdrop");
         if (backdrop?.tagName === "IMG") {
           const src = String(backdrop.dataset.src || backdrop.getAttribute("src") || "").trim();
@@ -112,6 +119,36 @@ export function createHomeScreenMethods12() {
       } else {
         setTimeout(run, 0);
       }
+    },
+    buildExpandedPosterParts(node) {
+      if (ensureExpandedPosterParts(node)) {
+        (this.expandedPartsCards ||= new Set()).add(node);
+        // The card expands in this same task (hydration runs on promotion and
+        // on expansion). Its backdrop used to exist from the first render, so
+        // commit its hidden start state now and it still fades in instead of
+        // appearing at full opacity.
+        const backdrop = node.querySelector(".home-poster-expanded-backdrop");
+        if (backdrop) void getComputedStyle(backdrop).opacity;
+        return true;
+      }
+      return false;
+    },
+    // After an in-place Home update: the cards whose parts were built at run
+    // time take their new backdrop, logo or title, as the markup parts used to.
+    refreshExpandedPosterParts() {
+      this.expandedPartsCards?.forEach((card) => {
+        if (!card.isConnected) {
+          this.expandedPartsCards.delete(card);
+          return;
+        }
+        if (card.classList.contains("is-expanded")) {
+          if (this.buildExpandedPosterParts(card)) {
+            this.hydrateFocusedPosterAssets(card);
+          }
+        } else {
+          ensureExpandedPosterParts(card);
+        }
+      });
     },
     promotePosterCardAssets(node, { includeNeighbors = false } = {}) {
       const promoteCard = (card, isPrimary = false) => {
