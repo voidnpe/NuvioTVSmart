@@ -81,6 +81,17 @@ export function createStreamScreenMethods01() {
       if (this.streamVirtualKeyCache?.streams === streams) {
         return this.streamVirtualKeyCache.keys;
       }
+      // Each filter keeps its stream list between renders, so a chip move back
+      // to a source finds its keys (one merge key per stream, thousands of
+      // streams) instead of working them out again.
+      if (!(this.streamVirtualKeysByList instanceof WeakMap)) {
+        this.streamVirtualKeysByList = new WeakMap();
+      }
+      const known = Array.isArray(streams) ? this.streamVirtualKeysByList.get(streams) : null;
+      if (known) {
+        this.streamVirtualKeyCache = { streams, keys: known };
+        return known;
+      }
       const occurrences = new Map();
       const keys = (streams || []).map((stream, index) => {
         const baseKey = streamMergeKey(stream) || String(stream?.id || stream?.url || stream?.externalUrl || stream?.ytId || index);
@@ -89,6 +100,9 @@ export function createStreamScreenMethods01() {
         return `${baseKey}::${occurrence}`;
       });
       this.streamVirtualKeyCache = { streams, keys };
+      if (Array.isArray(streams)) {
+        this.streamVirtualKeysByList.set(streams, keys);
+      }
       return keys;
     },
     getStreamVirtualRowGap() {
@@ -111,17 +125,33 @@ export function createStreamScreenMethods01() {
       const rowGap = this.getStreamVirtualRowGap();
       const sameKeys =
         Array.isArray(this.streamVirtualKeys) &&
-        this.streamVirtualKeys.length === keys.length &&
-        this.streamVirtualKeys.every((key, index) => key === keys[index]);
+        (this.streamVirtualKeys === keys ||
+          (this.streamVirtualKeys.length === keys.length && this.streamVirtualKeys.every((key, index) => key === keys[index])));
       if (sameKeys && this.streamVirtualModel && Number(this.streamVirtualModel.rowGap || 0) === Number(rowGap || 0)) {
         return this.streamVirtualModel;
       }
-      const model = buildStreamVirtualModel(keys, this.streamVirtualHeights, STREAM_VIRTUALIZATION_DEFAULT_ROW_EXTENT, {
-        rowGap,
-        lastRowGap: 0
-      });
+      // A chip move back to a source reuses that source's model while no row
+      // height was measured since (measureStreamVirtualRows bumps the version).
+      if (!(this.streamVirtualModelsByKeys instanceof WeakMap)) {
+        this.streamVirtualModelsByKeys = new WeakMap();
+      }
+      const heightsVersion = Number(this.streamVirtualHeightsVersion || 0);
+      const known = this.streamVirtualModelsByKeys.get(keys);
+      const model =
+        known &&
+        known.heights === this.streamVirtualHeights &&
+        known.heightsVersion === heightsVersion &&
+        Number(known.rowGap || 0) === Number(rowGap || 0)
+          ? known
+          : buildStreamVirtualModel(keys, this.streamVirtualHeights, STREAM_VIRTUALIZATION_DEFAULT_ROW_EXTENT, {
+              rowGap,
+              lastRowGap: 0
+            });
       model.rowGap = rowGap;
       model.lastRowGap = 0;
+      model.heights = this.streamVirtualHeights;
+      model.heightsVersion = heightsVersion;
+      this.streamVirtualModelsByKeys.set(keys, model);
       this.streamVirtualKeys = keys;
       this.streamVirtualModel = model;
       return model;
@@ -285,6 +315,7 @@ export function createStreamScreenMethods01() {
       const restoreFocusedAction = focused && list.contains(focused) ? String(focused.dataset?.cardAction || "play") : "";
       const streamBadgesEnabled = DebridSettingsStore.get().streamBadgesEnabled !== false;
       const badgeSettings = StreamBadgeSettingsStore.snapshot();
+      this.streamListDomChanged = true;
       windowNode.innerHTML = Array.from({ length: Math.max(0, virtualWindow.end - virtualWindow.start + 1) }, (_, offset) => {
         const index = virtualWindow.start + offset;
         return this.renderStreamCard(streams[index], index, streamBadgesEnabled, badgeSettings, {
