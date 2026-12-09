@@ -6,6 +6,7 @@ import {
 } from "./continueWatchingStability.js";
 import { getTvRuntimePerformanceProfile } from "../../../platform/tvRuntimePerformance.js";
 import { startHomeContinueWatchingLoad } from "./homeContinueWatchingLoad.js";
+import { HOME_BACKGROUND_RENDER_MAX_WAIT_MS, HOME_ROW_SLICE_SIZE, isHomeInputPending, postHomeTask } from "./homeFirstSeconds.js";
 
 function catalogItemIdentity(item = {}) {
   const id = String(item?.id || item?.videoId || item?.contentId || "").trim();
@@ -124,6 +125,7 @@ export function createHomeScreenMethods04() {
       return rapid ? MODERN_HOME_CONSTANTS.heroRapidSettleMs : MODERN_HOME_CONSTANTS.heroFocusDelayMs;
     },
     cancelScheduledRender() {
+      this.homeBackgroundRenderPending = false;
       if (this.homeRenderTimer) {
         clearTimeout(this.homeRenderTimer);
         this.homeRenderTimer = null;
@@ -205,7 +207,78 @@ export function createHomeScreenMethods04() {
       });
     },
     requestBackgroundRender() {
-      this.requestRender({ delayMs: this.getBackgroundRenderDelay() });
+      const delayMs = this.getBackgroundRenderDelay();
+      // The first rows still replace the loading state in the next frame;
+      // only the answers after them wait for a background task.
+      if (typeof globalThis.scheduler?.postTask !== "function" || !(this.renderedRowMarkups?.size > 0)) {
+        this.requestRender({ delayMs });
+        return;
+      }
+      // Any render clears the flag (cancelScheduledRender), so a task that
+      // finds it cleared has nothing left to draw.
+      if (this.homeBackgroundRenderPending) {
+        return;
+      }
+      this.homeBackgroundRenderPending = true;
+      const ticket = Number(this.homeBackgroundRenderTicket || 0) + 1;
+      this.homeBackgroundRenderTicket = ticket;
+      // A busy TV can keep a background task waiting behind other work; the
+      // rows must not stay hidden, so after a while they take the frame path.
+      setTimeout(() => {
+        if (this.homeBackgroundRenderTicket !== ticket || !this.homeBackgroundRenderPending) return;
+        this.homeBackgroundRenderPending = false;
+        this.requestRender();
+      }, delayMs + HOME_BACKGROUND_RENDER_MAX_WAIT_MS);
+      const run = () => {
+        if (!this.homeBackgroundRenderPending || !this.container || Router.getCurrent() !== "home") {
+          this.homeBackgroundRenderPending = false;
+          return;
+        }
+        if (isHomeInputPending()) {
+          postHomeTask(run, "background");
+          return;
+        }
+        this.homeBackgroundRenderPending = false;
+        if (this.shouldDeferHomeRenderForInput()) {
+          this.requestRender({ delayMs: MODERN_HOME_CONSTANTS.verticalScrollSettlePollMs });
+          return;
+        }
+        this.render();
+      };
+      if (delayMs > 0) {
+        setTimeout(() => postHomeTask(run, "background"), delayMs);
+      } else {
+        postHomeTask(run, "background");
+      }
+    },
+    // Mounts the next rows of a first Home load (see homeFirstSeconds.js).
+    scheduleHomeRowSlice() {
+      if (this.homeRowSlicePending) {
+        return;
+      }
+      this.homeRowSlicePending = true;
+      const run = () => {
+        if (!this.container || Router.getCurrent() !== "home" || !Number.isFinite(this.homeMountedRowLimit)) {
+          this.homeRowSlicePending = false;
+          return;
+        }
+        if (isHomeInputPending() && postHomeTask(run, "user-visible")) {
+          return;
+        }
+        if (this.shouldDeferHomeRenderForInput()) {
+          setTimeout(run, MODERN_HOME_CONSTANTS.verticalScrollSettlePollMs);
+          return;
+        }
+        this.homeRowSlicePending = false;
+        this.homeMountedRowLimit += HOME_ROW_SLICE_SIZE;
+        if (this.homeMountedRowLimit >= (this.rows?.length || 0)) {
+          this.homeMountedRowLimit = null;
+        }
+        this.render();
+      };
+      if (!postHomeTask(run, "user-visible")) {
+        setTimeout(run, 0);
+      }
     },
     shouldDeferHomeRenderForInput() {
       if (this.layoutMode === "modern" && this.hasUserInteractedSinceHomePaint && this.shouldSuspendModernViewportFocusSync()) {

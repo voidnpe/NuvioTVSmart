@@ -2,6 +2,7 @@ import { ensureHeroMdbListRatings } from "./homeHeroMdbListLoad.js";
 import * as internals from "./homeScreenContext.js";
 import { hasMountedHomeDom, shouldRefreshHomeDomDerivedSetup, updateHomeDom } from "./homeDomUpdate.js";
 import { supportsHomeGridRowWindow } from "./homeRowWindow.js";
+import { getMountedHomeRows } from "./homeFirstSeconds.js";
 import { hasMarkedFirstHomePaint, markFirstHomePaint } from "../../../core/diagnostics/bootTiming.js";
 
 export function createHomeScreenMethods23() {
@@ -167,6 +168,10 @@ export function createHomeScreenMethods23() {
       this.renderedWatchedTitleIds = this.watchedTitleIds;
 
       let mainContentMarkup = "";
+      const mountedCatalogRows = getMountedHomeRows(this.rows, this.homeMountedRowLimit, focusState?.rowKey);
+      if (mountedCatalogRows !== this.rows && !this.isInitialHomeLoading) {
+        this.scheduleHomeRowSlice();
+      }
       let modernLayoutPayload = null;
       let legacyRowsPayload = null;
 
@@ -175,7 +180,7 @@ export function createHomeScreenMethods23() {
         this.catalogSeeAllMap = new Map();
       } else if (this.layoutMode === "modern") {
         modernLayoutPayload = renderModernHomeLayout({
-          rows: this.rows,
+          rows: mountedCatalogRows,
           heroItem,
           heroCandidates: this.heroCandidates,
           continueWatchingItems: continueWatchingRows.main,
@@ -233,7 +238,7 @@ export function createHomeScreenMethods23() {
               cardStyle: this.layoutPrefs?.continueWatchingCardStyle || "card"
             })
           : "";
-        legacyRowsPayload = renderLegacyCatalogRowsMarkup(this.rows, {
+        legacyRowsPayload = renderLegacyCatalogRowsMarkup(mountedCatalogRows, {
           layoutMode: this.layoutMode,
           showPosterLabels,
           showCatalogAddonName,
