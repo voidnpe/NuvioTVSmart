@@ -45,6 +45,7 @@ import {
 import {
   createFramePaceMonitor,
   readMeasuredTvVerdict,
+  readStoredTvVerdict,
   getRecoveryTrialDelayMs,
   shouldAttemptTvRecoveryTrial,
   storeMeasuredTvTier,
@@ -329,7 +330,7 @@ function applyPerformanceMode() {
 // stored measurement (tvAdaptiveTier.js), which a steady session clears.
 // The frame count makes every frame after a key a main-thread frame, so a TV
 // that starts on the full profile and holds it gets a "full" verdict for this
-// build and is not watched again.
+// build and is not watched again; so does one whose probes ran out.
 function watchTvFramePace() {
   const profile = getTvRuntimePerformanceProfile();
   if (!profile.isTvRuntime || profile.isLegacyTvRuntime || readForcedTvTier() === "constrained") {
@@ -390,6 +391,20 @@ function watchTvFramePace() {
     onFast: (lostMs) => {
       detachListener();
       storeMeasuredTvTier({ tier: "full", appVersion: APP_VERSION, lostMs });
+    },
+    onUndecided: () => {
+      detachListener();
+      // Keys came too quickly to measure one window. What an earlier build
+      // measured on this TV stays in force for this one; with nothing
+      // measured yet, the next launch watches again.
+      const previous = readStoredTvVerdict();
+      if (previous) {
+        storeMeasuredTvTier({
+          tier: previous.tier,
+          appVersion: APP_VERSION,
+          lostMs: previous.lostMs
+        });
+      }
     }
   };
   const attemptRecoveryTrial = () => {
