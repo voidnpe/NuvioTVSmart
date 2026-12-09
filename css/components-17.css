@@ -173,6 +173,23 @@ body:not(.legacy-webos):not(.webos-unpromoted-home-tracks):not(.performance-cons
     margin-bottom 180ms ease-out;
 }
 
+/* Tizen: the expanded card's width changes in one step and the cards that
+   move slide by transform instead (slidePosterCards); a width
+   transition laid out and repainted the row on every frame (D14). */
+.tizen-tv:not(.performance-constrained) .home-screen-shell.home-layout-modern .home-poster-card {
+  transition:
+    margin-top 180ms ease-out,
+    margin-bottom 180ms ease-out;
+}
+
+/* The cards after it slide out from under the expanded card, not over it. */
+.tizen-tv:not(.performance-constrained)
+  .home-screen-shell.home-layout-modern
+  .home-poster-card.is-expanded {
+  position: relative;
+  z-index: 1;
+}
+
 .home-screen-shell.home-layout-modern .home-poster-card:not(.is-landscape),
 .home-screen-shell.home-layout-modern .home-seeall-card {
   --home-poster-radius: 24px;
