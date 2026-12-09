@@ -4,6 +4,11 @@ import { isWatchProgressInProgress } from "../../../domain/model/watchProgress.j
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
 
+// A chip's identity: its source, or its action for the refresh chip.
+function sourceChipKey(chip) {
+  return String(chip?.dataset?.addon || chip?.dataset?.action || "");
+}
+
 export function createStreamScreenMethods07() {
   const {
     DirectDebridResolver,
@@ -150,8 +155,13 @@ export function createStreamScreenMethods07() {
         }
         return;
       }
-      this.focusState = { zone: "filter", index: clamp(index, 0, Math.max(0, chips.length - 1)) };
-      this.focusList(chips, this.focusState.index);
+      // Chips are keyed by source, like Android's chip row: sources that
+      // answer move ahead of those still loading, and focus stays on the
+      // source it was on, not on whatever chip now holds its old place.
+      const keyed = this.focusState?.key ? chips.findIndex((chip) => sourceChipKey(chip) === this.focusState.key) : -1;
+      const chipIndex = clamp(keyed >= 0 ? keyed : index, 0, Math.max(0, chips.length - 1));
+      this.focusState = { zone: "filter", index: chipIndex, key: sourceChipKey(chips[chipIndex]) };
+      this.focusList(chips, chipIndex);
     },
     restoreScrollPosition() {
       const list = this.container?.querySelector(".stream-route-list");
