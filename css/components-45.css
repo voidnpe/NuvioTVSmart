@@ -1,5 +1,5 @@
 .performance-constrained .series-detail-backdrop,
-.performance-constrained .series-detail-vignette,
+.performance-constrained .series-detail-vignette-fade,
 .performance-constrained .series-detail-content {
   transition-duration: 250ms !important;
 }
@@ -12,7 +12,7 @@
 }
 
 .performance-constrained .series-detail-backdrop,
-.performance-constrained .series-detail-vignette {
+.performance-constrained .series-detail-vignette-fade {
   transition-duration: 800ms !important;
 }
 
