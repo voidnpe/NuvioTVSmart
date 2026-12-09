@@ -13,6 +13,7 @@ export function createPlayerScreenMethods07() {
   const {
     parentalGuideRepository,
     skipIntroRepository,
+    metaRepository,
     PlayerSettingsStore,
     TrackPreferencesStore,
     cleanDisplayText,
@@ -406,8 +407,12 @@ export function createPlayerScreenMethods07() {
       const contentId = this.params?.itemId || this.params?.contentId || this.params?.videoId || "";
       const videoId = this.params?.videoId || "";
       const isSeries = isSeriesItemType(identity.itemType);
+      // Series opened under a TMDB, Kitsu or MAL id still have segments: the repository
+      // resolves the IMDb id or asks the anime providers directly (Android parity, plus
+      // TMDB). The detail screen's meta often already knows the IMDb id.
+      const seriesImdbId = isSeries ? identity.imdbId || this.getCachedMetaImdbId(identity.itemType) : "";
       const hasIdentity = isSeries
-        ? Boolean(identity.imdbId && identity.season && identity.episode)
+        ? Boolean(seriesImdbId || identity.tmdbId || contentId || videoId)
         : Boolean(identity.imdbId || identity.tmdbId || contentId || videoId);
       if (!hasIdentity) {
         this.skipIntroApiIntervals = [];
@@ -423,9 +428,11 @@ export function createPlayerScreenMethods07() {
       };
       const apiPromise = hasIdentity
         ? (isSeries
-            ? skipIntroRepository.getSkipIntervals(identity.imdbId, identity.season, identity.episode, {
+            ? skipIntroRepository.getSkipIntervals(seriesImdbId, identity.season, identity.episode, {
                 contentId: this.params?.itemId,
-                videoId: this.params?.videoId
+                videoId: this.params?.videoId,
+                // Only a route TMDB id: a bare numeric item id may belong to any addon.
+                tmdbId: this.params?.tmdbId || this.params?.tmdb_id || ""
               })
             : skipIntroRepository.getMovieSkipIntervals({
                 imdbId: identity.imdbId,
@@ -460,6 +467,12 @@ export function createPlayerScreenMethods07() {
         }
       });
       await Promise.all([apiPromise, chaptersPromise]);
+    },
+    getCachedMetaImdbId(itemType = this.params?.itemType) {
+      const itemId = String(this.params?.itemId || "").trim();
+      const meta = itemId ? metaRepository.getCachedMeta(itemType, itemId) : null;
+      const imdbId = String(meta?.imdbId || meta?.imdb_id || "").trim();
+      return /^tt\d+$/i.test(imdbId) ? imdbId : "";
     },
     async refreshChapterSkipIntervals() {
       const settings = PlayerSettingsStore.get();
