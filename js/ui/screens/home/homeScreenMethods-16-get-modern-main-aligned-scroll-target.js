@@ -1,4 +1,5 @@
 import * as internals from "./homeScreenContext.js";
+import { getTrackCardOffsetLeft } from "./homeTrackStrip.js";
 
 export function createHomeScreenMethods16() {
   const { Router, MODERN_HOME_CONSTANTS, HOME_PERF_DEBUG, homePerfNow, logHomePerf } = internals;
@@ -10,17 +11,19 @@ export function createHomeScreenMethods16() {
         return null;
       }
       const anchor = this.getMainFocusAnchor(target);
+      // The rows' on-screen offset during a compositor camera move (methods-02).
+      const scrollTop = this.getVisualScrollTop ? this.getVisualScrollTop(main) : Number(main.scrollTop || 0);
       const mainRect = main.getBoundingClientRect();
       const anchorRect = anchor.getBoundingClientRect();
       const targetRect = target.getBoundingClientRect();
       const inset = this.getRowFocusInset();
       const visibleTop = mainRect.top + inset;
       const visibleBottom = mainRect.bottom - 24;
-      const anchorTop = anchorRect.top - mainRect.top + main.scrollTop - Number(layoutAdjustment || 0);
-      const anchorBottom = anchorRect.bottom - mainRect.top + main.scrollTop - Number(layoutAdjustment || 0);
-      const targetTop = targetRect.top - mainRect.top + main.scrollTop - Number(layoutAdjustment || 0);
-      const adjustedTop = mainRect.top + anchorTop - main.scrollTop;
-      const adjustedBottom = mainRect.top + anchorBottom - main.scrollTop;
+      const anchorTop = anchorRect.top - mainRect.top + scrollTop - Number(layoutAdjustment || 0);
+      const anchorBottom = anchorRect.bottom - mainRect.top + scrollTop - Number(layoutAdjustment || 0);
+      const targetTop = targetRect.top - mainRect.top + scrollTop - Number(layoutAdjustment || 0);
+      const adjustedTop = mainRect.top + anchorTop - scrollTop;
+      const adjustedBottom = mainRect.top + anchorBottom - scrollTop;
       const currentAnchor = this.getMainFocusAnchor(current);
       const sameAnchor = Boolean(currentAnchor && currentAnchor === anchor);
       const isHorizontalMove = direction === "left" || direction === "right";
@@ -39,7 +42,7 @@ export function createHomeScreenMethods16() {
         // 28px title gap the title lost its top 19px.
         const rowHead = target.closest?.(".home-row")?.querySelector?.(".home-row-head");
         if (rowHead) {
-          const headTop = rowHead.getBoundingClientRect().top - mainRect.top + main.scrollTop - Number(layoutAdjustment || 0);
+          const headTop = rowHead.getBoundingClientRect().top - mainRect.top + scrollTop - Number(layoutAdjustment || 0);
           nextValue = Math.min(nextValue, headTop - 8);
         }
       } else if (adjustedTop < visibleTop) {
@@ -62,15 +65,17 @@ export function createHomeScreenMethods16() {
         return null;
       }
       const anchor = this.getMainFocusAnchor(target);
+      // The rows' on-screen offset during a compositor camera move (methods-02).
+      const scrollTop = this.getVisualScrollTop ? this.getVisualScrollTop(main) : Number(main.scrollTop || 0);
       const mainRect = main.getBoundingClientRect();
       const anchorRect = anchor.getBoundingClientRect();
       const inset = this.getRowFocusInset();
       const visibleTop = mainRect.top + inset;
       const visibleBottom = mainRect.bottom - 24;
-      const anchorTop = anchorRect.top - mainRect.top + main.scrollTop - Number(layoutAdjustment || 0);
-      const anchorBottom = anchorRect.bottom - mainRect.top + main.scrollTop - Number(layoutAdjustment || 0);
-      const adjustedTop = mainRect.top + anchorTop - main.scrollTop;
-      const adjustedBottom = mainRect.top + anchorBottom - main.scrollTop;
+      const anchorTop = anchorRect.top - mainRect.top + scrollTop - Number(layoutAdjustment || 0);
+      const anchorBottom = anchorRect.bottom - mainRect.top + scrollTop - Number(layoutAdjustment || 0);
+      const adjustedTop = mainRect.top + anchorTop - scrollTop;
+      const adjustedBottom = mainRect.top + anchorBottom - scrollTop;
       const minVisible = Math.max(32, Math.min(72, Math.round(Number(anchor.offsetHeight || 0) * 0.22)));
       let nextValue = null;
       if (adjustedBottom <= visibleTop + minVisible) {
@@ -181,7 +186,7 @@ export function createHomeScreenMethods16() {
       const metrics = this.getTrackViewportMetrics(track);
       const visibleNodes = rowNodes
         .map((node) => {
-          const left = Number(node.offsetLeft || 0);
+          const left = getTrackCardOffsetLeft(node, track) ?? Number(node.offsetLeft || 0);
           const right = left + Number(node.offsetWidth || 0);
           return {
             node,

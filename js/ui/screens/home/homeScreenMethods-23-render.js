@@ -14,6 +14,7 @@ export function createHomeScreenMethods23() {
     HOME_GRID_SAFE_MAX_COLUMNS,
     HOME_MAX_ITEMS_PER_ROW_CLASSIC,
     HOME_PERF_DEBUG,
+    ensureExpandedPosterParts,
     escapeAttribute,
     escapeHtml,
     formatCatalogRowTitle,
@@ -319,6 +320,16 @@ export function createHomeScreenMethods23() {
           incremental: canUpdateInPlace,
           focusedNode: liveFocusedNode
         });
+        if (updatedInPlace) {
+          this.refreshExpandedPosterParts();
+        } else if (expandFocusedPoster) {
+          // A card drawn expanded needs its expanded parts before it paints.
+          this.container.querySelectorAll(".home-main .home-poster-card.is-expanded").forEach((card) => {
+            if (ensureExpandedPosterParts(card)) {
+              (this.expandedPartsCards ||= new Set()).add(card);
+            }
+          });
+        }
         if (updatedInPlace && legacyRowsPayload && this.homeRowWindow) {
           // A parked row rewritten in place keeps its old pinned height (a Grid
           // section can change its number of lines): measure it again, the window
