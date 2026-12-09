@@ -2,6 +2,10 @@ import { syncHtmlSubtitleClearance } from "./subtitleOverlayClearance.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 
+// How long a resumed hls.js play may take to reach its start position
+// before the player seeks there itself.
+const HLS_START_POSITION_WAIT_MS = 8000;
+
 export function createPlayerScreenMethods31() {
   const { PlayerController, PlayerSettingsStore, t, escapeHtml, formatNextEpisodeAirDate, TrackingScrobbleService } = internals;
 
@@ -134,6 +138,18 @@ export function createPlayerScreenMethods31() {
       }
 
       const now = Date.now();
+      // hls.js was asked to start at this position and seeks there itself once
+      // the first segments are in; a seek of ours now would load the start
+      // twice. Seek only if it has not got there in time.
+      if (
+        PlayerController.playbackEngine === "hls.js" &&
+        Math.abs(Number(PlayerController.hlsStartPositionSeconds || 0) - targetSeconds) < 1
+      ) {
+        restore.hlsStartWaitSince ||= now;
+        if (now - restore.hlsStartWaitSince < HLS_START_POSITION_WAIT_MS) {
+          return;
+        }
+      }
       if (!force && now - Number(restore.lastAttemptAt || 0) < 700) {
         return;
       }

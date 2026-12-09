@@ -37,9 +37,11 @@ export function createPlayerScreenMethods18() {
       const candidateHeaders = this.getCurrentStreamRequestHeaders(sourceCandidate);
       const contextHeaders = context?.requestHeaders && typeof context.requestHeaders === "object" ? context.requestHeaders : {};
       const requestHeaders = { ...candidateHeaders, ...contextHeaders };
+      const resumeSeconds = Number(this.pendingPlaybackRestore?.timeSeconds || 0);
       const playbackContext = {
         ...(context && typeof context === "object" ? context : {}),
-        ...(Object.keys(requestHeaders).length ? { requestHeaders } : {})
+        ...(Object.keys(requestHeaders).length ? { requestHeaders } : {}),
+        ...(resumeSeconds > 0 ? { startPositionSeconds: resumeSeconds } : {})
       };
       saveReusableStreamLink(this, sourceCandidate || this.getCurrentStreamCandidate(), { url: playbackUrl, headers: requestHeaders });
       PlayerController.setStartupPresentationAudioMuted?.(true);
