@@ -12,6 +12,9 @@ export function createSettingsScreenMethods12() {
     renderRootSidebar,
     getLatestAppUpdate,
     showAppUpdatePrompt,
+    showAppUpdateFlow,
+    showAppUpdateReadinessDialog,
+    TizenAppUpdate,
     CURRENT_APP_VERSION,
     SETTINGS_VERSION_LABEL,
     PRIVACY_URL,
@@ -127,13 +130,18 @@ export function createSettingsScreenMethods12() {
         try {
           const update = await getLatestAppUpdate({ currentVersion: CURRENT_APP_VERSION });
           this.aboutUpdateStatus = update ? String(update.tag || "") : t("update_latest_version", {}, "You’re using the latest version.");
-          if (update) showAppUpdatePrompt(update);
+          if (update && TizenAppUpdate.isEnabled()) showAppUpdateFlow(update);
+          else if (update) showAppUpdatePrompt(update);
         } catch (_) {
           this.aboutUpdateStatus = t("update_error_check_failed", {}, "Update check failed");
         }
         await this.render({ refreshModel: false });
       });
       this.actionMap.set("about:debugConsole", () => Router.navigate("debugConsole"));
+      const selfUpdate = TizenAppUpdate.isEnabled();
+      if (selfUpdate) {
+        this.actionMap.set("about:updatesOnTv", () => showAppUpdateReadinessDialog());
+      }
 
       return `
           ${this.renderSectionHeader(SECTION_META.find((item) => item.id === "about"))}
@@ -155,6 +163,15 @@ export function createSettingsScreenMethods12() {
                 subtitle:
                   this.aboutUpdateStatus || t("about_check_updates_subtitle", {}, "Check the latest release for manual installation")
               })}
+              ${
+                selfUpdate
+                  ? this.renderActionRow({
+                      focusKey: "about:updatesOnTv",
+                      title: t("update_tizen_readiness_title", {}, "Updates on this TV"),
+                      subtitle: t("update_tizen_readiness_subtitle", {}, "Nuvio can update itself when these are ready.")
+                    })
+                  : ""
+              }
               ${this.renderActionRow({
                 focusKey: "about:privacy",
                 title: t("settings.about.privacyPolicy.title"),

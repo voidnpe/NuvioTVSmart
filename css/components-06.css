@@ -134,6 +134,413 @@
   text-align: center;
 }
 
+/* Tizen self-update: status line and progress inside the App Update dialog */
+
+.app-update-status {
+  color: #ffffff;
+  font-size: 28px;
+  line-height: 1.4;
+}
+
+.app-update-status-info {
+  color: #b3b3b3;
+}
+
+.app-update-status-error {
+  color: var(--error-color, #cf6679);
+}
+
+.app-update-note {
+  display: none;
+  color: #b3b3b3;
+  font-size: 24px;
+  line-height: 1.4;
+}
+
+.app-update-note-visible {
+  display: block;
+}
+
+.app-update-progress {
+  display: none;
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #242424;
+}
+
+.app-update-progress-visible {
+  display: block;
+}
+
+.app-update-progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 4px;
+  background: var(--secondary-color, #f5f5f5);
+  transition: width 180ms linear;
+}
+
+/* Progress strip while the update is prepared with the dialog hidden; never
+   focusable, so it cannot take the remote from the current screen. */
+
+.app-update-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  min-height: 76px;
+  padding: 10px 64px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #1a1a1a;
+  border-bottom: 2px solid #333333;
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: 600;
+  pointer-events: none;
+  animation: appUpdateStripEnter 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-update-strip-exit {
+  opacity: 0;
+  transform: translateY(-100%);
+  transition:
+    opacity 150ms ease-in,
+    transform 240ms ease-in;
+}
+
+@keyframes appUpdateStripEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.app-update-strip-icon {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin-right: 24px;
+  color: #ffffff;
+}
+
+.app-update-strip-icon svg {
+  width: 44px;
+  height: 44px;
+}
+
+.app-update-strip-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: rgba(245, 245, 245, 0.18);
+  transition: width 180ms linear;
+}
+
+/* Work with no percentage (checking, preparing, signing, handing over): a
+   short segment glides along the same track, so the wait reads as work. */
+.app-update-progress-busy .app-update-progress-fill,
+.app-update-strip-busy .app-update-strip-fill {
+  width: 32%;
+  transition: none;
+  animation: appUpdateBusy 1400ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes appUpdateBusy {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(312.5%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-update-progress-busy .app-update-progress-fill,
+  .app-update-strip-busy .app-update-strip-fill {
+    width: 100%;
+    animation: none;
+    opacity: 0.35;
+  }
+}
+
+.app-update-strip-text {
+  position: relative;
+  flex: 1;
+}
+
+.app-update-strip-check {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 24px;
+  border-radius: 50%;
+  background: #2e7d32;
+  color: #ffffff;
+}
+
+.app-update-strip-check svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* Empties over the time the "Updated" notice stays, like Android's ring. */
+.app-update-strip-ring {
+  position: relative;
+  width: 40px;
+  height: 40px;
+}
+
+.app-update-strip-ring svg {
+  width: 40px;
+  height: 40px;
+  transform: rotate(-90deg);
+}
+
+.app-update-strip-ring circle {
+  fill: none;
+  stroke: #b3b3b3;
+  stroke-width: 3;
+  stroke-linecap: round;
+  /* 2 * pi * r for r = 16 */
+  stroke-dasharray: 100.53;
+  stroke-dashoffset: 0;
+  animation-name: appUpdateRingEmpty;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes appUpdateRingEmpty {
+  to {
+    stroke-dashoffset: 100.53;
+  }
+}
+
+/* "Updates on this TV" checklist */
+
+.app-update-readiness-row {
+  display: flex;
+  align-items: flex-start;
+  padding: 12px 0;
+}
+
+.app-update-readiness-icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  margin-right: 20px;
+}
+
+.app-update-readiness-icon svg {
+  width: 36px;
+  height: 36px;
+}
+
+.app-update-readiness-ok .app-update-readiness-icon {
+  color: #66bb6a;
+}
+
+.app-update-readiness-failed .app-update-readiness-icon {
+  color: var(--error-color, #cf6679);
+}
+
+.app-update-readiness-info .app-update-readiness-icon {
+  color: #b3b3b3;
+}
+
+.app-update-readiness-text {
+  color: #ffffff;
+  font-size: 27px;
+  line-height: 1.35;
+}
+
+.app-update-readiness-skipped .app-update-readiness-text {
+  color: #757575;
+}
+
+.app-update-readiness-note {
+  margin-top: 6px;
+  color: #b3b3b3;
+  font-size: 24px;
+  line-height: 1.4;
+}
+
+.app-update-readiness-checking {
+  opacity: 0.5;
+}
+
+/* "Create a signing certificate": QR code left, steps and live status right,
+   laid out like the watch party invite. */
+
+.app-update-cert {
+  display: flex;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.app-update-cert-qr {
+  flex: 0 0 auto;
+  width: 336px;
+  height: 336px;
+  margin-right: 48px;
+  border-radius: 24px;
+  background: #ffffff;
+  transition: opacity 200ms linear;
+}
+
+.app-update-cert-scan,
+.app-update-cert-steps,
+.app-update-cert-network {
+  transition: opacity 200ms linear;
+}
+
+/* The code and its steps only matter while the TV waits for the phone;
+   the status line stays in full. */
+.app-update-cert-qr-off .app-update-cert-qr {
+  opacity: 0.12;
+}
+
+.app-update-cert-qr-off .app-update-cert-scan,
+.app-update-cert-qr-off .app-update-cert-steps,
+.app-update-cert-qr-off .app-update-cert-network {
+  opacity: 0.45;
+}
+
+.app-update-cert-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-update-cert-scan {
+  color: #ffffff;
+  font-size: 32px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+
+.app-update-cert-steps {
+  margin-top: 16px;
+  color: #b3b3b3;
+  font-size: 26px;
+  line-height: 1.45;
+}
+
+.app-update-cert-network {
+  margin-top: 12px;
+  color: #808080;
+  font-size: 24px;
+  line-height: 1.4;
+}
+
+.app-update-cert-status {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 32px;
+  color: #ffffff;
+  font-size: 28px;
+  line-height: 1.35;
+}
+
+.app-update-cert-status-icon {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  margin-right: 20px;
+}
+
+.app-update-cert-status-icon svg {
+  width: 36px;
+  height: 36px;
+}
+
+.app-update-cert-ok .app-update-cert-status-icon {
+  color: #66bb6a;
+}
+
+.app-update-cert-error .app-update-cert-status-icon {
+  color: var(--error-color, #cf6679);
+}
+
+.app-update-cert-error .app-update-cert-status-text {
+  color: #ffb6b6;
+}
+
+/* Waiting for the phone: a slow, calm pulse. */
+.app-update-cert-waiting .app-update-cert-status-icon::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: appUpdateCertPulse 1600ms ease-in-out infinite;
+}
+
+/* Working on the TV: a turning ring. */
+.app-update-cert-busy .app-update-cert-status-icon::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border: 3px solid rgba(255, 255, 255, 0.24);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: appUpdateCertTurn 900ms linear infinite;
+}
+
+@keyframes appUpdateCertPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes appUpdateCertTurn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-update-cert-qr,
+  .app-update-cert-scan,
+  .app-update-cert-steps,
+  .app-update-cert-network {
+    transition: none;
+  }
+
+  .app-update-cert-waiting .app-update-cert-status-icon::before,
+  .app-update-cert-busy .app-update-cert-status-icon::before {
+    animation: none;
+  }
+}
+
 /* Actions column — gap=16dp=32px */
 
 .nuvio-dialog-actions {
