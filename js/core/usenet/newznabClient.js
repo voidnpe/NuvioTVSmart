@@ -18,6 +18,7 @@ import {
   usenetThrowIfKnownError
 } from "./newznabProtocol.js";
 import { usenetFilterQueryResults, usenetMatchesRelease } from "./usenetRelease.js";
+import { RequestOutcome, UsenetSourceStats } from "./usenetSourceStats.js";
 
 const STATE_KEY = "usenetIndexerState";
 const MAX_XML_BYTES = 4 * 1024 * 1024;
@@ -73,7 +74,12 @@ function withTimeoutSignal(timeoutMs) {
   };
 }
 
-async function fetchIndexerXml(indexer, url, { ignoreCooldown = false } = {}) {
+async function fetchIndexerXml(
+  indexer,
+  url,
+  { ignoreCooldown = false, kind = null, stats = null } = {}
+) {
+  const sourceStats = stats || UsenetSourceStats;
   const now = Date.now();
   const blockedUntil = Number(stateFor(indexer)?.blockedUntil || 0);
   if (!ignoreCooldown && blockedUntil > now) {
@@ -81,6 +87,9 @@ async function fetchIndexerXml(indexer, url, { ignoreCooldown = false } = {}) {
   }
   const timeoutMs = Math.max(1, Number(indexer.timeoutSeconds || 25)) * 1000;
   const timeout = withTimeoutSignal(timeoutMs);
+  const startedAt = Date.now();
+  const count = (outcome, elapsedMs = 0) =>
+    sourceStats?.indexerRequest?.(indexer.id, kind, outcome, elapsedMs);
   let response;
   try {
     response = await fetch(url.toString(), {
@@ -93,14 +102,19 @@ async function fetchIndexerXml(indexer, url, { ignoreCooldown = false } = {}) {
       signal: timeout.signal
     });
   } catch (error) {
+    count(RequestOutcome.FAILED);
     updateState(indexer, () => ({ problem: "UNREACHABLE" }));
     throw new Error("Could not reach indexer", { cause: error });
   } finally {
     timeout.cancel();
   }
   const text = await response.text().catch(() => "");
-  if (text.length > MAX_XML_BYTES) throw new Error("Indexer response is too large");
+  if (text.length > MAX_XML_BYTES) {
+    count(RequestOutcome.FAILED);
+    throw new Error("Indexer response is too large");
+  }
   if (response.status === 429) {
+    count(RequestOutcome.LIMITED);
     const retryAfter = Number(response.headers.get("Retry-After"));
     const wait = Math.min(
       MAX_THROTTLE_MS,
@@ -112,10 +126,18 @@ async function fetchIndexerXml(indexer, url, { ignoreCooldown = false } = {}) {
     throw new IndexerCooldownException(Date.now() + wait);
   }
   if (response.status < 200 || response.status >= 300) {
-    usenetThrowIfKnownError(text);
-    if (response.status === 401 || response.status === 403) throw new NewznabAuthException();
-    throw new IndexerHttpException(response.status);
+    try {
+      usenetThrowIfKnownError(text);
+      if (response.status === 401 || response.status === 403) throw new NewznabAuthException();
+      throw new IndexerHttpException(response.status);
+    } catch (error) {
+      count(
+        error instanceof NewznabQuotaException ? RequestOutcome.LIMITED : RequestOutcome.FAILED
+      );
+      throw error;
+    }
   }
+  count(RequestOutcome.ANSWERED, Date.now() - startedAt);
   return text;
 }
 
@@ -157,7 +179,10 @@ export class NewznabClient {
       return base;
     })();
     try {
-      const xml = await fetchIndexerXml(indexer, capsUrl, { ignoreCooldown: live });
+      const xml = await fetchIndexerXml(indexer, capsUrl, {
+        ignoreCooldown: live,
+        stats: this.stats
+      });
       const caps = parseUsenetCapabilities(xml);
       // LocalStore JSON-serializes objects, so keep Set-backed params as arrays.
       const cachedCaps = {
@@ -198,12 +223,16 @@ export class NewznabClient {
         return fallback;
       })();
     searchUrl.searchParams.set("limit", "1");
-    const xml = await fetchIndexerXml(indexer, searchUrl, { ignoreCooldown: true });
+    const xml = await fetchIndexerXml(indexer, searchUrl, {
+      ignoreCooldown: true,
+      stats: this.stats
+    });
     usenetRequireSearchAnswer(xml);
     return true;
   }
 
   async pages(indexer, url, request, caps, results, wholeSeason = false) {
+    const kind = request?.series === false ? "movie" : "show";
     const limit = Math.max(1, Math.min(100, Number(caps.limit) || 100));
     const releases = [];
     const seenUrls = new Set();
@@ -219,7 +248,7 @@ export class NewznabClient {
       nextUrl.searchParams.set("limit", String(pageSize));
       let xml;
       try {
-        xml = await fetchIndexerXml(indexer, nextUrl);
+        xml = await fetchIndexerXml(indexer, nextUrl, { kind, stats: this.stats });
       } catch (error) {
         if (offset === 0) throw error;
         break;
