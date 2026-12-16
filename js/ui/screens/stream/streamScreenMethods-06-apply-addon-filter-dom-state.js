@@ -179,7 +179,10 @@ export function createStreamScreenMethods06() {
 
       const chipTrack = target.closest(".stream-route-chip-track");
       if (chipTrack) {
-        const left = target.offsetLeft;
+        // The track is not positioned, so a chip's offsetLeft counts from the
+        // track's own offset parent, as does the track's offsetLeft. The
+        // difference is the chip's place in the track's scroll coordinates.
+        const left = target.offsetLeft - (target.offsetParent === chipTrack ? 0 : chipTrack.offsetLeft);
         const right = left + target.offsetWidth;
         const viewLeft = chipTrack.scrollLeft;
         const viewRight = viewLeft + chipTrack.clientWidth;
