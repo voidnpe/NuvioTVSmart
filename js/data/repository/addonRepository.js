@@ -126,9 +126,21 @@ class AddonRepository {
     if (!cleanBaseUrl || !this.isValidManifestCacheAddon(addon, cleanBaseUrl)) {
       return;
     }
-    this.manifestCache.set(cleanBaseUrl, { ...addon, baseUrl: cleanBaseUrl });
+    const entry = { ...addon, baseUrl: cleanBaseUrl };
+    const previous = this.manifestCache.get(cleanBaseUrl);
+    const unchanged =
+      previous &&
+      this.manifestCacheTimestamps.get(cleanBaseUrl) > 0 &&
+      JSON.stringify(previous) === JSON.stringify(entry);
+    this.manifestCache.set(cleanBaseUrl, entry);
     this.manifestCacheTimestamps.set(cleanBaseUrl, Date.now());
-    this.scheduleManifestCachePersist();
+    // Every launch revalidates every manifest. An unchanged one is not written
+    // again: rewriting the whole cache (210 KB with three add-ons) only to move
+    // its timestamps competes with the writes that matter for localStorage's
+    // commits. The fresh stamp stays in memory and goes out with the next write.
+    if (!unchanged) {
+      this.scheduleManifestCachePersist();
+    }
   }
 
   deleteManifestCacheEntry(baseUrl) {
