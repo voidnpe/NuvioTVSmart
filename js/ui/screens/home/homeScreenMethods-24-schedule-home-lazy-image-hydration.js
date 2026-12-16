@@ -8,7 +8,11 @@ import {
 } from "../../images/tvPosterRescaler.js";
 import { getTvArtworkPixelRatio } from "../../../platform/tvRuntimePerformance.js";
 import { getArtworkEvictIdleMs, getArtworkEvictMarginPx, getDeviceMemoryGb } from "../../../platform/tvPerformancePolicy.js";
-import { TraktSettingsStore } from "../../../data/local/traktSettingsStore.js";
+import { TraktSettingsStore, SimklRewatchMode } from "../../../data/local/traktSettingsStore.js";
+import { SimklAuthService } from "../../../data/repository/simklAuthService.js";
+import { SimklSyncService } from "../../../data/repository/simklSyncService.js";
+import { applyRewatchRunPositions } from "./continueWatchingRewatchRuns.js";
+import { isLiveContinueWatchingItem } from "./liveContinueWatching.js";
 
 export function createHomeScreenMethods24() {
   const HOME_BOUNDED_HYDRATION_PACE_QUIET_MS = 230;
@@ -909,7 +913,7 @@ export function createHomeScreenMethods24() {
           return;
         }
         const contentId = String(entry?.contentId || "").trim();
-        if (!contentId || inProgressSeriesIds.has(contentId)) {
+        if (!contentId || inProgressSeriesIds.has(contentId) || isLiveContinueWatchingItem(entry)) {
           return;
         }
         if (!isSeriesTypeForContinueWatching(entry?.contentType)) {
@@ -937,9 +941,19 @@ export function createHomeScreenMethods24() {
           .forEach(addSeed);
       }
 
-      return Array.from(latestCompletedByContent.values()).sort(
+      const seeds = Array.from(latestCompletedByContent.values()).sort(
         (left, right) => Number(right.updatedAt || 0) - Number(left.updatedAt || 0)
       );
+      let rewatchRuns = [];
+      try {
+        const mode = TraktSettingsStore.get()?.simklRewatchMode || SimklRewatchMode.OFF;
+        if (mode !== SimklRewatchMode.OFF && SimklAuthService.isAuthenticated()) {
+          rewatchRuns = SimklSyncService.getRewatchRuns?.() || [];
+        }
+      } catch (_) {
+        rewatchRuns = [];
+      }
+      return applyRewatchRunPositions(seeds, rewatchRuns, { cutoffMs });
     },
     buildWatchedEpisodeIndex(watchedItems = []) {
       const byContent = new Map();

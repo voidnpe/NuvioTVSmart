@@ -165,7 +165,7 @@ export function createPlayerScreenMethods02() {
       );
     },
     buildPostPlayRecommendationSnapshot({ playbackEnded = this.postPlayPlaybackEnded } = {}) {
-      const settings = PlayerSettingsStore.get();
+      const settings = PlayerSettingsStore.getSnapshot();
       const rawContentType = normalizeItemType(this.params?.itemType || "movie");
       const contentType = isSeriesItemType(rawContentType) ? "series" : rawContentType;
       const current = Number(this.getPlaybackCurrentSeconds() || 0);

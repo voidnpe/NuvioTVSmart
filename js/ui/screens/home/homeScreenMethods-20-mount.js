@@ -70,6 +70,7 @@ export function createHomeScreenMethods20() {
       ScreenUtils.show(this.container);
       this.ensureDelegatedEventsBound();
       this.ensureAddonManifestSubscriptions();
+      this.ensureSimklRewatchSubscription();
       this.sidebarExpanded = false;
       this.sidebarOpenedByBack = false;
       this.pillIconOnly = Boolean(navigationContext?.isBackNavigation && returnFocusState?.focusKind !== "sidebar");

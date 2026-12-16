@@ -4,7 +4,8 @@ import { requestWebOsCompanionService } from "./webosCompanionService.js";
 async function companion(method, parameters) {
   const result = await requestWebOsCompanionService({ method, parameters });
   const payload = result?.payload || {};
-  if (payload.returnValue === false) throw new Error("Audio conversion unavailable");
+  if (payload.returnValue === false)
+    throw new Error(String(payload.errorText || "Audio conversion unavailable"));
   return payload;
 }
 async function localServiceBase() {
@@ -35,9 +36,27 @@ async function openCompatibleSource(controller, originalUrl) {
   return controller.webOsCompatibleAudio.url;
 }
 function playableOriginalUrl(controller, originalUrl) {
-  return controller.webOsCompatibleAudio?.originalUrl === originalUrl
-    ? openCompatibleSource(controller, originalUrl)
-    : Promise.resolve(originalUrl);
+  if (controller.webOsCompatibleAudio?.originalUrl !== originalUrl)
+    return Promise.resolve(originalUrl);
+  return openCompatibleSource(controller, originalUrl).then((result) => {
+    // No playable track remains; never hand the server's convert descriptor to the video.
+    if (typeof result === "string") return result;
+    throw new Error("Unsupported audio");
+  });
+}
+// webOS MKV playback needs the app's staged order (src -> mediaId -> load);
+// reloading the local service stream directly skips it and is refused on webOS 6.
+async function loadWebOsMkvSource(controller, url) {
+  controller.resetNativeMediaState();
+  if (
+    typeof controller.applyWebOsStagedNativeSource === "function" &&
+    typeof controller.prepareWebOsStagedNativePlayback === "function"
+  ) {
+    controller.applyWebOsStagedNativeSource(url, "native-file");
+    await controller.prepareWebOsStagedNativePlayback(null, null);
+    return;
+  }
+  controller.applyNativeSource(url, "video/x-matroska", "native-file");
 }
 function active(controller, state) {
   return controller.webOsDtsAudioState === state && !state.cancelled;
@@ -155,9 +174,11 @@ async function reload(controller, state, url) {
     video.addEventListener("loadedmetadata", loaded);
     video.addEventListener("error", failed);
     timer = setTimeout(failed, 30000);
-    controller.resetNativeMediaState();
-    controller.applyNativeSource(url, "video/x-matroska", "native-file");
-    video.play()?.catch(() => {});
+    void loadWebOsMkvSource(controller, url)
+      .then(() => {
+        if (active(controller, state)) video.play()?.catch(() => {});
+      })
+      .catch(failed);
   });
 }
 function select(controller, state) {
@@ -350,7 +371,7 @@ export function createWebOsDtsAudioMethods() {
         const compatible = await openCompatibleSource(this, url);
         if (this.currentPlaybackUrl !== url) return false;
         if (typeof compatible === "object") {
-          this.webOsRejectedAudioCodecs = new Set(["flac", "opus"]);
+          this.webOsRejectedAudioCodecs = new Set(["dts", "truehd", "flac", "opus"]);
           const index = Number(compatible.trackIndex) || 0;
           return this.setWebOsAudioTrackWithDtsConversion(
             { sourceTrackId: compatible.trackNumber },
@@ -363,13 +384,16 @@ export function createWebOsDtsAudioMethods() {
         }
         if (this.webOsCompatibleAudio?.originalUrl !== url) return false;
         const compatibleUrl = compatible;
-        this.webOsRejectedAudioCodecs = new Set(["flac", "opus"]);
-        this.resetNativeMediaState();
-        this.applyNativeSource(compatibleUrl, "video/x-matroska", "native-file");
+        this.webOsRejectedAudioCodecs = new Set(["dts", "truehd", "flac", "opus"]);
+        await loadWebOsMkvSource(this, compatibleUrl);
+        if (this.currentPlaybackUrl !== url) return false;
         this.video.play()?.catch(() => {});
         return true;
-      } catch (_) {
+      } catch (error) {
         this.webOsCompatibleAudio = null;
+        console.warn("webOS compatible audio replay failed", {
+          reason: String(error?.errorText || error?.message || error)
+        });
         return false;
       }
     },
@@ -468,8 +492,13 @@ export function createWebOsDtsAudioMethods() {
           poll(this, state);
           await reload(this, state, `${state.base}${state.path}/media.mkv`);
           if (active(this, state)) select(this, state);
-        } catch (_) {
-          if (active(this, state)) void fallback(this, state);
+        } catch (error) {
+          if (active(this, state)) {
+            console.warn("webOS audio track conversion failed", {
+              reason: String(error?.errorText || error?.message || error)
+            });
+            void fallback(this, state);
+          }
         }
       })();
       return true;

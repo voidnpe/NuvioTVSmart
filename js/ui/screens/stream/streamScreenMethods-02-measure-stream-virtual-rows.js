@@ -14,7 +14,7 @@ export function createStreamScreenMethods02() {
     hasFailedAddonLogo,
     normalizeAddonLogoUrl,
     preloadAddonLogoImages,
-    resolveAddonLogo,
+    resolveStreamLogo,
     findStreamVirtualIndex,
     getStreamScrollTopForIndex,
     clamp,
@@ -138,7 +138,7 @@ export function createStreamScreenMethods02() {
         if (currentLogo) {
           return stream;
         }
-        const addonLogo = resolveAddonLogo(stream?.addonName, lookup);
+        const addonLogo = resolveStreamLogo(stream, lookup);
         return addonLogo ? { ...stream, addonLogo } : stream;
       });
     },
@@ -147,7 +147,7 @@ export function createStreamScreenMethods02() {
         return true;
       }
       return (streams || []).every((stream) => {
-        const addonLogoUrl = normalizeAddonLogoUrl(stream?.addonLogo) || resolveAddonLogo(stream?.addonName, this.addonLogoLookup);
+        const addonLogoUrl = resolveStreamLogo(stream, this.addonLogoLookup);
         if (!addonLogoUrl || hasFailedAddonLogo(addonLogoUrl)) {
           return true;
         }
@@ -161,7 +161,7 @@ export function createStreamScreenMethods02() {
       const urls = Array.from(
         new Set(
           (streams || [])
-            .map((stream) => normalizeAddonLogoUrl(stream?.addonLogo) || resolveAddonLogo(stream?.addonName, this.addonLogoLookup))
+            .map((stream) => resolveStreamLogo(stream, this.addonLogoLookup))
             .filter((url) => url && !hasFailedAddonLogo(url) && !getCachedAddonLogoDisplayUrl(url))
         )
       );

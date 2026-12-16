@@ -1,4 +1,5 @@
 import { trackingErrorMessage } from "../../components/trackingErrorMessage.js";
+import { SimklSyncService } from "../../../data/repository/simklSyncService.js";
 import { ProfileManager } from "../../../core/profile/profileManager.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
@@ -55,6 +56,42 @@ export function createMetaDetailsScreenMethods15() {
       const progressItemsForDetail = this.resumeProgress ? [this.resumeProgress, ...allProgressItems] : allProgressItems;
       this.buildEpisodeState(progressItemsForDetail, allWatchedItems, this.enrichedWatchedState);
       this.nextEpisodeToWatch = this.computeNextEpisodeToWatch(latestProgress);
+    },
+    async setEpisodeRewatchState(episode, rewatched) {
+      if (!episode?.id || !this.isEpisodeMarkedWatched(episode)) return false;
+      const profileId = ProfileManager.getActiveProfileId();
+      const token = this.detailLoadToken;
+      const current = () => ProfileManager.getActiveProfileId() === profileId && this.detailLoadToken === token;
+      const providerIds = {
+        imdbId: resolveMetaImdbId(this.meta, this.params),
+        tmdbId: resolveMetaTmdbId(this.meta, this.params),
+        traktId: resolveMetaTraktId(this.meta, this.params)
+      };
+      const item = {
+        contentId: this.params?.itemId,
+        ...providerIds,
+        contentType: "series",
+        title: this.meta?.name || this.params?.fallbackTitle || episode.title || "Untitled",
+        season: episode.season,
+        episode: episode.episode,
+        videoId: episode.id,
+        watchedAt: Date.now()
+      };
+      try {
+        if (rewatched) {
+          await SimklSyncService.markRewatched(item);
+        } else {
+          await SimklSyncService.unmarkRewatched(item);
+        }
+      } catch (error) {
+        console.warn("Simkl rewatch update failed", error);
+      }
+      if (!current()) return false;
+      await this.refreshEpisodePlaybackState();
+      if (!current()) return false;
+      this.episodeHoldMenu = null;
+      this.syncEpisodePlaybackDom([episode]);
+      return true;
     },
     async setEpisodeWatchedState(episode, watched) {
       const profileId = ProfileManager.getActiveProfileId();
@@ -153,6 +190,10 @@ export function createMetaDetailsScreenMethods15() {
       if (option.action === "toggleWatched") {
         this.closeEpisodeHoldMenu({ restoreFocus: false });
         return this.setEpisodeWatchedState(episode, !this.isEpisodeMarkedWatched(episode));
+      }
+      if (option.action === "markRewatched" || option.action === "unmarkRewatched") {
+        this.closeEpisodeHoldMenu({ restoreFocus: false });
+        return this.setEpisodeRewatchState(episode, option.action === "markRewatched");
       }
       if (option.action === "markSeasonWatched" || option.action === "markSeasonUnwatched") {
         this.closeEpisodeHoldMenu({ restoreFocus: false });
@@ -268,18 +309,29 @@ export function createMetaDetailsScreenMethods15() {
       if (!items.length) {
         return `<div class="series-insight-empty">${escapeHtml(t("detail.noTrailers", {}, "No trailers available."))}</div>`;
       }
+      const fallbackThumbnail = String(this.meta?.background || this.meta?.backdrop || this.meta?.poster || "").trim();
       const cards = items
         .map((trailer, index) => {
           const ytId = String(trailer.ytId || "").trim();
+          const directUrl = String(trailer.url || "").trim();
           const title = trailer.name || trailer.type || t("detail_tab_trailer", {}, "Trailer");
           const subtitle = [trailer.type, trailer.lang ? String(trailer.lang).toUpperCase() : ""].filter(Boolean).join(" • ");
+          const thumbnail =
+            String(trailer.thumbnail || "").trim() || (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : "") || fallbackThumbnail;
           return `
             <article class="detail-morelike-card detail-trailer-card focusable"
                      data-action="openSharedTrailer"
                      data-trailer-index="${index}"
-                     data-trailer-yt-id="${escapeHtml(ytId)}">
+                     data-trailer-yt-id="${escapeHtml(ytId)}"
+                     data-trailer-url="${escapeHtml(directUrl)}"
+                     data-trailer-title="${escapeHtml(title)}"
+                     data-trailer-thumbnail="${escapeHtml(String(trailer.thumbnail || ""))}">
               <div class="detail-morelike-poster-wrap">
-                <img class="detail-morelike-poster-image" src="https://img.youtube.com/vi/${escapeHtml(ytId)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" />
+                ${
+                  thumbnail
+                    ? `<img class="detail-morelike-poster-image" src="${escapeHtml(thumbnail)}" alt="" loading="lazy" decoding="async" />`
+                    : '<div class="detail-morelike-poster placeholder"></div>'
+                }
                 <span class="detail-trailer-play-badge"><img src="assets/icons/trailer_play_button.svg" alt="" aria-hidden="true" /></span>
               </div>
               <div class="detail-morelike-name">${escapeHtml(title)}</div>

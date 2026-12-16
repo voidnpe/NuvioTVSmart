@@ -17,6 +17,7 @@ export function createPlayerScreenMethods35() {
     streamRepository,
     TorrentSettingsStore,
     DirectDebridResolver,
+    UsenetResolver,
     WebOsEngineFsResolver,
     TizenStreamingServerResolver,
     logEngineFsDebug,
@@ -106,10 +107,14 @@ export function createPlayerScreenMethods35() {
         };
         const canUseEngineFs = WebOsEngineFsResolver.canResolveStream(streamCandidate);
         const canUseTizenP2p = TizenStreamingServerResolver.canResolveStream(streamCandidate);
-        const canResolveP2p = canUseEngineFs || canUseTizenP2p;
         const tizenP2pUnsupported = TizenStreamingServerResolver.isUnsupportedOnCurrentTizen(streamCandidate);
         const p2pEnabled = Boolean(TorrentSettingsStore.get().p2pEnabled);
-        const canUseP2p = p2pEnabled && canResolveP2p;
+        // canResolveStream already requires P2P to be enabled; keep the
+        // enabled-state check separate so a disabled torrent reports why.
+        const canResolveP2p =
+          (WebOsEngineFsResolver.supportsP2p() && DirectDebridResolver.isTorrentStream(streamCandidate)) ||
+          (TizenStreamingServerResolver.supportsP2p() && TizenStreamingServerResolver.isTorrentStream(streamCandidate));
+        const canUseP2p = p2pEnabled && (canUseEngineFs || canUseTizenP2p);
         let fallbackError = "";
         let resolveFailureStatus = "";
         let resolveFailureDetail = "";
@@ -176,6 +181,31 @@ export function createPlayerScreenMethods35() {
               }
               return;
             }
+          }
+        }
+
+        if (!targetUrl && UsenetResolver?.canResolveStream?.(streamCandidate)) {
+          const result = await UsenetResolver?.resolve?.(streamCandidate, resolveContext);
+          if (!this.isActiveMountToken(mountToken)) {
+            return;
+          }
+          if (result?.status === "success" && result.stream?.url) {
+            targetUrl = result.stream.url;
+            Object.assign(streamCandidate, {
+              url: targetUrl,
+              externalUrl: null,
+              nzbStreamKey: result.stream.nzbStreamKey || streamCandidate.nzbStreamKey || null,
+              nzbPlaybackBaseUrl: result.stream.nzbPlaybackBaseUrl || streamCandidate.nzbPlaybackBaseUrl || null,
+              usenetResolved: true,
+              mimeType: result.stream.mimeType || streamCandidate.mimeType,
+              sourceType: result.stream.sourceType || streamCandidate.sourceType,
+              behaviorHints: result.stream.behaviorHints || streamCandidate.behaviorHints,
+              raw: { ...(streamCandidate.raw || {}), ...(result.stream.raw || {}) }
+            });
+          } else {
+            resolveFailureStatus = result?.status || "usenet-failed";
+            resolveFailureDetail = result?.detail || result?.error || "";
+            fallbackError = result?.detail || t("usenet_playback_failed", {}, "Could not start this Usenet stream.");
           }
         }
 

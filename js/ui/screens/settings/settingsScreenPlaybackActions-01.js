@@ -25,9 +25,11 @@ export function registerPlaybackActionsPart01(model) {
     t,
     arePluginsSupported
   } = internals;
-  this.actionMap.set("playback:toggle:general", () => {
-    this.toggleExpandedSection("playback", "general");
-  });
+  for (const group of ["stream", "upNext", "skip"]) {
+    this.actionMap.set(`playback:toggle:${group}`, () => {
+      this.toggleExpandedSection("playback", group);
+    });
+  }
   this.actionMap.set("playback:toggle:interface", () => {
     this.toggleExpandedSection("playback", "interface");
   });
@@ -100,6 +102,12 @@ export function registerPlaybackActionsPart01(model) {
   });
   const togglePlayerSetting = (focusKey, field) =>
     this.actionMap.set(focusKey, () => PlayerSettingsStore.set({ [field]: !PlayerSettingsStore.get()[field] }));
+  togglePlayerSetting("playback:preloadNextEpisode", "preloadNextEpisodeSources");
+  this.actionMap.set("playback:nextEpisodeFallback", () =>
+    PlayerSettingsStore.set({
+      streamAutoPlayNextEpisodeFallbackEnabled: PlayerSettingsStore.get().streamAutoPlayNextEpisodeFallbackEnabled === false
+    })
+  );
   togglePlayerSetting("playback:loadingOverlay", "loadingOverlayEnabled");
   togglePlayerSetting("playback:loadingStatus", "showPlayerLoadingStatus");
   togglePlayerSetting("playback:pauseOverlay", "pauseOverlayEnabled");

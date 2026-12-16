@@ -33,7 +33,11 @@ export function createHomeScreenMethods18() {
       // another style and layout pass on every key.
       const targetTrackScrollLeft = Number(target?.closest?.(".home-track")?.scrollLeft || 0);
       this.focusWithoutAutoScroll(target, { suppressDelegatedFocus: true });
-      if (this.layoutMode === "modern" && this.expandedPosterNode && this.expandedPosterNode !== target) {
+      if (
+        (this.layoutMode === "modern" || this.layoutMode === "classic") &&
+        this.expandedPosterNode &&
+        this.expandedPosterNode !== target
+      ) {
         this.collapseFocusedPoster(this.expandedPosterNode, {
           instant: shouldInstantCollapseExpandedPoster
         });

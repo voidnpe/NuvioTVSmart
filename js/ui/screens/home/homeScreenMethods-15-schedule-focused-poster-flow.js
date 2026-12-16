@@ -14,18 +14,22 @@ export function createHomeScreenMethods15() {
 
   return {
     scheduleFocusedPosterFlow(node, { deferUntilVerticalSettle = false } = {}) {
-      if (this.layoutMode !== "modern") {
+      if (this.layoutMode !== "modern" && this.layoutMode !== "classic") {
         return;
       }
       this.cancelFocusedPosterFlow();
+      // Android's Modern rows expand collection folders like catalog posters; Classic uses its
+      // own folder card, which only swaps the backdrop and the focus GIF.
       if (this.isCollectionFolderNode(node)) {
-        this.clearFocusedPosterFlowState();
-        this.collapseFocusedPoster(this.expandedPosterNode, {
-          instant: true,
-          preserveHeroMedia: this.shouldPreserveCollectionHeroMedia(node)
-        });
         this.hydrateCollectionFocusGif(node, true);
-        return;
+        if (this.layoutMode !== "modern") {
+          this.clearFocusedPosterFlowState();
+          this.collapseFocusedPoster(this.expandedPosterNode, {
+            instant: true,
+            preserveHeroMedia: this.shouldPreserveCollectionHeroMedia(node)
+          });
+          return;
+        }
       }
       const prefs = this.layoutPrefs || {};
       const { shouldExpand, shouldPreviewTrailer, trailerTarget } = this.getFocusedPosterFlowConfig(prefs);
@@ -35,7 +39,7 @@ export function createHomeScreenMethods15() {
         this.collapseFocusedPoster();
         return;
       }
-      if (!this.isModernPosterNode(node)) {
+      if (!this.isExpandablePosterNode(node)) {
         this.clearFocusedPosterFlowState();
         this.collapseFocusedPoster();
         return;
@@ -129,12 +133,12 @@ export function createHomeScreenMethods15() {
       }, delayMs);
     },
     resetFocusedPosterFlow(node) {
-      if (this.layoutMode !== "modern") {
+      if (this.layoutMode !== "modern" && this.layoutMode !== "classic") {
         return;
       }
       this.cancelFocusedPosterFlow();
       this.clearFocusedPosterFlowState();
-      if (this.isModernPosterNode(node)) {
+      if (this.isExpandablePosterNode(node)) {
         this.collapseFocusedPoster(node, {
           preserveHeroMedia: this.shouldPreserveCollectionHeroMedia(node)
         });

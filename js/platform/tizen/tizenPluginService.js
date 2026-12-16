@@ -625,7 +625,7 @@ export const TizenPluginService = {
     return requestJson(`${started.baseUrl}/diagnostics`, {}, PROBE_TIMEOUT_MS);
   },
 
-  async request(method, payload = {}, { timeoutMs = 30000, signal } = {}) {
+  async request(method, payload = {}, { timeoutMs = 30000, signal, retried = false } = {}) {
     const started = await this.ensureStarted();
     if (started.status !== "success")
       throw new Error(started.detail || "Tizen plugin service unavailable");
@@ -680,7 +680,7 @@ export const TizenPluginService = {
           releaseFetchSlot(baseUrl);
           slotReleased = true;
         }
-        return this.request(method, payload, { timeoutMs, signal, headers, retried: true });
+        return this.request(method, payload, { timeoutMs, signal, retried: true });
       }
       throw error;
     } finally {

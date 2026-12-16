@@ -8,6 +8,7 @@ export function createStreamScreenMethods05() {
   const {
     Router,
     DirectDebridResolver,
+    UsenetResolver,
     WebOsEngineFsResolver,
     TizenStreamingServerResolver,
     addonRepository,
@@ -43,6 +44,7 @@ export function createStreamScreenMethods05() {
       if (
         cached.infoHash &&
         !DirectDebridResolver.canResolveStream(candidate) &&
+        !UsenetResolver?.canResolveStream?.(candidate) &&
         !WebOsEngineFsResolver.canResolveStream(candidate) &&
         !TizenStreamingServerResolver.canResolveStream(candidate)
       )
