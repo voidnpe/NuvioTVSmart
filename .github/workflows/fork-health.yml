@@ -37,6 +37,8 @@ jobs:
       actions: read
       # Reads the topics' check results.
       statuses: read
+      # Topics are the branches with an open pull request.
+      pull-requests: read
     steps:
       - name: Check out
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -106,7 +108,9 @@ jobs:
           # Topics: passing their checks (three hours of grace after a push,
           # while the checks run) and on upstream's main.
           BEHIND=""
+          OPEN=$(gh pr list --state open --limit 200 --json headRefName -q ".[].headRefName")
           for TOPIC in $(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/feat/*' 'refs/remotes/origin/fix/*' 'refs/remotes/origin/perf/*' 'refs/remotes/origin/ci/*'); do
+            grep -qx "$TOPIC" <<< "$OPEN" || continue
             git merge-base --is-ancestor origin/main "origin/$TOPIC" || BEHIND="$BEHIND $TOPIC"
             [ "$(age "origin/$TOPIC")" -lt 10800 ] && continue
             STATE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(git rev-parse "origin/$TOPIC")/status" \

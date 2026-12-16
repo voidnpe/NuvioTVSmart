@@ -33,6 +33,8 @@ jobs:
       contents: read
       # Disables upstream's workflows and deletes their runs.
       actions: write
+      # Topics are the branches with an open pull request.
+      pull-requests: read
     outputs:
       topics: ${{ steps.list.outputs.topics }}
     steps:
@@ -58,7 +60,9 @@ jobs:
             exit 0
           fi
           TOPICS=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate \
-            -q '[.[] | select(.name | test("^(feat|fix|perf|ci)/")) | {name: .name, sha: .commit.sha}]' | jq -cs 'add // []')
+            -q '[.[] | select(.name | test("^(feat|fix|perf|ci)/")) | {name: .name, sha: .commit.sha}]' | jq -cs 'add // []' |
+            jq -c --argjson open "$(gh pr list --state open --limit 200 --json headRefName -q '[.[].headRefName]')" \
+              '[.[] | select(.name as $name | $open | index($name))]')
           echo "topics=$TOPICS" >> "$GITHUB_OUTPUT"
 
       # The sync's topic pushes enable upstream's workflows again and leave
