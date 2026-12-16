@@ -25,7 +25,9 @@ async function loadHelpers() {
     parseRuntimeMinutes: Number,
     resolveImdbRating: () => null,
     isCollectionFolderItem: () => false,
-    normalizeCollectionFolderItem: () => null
+    normalizeCollectionFolderItem: () => null,
+    // The module-level cache buildHeroIdentity keeps per item.
+    heroIdentities: new WeakMap()
   });
   vm.runInContext(
     normalizeSource
