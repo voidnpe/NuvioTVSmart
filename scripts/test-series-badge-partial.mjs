@@ -12,7 +12,8 @@ globalThis.window ||= { addEventListener() {}, removeEventListener() {} };
 const { watchedSeriesReconciliationService: service } =
   await import("../js/data/repository/watchedSeriesReconciliationService.js");
 const { watchedItemsRepository } = await import("../js/data/repository/watchedItemsRepository.js");
-const { watchProgressRepository } = await import("../js/data/repository/watchProgressRepository.js");
+const { watchProgressRepository } =
+  await import("../js/data/repository/watchProgressRepository.js");
 
 const meta = {
   id: "tt1",
@@ -44,7 +45,13 @@ const originals = {
   getAllForContinueWatching: watchProgressRepository.getAllForContinueWatching
 };
 
-function setup({ loaded = false, watchedItems = [], progressItems = [], hasMarker = false, loadError = false }) {
+function setup({
+  loaded = false,
+  watchedItems = [],
+  progressItems = [],
+  hasMarker = false,
+  loadError = false
+}) {
   const calls = { mark: [], unmark: [] };
   watchedItemsRepository.getAll = async () => {
     if (loadError) throw new Error("offline");
@@ -88,11 +95,21 @@ try {
     loaded: true,
     hasMarker: true,
     watchedItems: [
-      { contentId: "tt1", trackingProviderId: "simkl", contentType: "series", season: null, episode: null }
+      {
+        contentId: "tt1",
+        trackingProviderId: "simkl",
+        contentType: "series",
+        season: null,
+        episode: null
+      }
     ]
   });
   await service.reconcile("tt1", "series", { meta });
-  assert.equal(calls.unmark.length, 0, "Simkl root markers are provider state, not local aggregates");
+  assert.equal(
+    calls.unmark.length,
+    0,
+    "Simkl root markers are provider state, not local aggregates"
+  );
 
   console.log("Series badge partial data checks passed");
 } finally {

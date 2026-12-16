@@ -111,8 +111,7 @@ test("persisted Trakt ratings are reused until last_activities ratings change", 
   const originalFetch = globalThis.fetch;
   const originalToken = TraktAuthService.getValidAccessToken;
   const originalActivities = TraktAuthService.fetchLastActivities;
-  const { TraktProgressSnapshotStore } =
-    await import("../local/traktProgressSnapshotStore.js");
+  const { TraktProgressSnapshotStore } = await import("../local/traktProgressSnapshotStore.js");
   const originalLoad = TraktProgressSnapshotStore.loadRatings;
   const originalSave = TraktProgressSnapshotStore.saveRatings;
   let stored = {

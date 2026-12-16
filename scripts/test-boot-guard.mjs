@@ -416,8 +416,7 @@ test("the launch intro plays the selected launcher icon WebP", () => {
 test("static launch and unknown selections use the launcher icon artwork", () => {
   const staticHarness = createHarness({
     launchIntro: true,
-    userAgent:
-      "Mozilla/5.0 (SMART-TV; Linux; Tizen 3.0) Chrome/47.0.2526.69 TV Safari/537.36",
+    userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 3.0) Chrome/47.0.2526.69 TV Safari/537.36",
     storage: { appIconOption: "emerald" }
   });
   const staticSplash = staticHarness.document.getElementById("nuvio-startup-splash");

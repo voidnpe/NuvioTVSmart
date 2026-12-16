@@ -32,10 +32,10 @@ export const SIMKL_WATCHED_THRESHOLD_MIN_PERCENT = 80;
 export const SIMKL_WATCHED_THRESHOLD_MAX_PERCENT = 100;
 
 export function normalizeSimklRewatchMode(value) {
-  const normalized = String(value || "").trim().toUpperCase();
-  return Object.values(SimklRewatchMode).includes(normalized)
-    ? normalized
-    : SimklRewatchMode.OFF;
+  const normalized = String(value || "")
+    .trim()
+    .toUpperCase();
+  return Object.values(SimklRewatchMode).includes(normalized) ? normalized : SimklRewatchMode.OFF;
 }
 
 export function normalizeSimklWatchedThresholdPercent(value) {

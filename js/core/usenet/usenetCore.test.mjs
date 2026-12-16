@@ -20,17 +20,10 @@ const {
   validateUsenetProvider,
   validateUsenetIndexer
 } = await import("../../data/local/usenetSourcesStore.js");
-const {
-  parseUsenetCapabilities,
-  parseUsenetReleases,
-  usenetSearchUrlRequest
-} = await import("./newznabProtocol.js");
-const {
-  releaseFacts,
-  usenetArrange,
-  usenetMatchesRelease,
-  usenetPackSeasons
-} = await import("./usenetRelease.js");
+const { parseUsenetCapabilities, parseUsenetReleases, usenetSearchUrlRequest } =
+  await import("./newznabProtocol.js");
+const { releaseFacts, usenetArrange, usenetMatchesRelease, usenetPackSeasons } =
+  await import("./usenetRelease.js");
 
 const indexer = {
   id: "idx",
@@ -48,7 +41,13 @@ test("Newznab capabilities and release parsing keep Usenet metadata", () => {
   );
   assert.equal(caps.limit, 100);
   assert.equal(caps.movieParams.has("imdbid"), true);
-  const url = usenetSearchUrlRequest(indexer, { imdbId: "tt1234567", title: "Movie", year: 2024, series: false }, caps, 0, false);
+  const url = usenetSearchUrlRequest(
+    indexer,
+    { imdbId: "tt1234567", title: "Movie", year: 2024, series: false },
+    caps,
+    0,
+    false
+  );
   assert.match(url.toString(), /t=movie/);
   assert.match(url.toString(), /imdbid=1234567/);
 
@@ -60,7 +59,10 @@ test("Newznab capabilities and release parsing keep Usenet metadata", () => {
   assert.equal(facts.quality, "WEB-DL");
   assert.equal(facts.audio.has("DD+"), true);
   assert.equal(releases[0].audioLanguages.has("it"), true);
-  assert.equal(usenetMatchesRelease(releases[0], { title: "Movie", year: 2024, series: false }, true), true);
+  assert.equal(
+    usenetMatchesRelease(releases[0], { title: "Movie", year: 2024, series: false }, true),
+    true
+  );
   assert.deepEqual(usenetPackSeasons("Show.S01-S03.1080p"), [1, 2, 3]);
 });
 
@@ -85,21 +87,37 @@ test("Usenet filters, dedupe and source configuration stay profile scoped", () =
     excludeLowQuality: true,
     sort: "QUALITY"
   });
-  assert.deepEqual(arranged.map((release) => release.nzbUrl), [
-    "https://idx.example/nzb/high",
-    "https://idx.example/nzb/low"
-  ]);
+  assert.deepEqual(
+    arranged.map((release) => release.nzbUrl),
+    ["https://idx.example/nzb/high", "https://idx.example/nzb/low"]
+  );
   const limited = usenetArrange([low, high], {
     indexers: [indexer],
     maxResults: 1,
     excludeLowQuality: true,
     sort: "QUALITY"
   });
-  assert.deepEqual(limited.map((release) => release.nzbUrl), ["https://idx.example/nzb/high"]);
+  assert.deepEqual(
+    limited.map((release) => release.nzbUrl),
+    ["https://idx.example/nzb/high"]
+  );
 
   const saved = UsenetSourcesStore.set({
     enabled: true,
-    providers: [{ id: "p1", name: "Provider", host: "news.example", port: 563, tls: true, username: "u", password: "p", connections: 20, enabled: true, priority: 1 }],
+    providers: [
+      {
+        id: "p1",
+        name: "Provider",
+        host: "news.example",
+        port: 563,
+        tls: true,
+        username: "u",
+        password: "p",
+        connections: 20,
+        enabled: true,
+        priority: 1
+      }
+    ],
     indexers: [indexer]
   });
   assert.equal(usenetSourceIsReady(saved), true);

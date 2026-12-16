@@ -1,8 +1,5 @@
 import { LocalStore } from "../../core/storage/localStore.js";
-import {
-  getDeviceMemoryGb,
-  isLowMemoryDevice
-} from "../../platform/tvPerformancePolicy.js";
+import { getDeviceMemoryGb, isLowMemoryDevice } from "../../platform/tvPerformancePolicy.js";
 
 export const NUVIO_USER_AGENT = "Nuvio/1.6.0";
 const KEY = "usenetPerformance";
@@ -30,10 +27,13 @@ export const USENET_CONFIGURATION_DEFAULTS = Object.freeze({
 
 export function isValidUserAgent(value = "") {
   const text = String(value);
-  return text.length <= 256 && Array.from(text).every((char) => {
-    const code = char.charCodeAt(0);
-    return code >= 0x20 && code <= 0x7e;
-  });
+  return (
+    text.length <= 256 &&
+    Array.from(text).every((char) => {
+      const code = char.charCodeAt(0);
+      return code >= 0x20 && code <= 0x7e;
+    })
+  );
 }
 
 function clampInt(value, min, max, fallback) {

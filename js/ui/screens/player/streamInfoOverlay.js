@@ -40,8 +40,7 @@ export function buildStreamInfo(screen, controller = PlayerController) {
   const size = positive(hint.videoSize || stream.videoSize || raw.videoSize);
   const videoCodec = stream.videoCodec || raw.videoCodec;
   const videoMimeType = stream.videoMimeType || raw.videoMimeType || raw.mimeType || null;
-  const configBytes =
-    stream.dolbyVisionConfigBytes ?? raw.dolbyVisionConfigBytes ?? null;
+  const configBytes = stream.dolbyVisionConfigBytes ?? raw.dolbyVisionConfigBytes ?? null;
   const configBox =
     parseDolbyVisionConfigBox(configBytes) ||
     findDolbyVisionConfigInMp4(

@@ -9,10 +9,8 @@ globalThis.localStorage ||= {
 };
 globalThis.window ||= { addEventListener() {}, removeEventListener() {} };
 
-const {
-  TRAKT_EPISODE_RESOLUTION,
-  TraktEpisodeMappingService
-} = await import("./traktEpisodeMappingService.js");
+const { TRAKT_EPISODE_RESOLUTION, TraktEpisodeMappingService } =
+  await import("./traktEpisodeMappingService.js");
 const { TraktAuthService } = await import("./traktAuthService.js");
 const { addonEpisodeListRepository } = await import("./addonEpisodeListRepository.js");
 

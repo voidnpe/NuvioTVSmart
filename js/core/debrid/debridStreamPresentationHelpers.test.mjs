@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { facts, languagesFromText } = await import("./debridStreamPresentationHelpers-02-has-token.js");
-const { matchesFilters, resolveLanguageChoice } = await import(
-  "./debridStreamPresentationHelpers-03-effective-settings.js"
-);
+const { facts, languagesFromText } =
+  await import("./debridStreamPresentationHelpers-02-has-token.js");
+const { matchesFilters, resolveLanguageChoice } =
+  await import("./debridStreamPresentationHelpers-03-effective-settings.js");
 const { compareKey } = await import("./debridStreamPresentationHelpers-04-compare-key.js");
 
 test("the case-sensitive iT iTunes tag is not Italian and original resolves to the content language", () => {
@@ -64,6 +64,11 @@ test("language priority resolves original per stream when comparing", () => {
     clientResolve: { stream: { raw: { parsed: { originalLanguage: "it" } } } }
   });
   assert.ok(
-    compareKey(originalItalian, english, { key: "LANGUAGE" }, { preferredLanguages: ["original"] }) < 0
+    compareKey(
+      originalItalian,
+      english,
+      { key: "LANGUAGE" },
+      { preferredLanguages: ["original"] }
+    ) < 0
   );
 });

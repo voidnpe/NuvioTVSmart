@@ -273,7 +273,7 @@ export function flattenStreamGroups(streamResult) {
         fileIdx: stream.fileIdx ?? null,
         engineFs: stream.engineFs || stream.raw?.engineFs || null,
         nzbUrl: stream.nzbUrl || stream.raw?.nzbUrl || null,
-        servers: Array.isArray(stream.servers) ? stream.servers : (Array.isArray(stream.raw?.servers) ? stream.raw.servers : []),
+        servers: Array.isArray(stream.servers) ? stream.servers : Array.isArray(stream.raw?.servers) ? stream.raw.servers : [],
         builtInUsenet: Boolean(stream.builtInUsenet || stream.raw?.builtInUsenet || stream.nzbUrl || stream.raw?.nzbUrl),
         usenetSeason: stream.usenetSeason ?? stream.raw?.usenetSeason ?? null,
         usenetEpisode: stream.usenetEpisode ?? stream.raw?.usenetEpisode ?? null,

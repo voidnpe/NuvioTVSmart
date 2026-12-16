@@ -956,10 +956,7 @@ function buildDefaultBitmapTimelineCues(cues) {
     if (!(explicit > 0) && index + 1 < starts.length && starts[index + 1] > startMs) {
       durationMs = Math.max(
         1,
-        Math.min(
-          MAX_MKV_INTER_CUE_ESTIMATED_DURATION_MS,
-          starts[index + 1] - startMs
-        )
+        Math.min(MAX_MKV_INTER_CUE_ESTIMATED_DURATION_MS, starts[index + 1] - startMs)
       );
     }
     result.push({ startMs: startMs, durationMs: Math.max(1, durationMs) });
@@ -1142,10 +1139,7 @@ function buildPgsTimelineCues(cues) {
   var runStart = 0;
   while (runStart < count) {
     var runEnd = runStart;
-    while (
-      runEnd + 1 < count &&
-      starts[runEnd + 1] - starts[runEnd] <= PGS_SILENCE_BOUNDARY_MS
-    ) {
+    while (runEnd + 1 < count && starts[runEnd + 1] - starts[runEnd] <= PGS_SILENCE_BOUNDARY_MS) {
       runEnd += 1;
     }
     emitPgsRunCues(starts, durations, runStart, runEnd, output);
@@ -1176,9 +1170,10 @@ function buildTextSubtitleTimelinePayload(metadata, track) {
     });
   var cues = rawCues;
   if (isBitmapSubtitleTrack(track)) {
-    cues = getBitmapSubtitleFormat(track) === "pgs"
-      ? buildPgsTimelineCues(rawCues)
-      : buildDefaultBitmapTimelineCues(rawCues);
+    cues =
+      getBitmapSubtitleFormat(track) === "pgs"
+        ? buildPgsTimelineCues(rawCues)
+        : buildDefaultBitmapTimelineCues(rawCues);
   }
   if (cues.length > MAX_TEXT_SUBTITLE_TIMELINE_CUES) {
     throw bitmapSubtitleError(
@@ -1513,7 +1508,12 @@ function findTextSubtitleTrack(metadata, trackNumber, trackOrdinal) {
   }
 
   var normalizedTrackOrdinal = Math.trunc(Number(trackOrdinal));
-  if (trackOrdinal == null || trackOrdinal === "" || !Number.isFinite(normalizedTrackOrdinal) || normalizedTrackOrdinal < 0) {
+  if (
+    trackOrdinal == null ||
+    trackOrdinal === "" ||
+    !Number.isFinite(normalizedTrackOrdinal) ||
+    normalizedTrackOrdinal < 0
+  ) {
     return null;
   }
   return metadata.tracks.filter(isTextSubtitleTrack)[normalizedTrackOrdinal] || null;

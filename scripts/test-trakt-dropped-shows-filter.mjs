@@ -24,9 +24,7 @@ TraktSettingsStore.set({ watchProgressSource: "trakt" }, { silentSync: true });
 TraktAuthService.getValidAccessToken = async () => "fixture";
 globalThis.fetch = async () => new Response("{}", { status: 200 });
 
-let dropped = [
-  { type: "series", contentId: "tt123", imdbId: "tt123", tmdbId: 99, traktId: 5 }
-];
+let dropped = [{ type: "series", contentId: "tt123", imdbId: "tt123", tmdbId: 99, traktId: 5 }];
 TraktAuthService.fetchLastActivities = async () => ({
   movies: { watched_at: "2026-01-01T00:00:00.000Z" },
   episodes: { watched_at: "2026-01-01T00:00:00.000Z" },
@@ -54,7 +52,9 @@ TraktAuthService.fetchWatchedShows = async () => [
     imdbId: "tt123",
     tmdbId: 99,
     traktId: 5,
-    seasons: [{ number: 1, episodes: [{ number: 1, plays: 1, lastWatchedAt: "2026-01-01T00:00:00.000Z" }] }]
+    seasons: [
+      { number: 1, episodes: [{ number: 1, plays: 1, lastWatchedAt: "2026-01-01T00:00:00.000Z" }] }
+    ]
   }
 ];
 TraktAuthService.fetchDroppedShows = async () => dropped;
@@ -65,5 +65,8 @@ assert.equal(repo.isHiddenForContinueWatching("imdb:tt123"), true);
 assert.equal(repo.isHiddenForContinueWatching("tmdb:99"), true);
 assert.equal(repo.isHiddenForContinueWatching("trakt:5"), true);
 assert.equal(repo.isHiddenForContinueWatching("tt999"), false);
-assert.equal(recent.some((item) => item.contentId === "tt123" || item.contentId === "tmdb:99"), false);
+assert.equal(
+  recent.some((item) => item.contentId === "tt123" || item.contentId === "tmdb:99"),
+  false
+);
 console.log("Trakt dropped shows filter passed");

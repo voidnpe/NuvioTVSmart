@@ -72,7 +72,10 @@ function isSavedEntry(entry = {}, sourceMode = "") {
   return keys.some((key) => !readOnlyMdbListKey(key));
 }
 
-export async function refreshLibraryBadgeIndex({ force = false, profileId: explicitProfileId = null } = {}) {
+export async function refreshLibraryBadgeIndex({
+  force = false,
+  profileId: explicitProfileId = null
+} = {}) {
   if (!libraryBadgeEnabled()) {
     return false;
   }

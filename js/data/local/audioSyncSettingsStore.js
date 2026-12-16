@@ -9,7 +9,9 @@ const DEFAULTS = Object.freeze({
 
 function normalize(value = {}) {
   const source = value && typeof value === "object" ? value : {};
-  const mode = String(source.samplingMode || DEFAULTS.samplingMode).trim().toUpperCase();
+  const mode = String(source.samplingMode || DEFAULTS.samplingMode)
+    .trim()
+    .toUpperCase();
   return {
     fallbackEnabled: source.fallbackEnabled === true,
     samplingMode: AUDIO_SYNC_SAMPLING_MODES.includes(mode) ? mode : DEFAULTS.samplingMode

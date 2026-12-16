@@ -131,7 +131,10 @@ function isNumberSeparator(c) {
 function isBidiControl(c) {
   const code = c.charCodeAt(0);
   return (
-    c === LRM || c === RLM || c === ALM || c === BOM ||
+    c === LRM ||
+    c === RLM ||
+    c === ALM ||
+    c === BOM ||
     (code >= LRE.charCodeAt(0) && code <= RLO.charCodeAt(0)) ||
     (code >= LRI.charCodeAt(0) && code <= PDI.charCodeAt(0))
   );
@@ -363,7 +366,12 @@ function startsWithSentencePunctuation(line) {
   const c = line[index];
   if (!isSentencePunctuation(c)) return false;
   if (c === ELLIPSIS || (c === "." && index + 1 < end && line[index + 1] === ".")) return false;
-  const after = skipForward(line, index + 1, end, (ch) => isSentencePunctuation(ch) || isBlankOrBidi(ch));
+  const after = skipForward(
+    line,
+    index + 1,
+    end,
+    (ch) => isSentencePunctuation(ch) || isBlankOrBidi(ch)
+  );
   return after < end && hasStrongRtl(line, after, end);
 }
 function endsWithLrmNumber(line) {
@@ -500,7 +508,9 @@ function hasSpacedTrailingHyphen(line) {
   const end = contentEnd(line);
   const first = skipForward(line, 0, end, isBlankOrBidi);
   const last = skipBack(line, end, first, isBlankOrBidi) - 1;
-  return last > first + 1 && line[last] === "-" && /\s/.test(line[last - 1]) && !isDash(line[first]);
+  return (
+    last > first + 1 && line[last] === "-" && /\s/.test(line[last - 1]) && !isDash(line[first])
+  );
 }
 function singleEdgeQuoteKind(line) {
   const end = contentEnd(line);
@@ -608,7 +618,8 @@ export function analyzeRtlLines(lines) {
   }
   if (totalRtl === 0) return createRtlProfile();
   const quotesBalanced =
-    Math.abs(openingQuotes - closingQuotes) <= Math.max(2, Math.trunc((openingQuotes + closingQuotes) / 5));
+    Math.abs(openingQuotes - closingQuotes) <=
+    Math.max(2, Math.trunc((openingQuotes + closingQuotes) / 5));
   const trailingDashesDominate =
     displacedTrailingDashLines >= 2 && displacedTrailingDashLines > leadingDialogueDashLines;
   const skewedQuoteCount = !quotesBalanced ? Math.abs(openingQuotes - closingQuotes) : 0;
@@ -622,13 +633,12 @@ export function analyzeRtlLines(lines) {
     finalAtWordStart * 100 >= totalRtl * 8;
   let reorder;
   if (fullyVisual) reorder = RTL_REORDER_MODE.FULLY_VISUAL;
-  else if (effectiveTelltale >= 3 && effectiveTelltale * 5 >= totalRtl) reorder = RTL_REORDER_MODE.BOUNDARY_SWAPPED;
-  else if (
-    effectiveTelltale >= 2 &&
-    (effectiveTelltale * 100 >= totalRtl * 4 || totalRtl <= 15)
-  )
+  else if (effectiveTelltale >= 3 && effectiveTelltale * 5 >= totalRtl)
+    reorder = RTL_REORDER_MODE.BOUNDARY_SWAPPED;
+  else if (effectiveTelltale >= 2 && (effectiveTelltale * 100 >= totalRtl * 4 || totalRtl <= 15))
     reorder = RTL_REORDER_MODE.MIXED_BOUNDARY;
-  else if (effectiveTelltale >= 5 && effectiveTelltale * 100 >= totalRtl) reorder = RTL_REORDER_MODE.MIXED_BOUNDARY;
+  else if (effectiveTelltale >= 5 && effectiveTelltale * 100 >= totalRtl)
+    reorder = RTL_REORDER_MODE.MIXED_BOUNDARY;
   else reorder = RTL_REORDER_MODE.LOGICAL;
   const swapped =
     reorder === RTL_REORDER_MODE.BOUNDARY_SWAPPED || reorder === RTL_REORDER_MODE.MIXED_BOUNDARY;
@@ -901,7 +911,13 @@ function moveLeadingPunctuationToEnd(line, allowDash = false) {
   const curlyMovable = leadingOpenBracketIsDisplacedClosing(line, end, "{", "}");
   const movableQuote = (c) => quotesMovable && (isQuote(c) || isApostrophe(c));
   const mirroredOpen = (c) =>
-    c === "(" && parenMovable ? ")" : c === "[" && squareMovable ? "]" : c === "{" && curlyMovable ? "}" : null;
+    c === "(" && parenMovable
+      ? ")"
+      : c === "[" && squareMovable
+        ? "]"
+        : c === "{" && curlyMovable
+          ? "}"
+          : null;
   const movable = (c) => {
     if (c === "(") return parenMovable;
     if (c === "[") return squareMovable;
@@ -935,7 +951,10 @@ function moveTrailingDashToFront(line, numbersMoved) {
   const bodyEnd = skipBack(line, dash, 0, (c) => /\s/.test(c));
   const bodyStart = bodyEnd < dash ? skipForward(line, 0, bodyEnd, (c) => /\s/.test(c)) : 0;
   const body = line.slice(bodyStart, bodyEnd);
-  return withCr(line, line[dash] + line.slice(bodyEnd, dash) + repairDashBody(body, numbersMoved, true));
+  return withCr(
+    line,
+    line[dash] + line.slice(bodyEnd, dash) + repairDashBody(body, numbersMoved, true)
+  );
 }
 function keepLeadingDashAndMovePunctuation(line, numbersMoved) {
   const end = contentEnd(line);
@@ -1061,11 +1080,13 @@ function restoreTrailingLatinSegment(line, numbersMoved) {
   const segmentEnd = skipBack(line, restStart, 0, (c) => /\s/.test(c) || isDash(c));
   if (segmentEnd === 0) return null;
   let hasSpace = false;
-  for (let index = segmentEnd; index < restStart; index += 1) if (/\s/.test(line[index])) hasSpace = true;
+  for (let index = segmentEnd; index < restStart; index += 1)
+    if (/\s/.test(line[index])) hasSpace = true;
   if (!hasSpace) return null;
   if (isDash(line[0])) return null;
   let hasLetter = false;
-  for (let index = 0; index < segmentEnd; index += 1) if (isLetterChar(line[index])) hasLetter = true;
+  for (let index = 0; index < segmentEnd; index += 1)
+    if (isLetterChar(line[index])) hasLetter = true;
   if (!hasLetter) return null;
   const rest = applyBoundaryRules(line.slice(restStart, line.length), numbersMoved);
   const punctuationEnd = skipForward(line, 0, segmentEnd, isSentencePunctuation);
@@ -1163,7 +1184,8 @@ function hasMixedBoundaryEvidence(line, profile) {
     const bodyStart = skipForward(line, dash + 1, end, (c) => /\s/.test(c));
     if (bodyStart < end) {
       const body = line.slice(bodyStart, end);
-      if (isBoundarySwapTelltale(body) || leadingOpenBracketOrClosing(body, body.length)) return true;
+      if (isBoundarySwapTelltale(body) || leadingOpenBracketOrClosing(body, body.length))
+        return true;
     }
   }
   return false;
@@ -1179,7 +1201,9 @@ function startsWithEllipsis(line) {
   const end = contentEnd(line);
   const index = skipForward(line, 0, end, isBlankOrBidi);
   if (index >= end) return false;
-  return line[index] === ELLIPSIS || (line[index] === "." && index + 1 < end && line[index + 1] === ".");
+  return (
+    line[index] === ELLIPSIS || (line[index] === "." && index + 1 < end && line[index + 1] === ".")
+  );
 }
 function repairBoundaryLine(core, profile) {
   let current = fixReversedBracketPairs(core);
@@ -1217,9 +1241,21 @@ function isLtrRunStart(c) {
 }
 function isLtrInternalConnector(c) {
   return (
-    c === " " || c === "'" || c === "." || c === "," || c === ":" || c === "/" ||
-    c === "-" || c === "_" || c === "@" || c === "?" || c === "=" || c === "&" ||
-    c === "#" || c === "%" || c === "+"
+    c === " " ||
+    c === "'" ||
+    c === "." ||
+    c === "," ||
+    c === ":" ||
+    c === "/" ||
+    c === "-" ||
+    c === "_" ||
+    c === "@" ||
+    c === "?" ||
+    c === "=" ||
+    c === "&" ||
+    c === "#" ||
+    c === "%" ||
+    c === "+"
   );
 }
 function splitVisualSegments(line) {
@@ -1285,12 +1321,7 @@ function reverseFullVisualLine(line, reverseDigits) {
 function isAlreadyWrapped(line) {
   const end = contentEnd(line);
   const start = skipForward(line, 0, end, (c) => /\s/.test(c));
-  return (
-    start + 2 < end &&
-    line[start] === RLE &&
-    line[start + 1] === RLM &&
-    line[end - 1] === PDF
-  );
+  return start + 2 < end && line[start] === RLE && line[start + 1] === RLM && line[end - 1] === PDF;
 }
 function wrapRtlLine(line, appendCr) {
   const clean = stripOuterBidiControls(line);
@@ -1346,9 +1377,7 @@ export function fixSubtitleRtlCueText(cue, profile = createRtlProfile()) {
 export function fixSubtitleRtlSyncCues(cues = [], profile = null) {
   const list = Array.isArray(cues) ? cues : [];
   if (!list.length) return list;
-  const resolved =
-    profile ||
-    analyzeRtlLines(list.flatMap((cue) => splitLines(cue?.text || "")));
+  const resolved = profile || analyzeRtlLines(list.flatMap((cue) => splitLines(cue?.text || "")));
   let changed = false;
   const result = list.map((cue) => {
     if (!cue?.text || !containsStrongRtl(cue.text)) return cue;

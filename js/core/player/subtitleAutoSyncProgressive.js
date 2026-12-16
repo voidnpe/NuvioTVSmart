@@ -65,7 +65,8 @@ export function makeAutoSyncProposal({
   reused = false,
   cues = null
 } = {}) {
-  const key = typeof candidateKey === "string" ? candidateKey : String(candidateKey?.url || candidateKey);
+  const key =
+    typeof candidateKey === "string" ? candidateKey : String(candidateKey?.url || candidateKey);
   return {
     runId,
     revision,
@@ -75,7 +76,9 @@ export function makeAutoSyncProposal({
     subtitleLanguage,
     subtitleName,
     subtitleBody,
-    bodyDigest: autoSyncContentDigest(subtitleBody != null ? subtitleBody : cues || timeline?.cues || []),
+    bodyDigest: autoSyncContentDigest(
+      subtitleBody != null ? subtitleBody : cues || timeline?.cues || []
+    ),
     timeline,
     sampledReference: Boolean(sampledReference),
     partial: Boolean(partial),
@@ -97,7 +100,13 @@ export function proposalSignature(proposal = {}) {
     String(timeline.source || timeline.alignmentSource || ""),
     String(timeline.scale ?? 1),
     String(Math.round(Number(timeline.interceptMs) || 0)),
-    String(Array.isArray(timeline.edits) ? timeline.edits.length : Array.isArray(timeline.segments) ? timeline.segments.length : 0)
+    String(
+      Array.isArray(timeline.edits)
+        ? timeline.edits.length
+        : Array.isArray(timeline.segments)
+          ? timeline.segments.length
+          : 0
+    )
   ].join("|");
 }
 
@@ -108,7 +117,9 @@ export function maxAlignmentShiftMs(timeline = {}) {
   const scale = Number(timeline.scale ?? 1) || 1;
   const intercept = Number(timeline.interceptMs || 0) || 0;
   const first = Number(cues[0]?.originalStartTimeMs ?? cues[0]?.startTimeMs ?? 0) || 0;
-  const last = Number(cues[cues.length - 1]?.originalStartTimeMs ?? cues[cues.length - 1]?.startTimeMs ?? 0) || 0;
+  const last =
+    Number(cues[cues.length - 1]?.originalStartTimeMs ?? cues[cues.length - 1]?.startTimeMs ?? 0) ||
+    0;
   const shiftAt = (timeMs) => Math.abs((scale - 1) * timeMs + intercept);
   return Math.max(shiftAt(first), shiftAt(last));
 }
@@ -116,10 +127,10 @@ export function maxAlignmentShiftMs(timeline = {}) {
 export function isOriginalWithinTolerance(proposal, originalKey, syncToleranceMs) {
   return Boolean(
     Number(syncToleranceMs) > 0 &&
-      proposal?.candidateKey === originalKey &&
-      !proposal?.partial &&
-      proposal?.timeline?.confident &&
-      maxAlignmentShiftMs(proposal.timeline) <= Number(syncToleranceMs)
+    proposal?.candidateKey === originalKey &&
+    !proposal?.partial &&
+    proposal?.timeline?.confident &&
+    maxAlignmentShiftMs(proposal.timeline) <= Number(syncToleranceMs)
   );
 }
 
@@ -129,10 +140,14 @@ export function coversAutoSyncPosition(timeline, positionMs) {
   if (positionMs < 0) return true;
   const firstStart = cues[0].startTimeMs;
   const lastEnd = cues[cues.length - 1].endTimeMs;
-  const startMargin = positionMs <= AUTO_SYNC_PARTIAL_START_LEAD_WINDOW_MS
-    ? AUTO_SYNC_PARTIAL_START_LEAD_WINDOW_MS
-    : AUTO_SYNC_PARTIAL_POSITION_MARGIN_MS;
-  return positionMs >= firstStart - startMargin && positionMs <= lastEnd + AUTO_SYNC_PARTIAL_POSITION_MARGIN_MS;
+  const startMargin =
+    positionMs <= AUTO_SYNC_PARTIAL_START_LEAD_WINDOW_MS
+      ? AUTO_SYNC_PARTIAL_START_LEAD_WINDOW_MS
+      : AUTO_SYNC_PARTIAL_POSITION_MARGIN_MS;
+  return (
+    positionMs >= firstStart - startMargin &&
+    positionMs <= lastEnd + AUTO_SYNC_PARTIAL_POSITION_MARGIN_MS
+  );
 }
 
 export function hasAutoSyncActiveCue(cues, positionMs) {
@@ -149,7 +164,8 @@ export function hasAutoSyncActiveCue(cues, positionMs) {
   const startCheck = Math.max(0, low - 8);
   for (let index = startCheck; index < low; index += 1) {
     const cue = list[index];
-    if (Number(cue?.startTimeMs ?? 0) <= positionMs && positionMs < Number(cue?.endTimeMs ?? 0)) return true;
+    if (Number(cue?.startTimeMs ?? 0) <= positionMs && positionMs < Number(cue?.endTimeMs ?? 0))
+      return true;
   }
   return false;
 }
@@ -171,18 +187,26 @@ export function decideAutoSyncUpgrade({
   appliedSignatures = new Set(),
   failedSignatures = new Set()
 } = {}) {
-  if (!candidate?.timeline?.confident) return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "not-confident" };
+  if (!candidate?.timeline?.confident)
+    return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "not-confident" };
   const signature = proposalSignature(candidate);
-  if (failedSignatures.has(signature)) return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "previously-failed" };
+  if (failedSignatures.has(signature))
+    return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "previously-failed" };
   if (!applied) {
     if (candidate.partial && !coversAutoSyncPosition(candidate.timeline, currentPositionMs)) {
-      return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "partial-does-not-cover-position" };
+      return {
+        decision: AUTO_SYNC_UPGRADE_DECISION.SKIP,
+        reason: "partial-does-not-cover-position"
+      };
     }
     return isOriginalWithinTolerance(candidate, originalKey, syncToleranceMs)
       ? { decision: AUTO_SYNC_UPGRADE_DECISION.KEEP_ORIGINAL, reason: "original-within-tolerance" }
       : { decision: AUTO_SYNC_UPGRADE_DECISION.APPLY_INITIAL, reason: "initial" };
   }
-  if (Number(candidate.revision || 0) <= Number(applied.revision || 0) && signature === proposalSignature(applied)) {
+  if (
+    Number(candidate.revision || 0) <= Number(applied.revision || 0) &&
+    signature === proposalSignature(applied)
+  ) {
     return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "stale-or-duplicate" };
   }
   if (signature === proposalSignature(applied)) {
@@ -195,25 +219,39 @@ export function decideAutoSyncUpgrade({
     return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "no-downgrade-to-partial" };
   }
   if (applied.partial && !candidate.partial) {
-    return { decision: AUTO_SYNC_UPGRADE_DECISION.UPGRADE_DECISIVE, reason: "full-replaces-partial" };
+    return {
+      decision: AUTO_SYNC_UPGRADE_DECISION.UPGRADE_DECISIVE,
+      reason: "full-replaces-partial"
+    };
   }
   if (applied.partial && candidate.partial) {
     if (!coversAutoSyncPosition(candidate.timeline, currentPositionMs)) {
-      return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "partial-does-not-cover-position" };
+      return {
+        decision: AUTO_SYNC_UPGRADE_DECISION.SKIP,
+        reason: "partial-does-not-cover-position"
+      };
     }
     if (
       Number(candidate.spanRatio || 0) >= Number(applied.spanRatio || 0) + 0.15 &&
       Number(candidate.qualityScore || 0) >= Number(applied.qualityScore || 0) - 0.02
     ) {
-      return { decision: AUTO_SYNC_UPGRADE_DECISION.UPGRADE_DECISIVE, reason: "partial-clear-gain" };
+      return {
+        decision: AUTO_SYNC_UPGRADE_DECISION.UPGRADE_DECISIVE,
+        reason: "partial-clear-gain"
+      };
     }
     return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "partial-no-clear-gain" };
   }
-  const spanLoss = !applied.sampledReference && !candidate.sampledReference
-    ? Number(applied.spanRatio || 1) - Number(candidate.spanRatio || 1)
-    : 0;
-  const refCoverageLoss = Number(applied.referenceCoverage || 0) - Number(candidate.referenceCoverage || 0);
-  if (spanLoss > AUTO_SYNC_MAX_UPGRADE_COVERAGE_LOSS || refCoverageLoss > AUTO_SYNC_MAX_UPGRADE_COVERAGE_LOSS) {
+  const spanLoss =
+    !applied.sampledReference && !candidate.sampledReference
+      ? Number(applied.spanRatio || 1) - Number(candidate.spanRatio || 1)
+      : 0;
+  const refCoverageLoss =
+    Number(applied.referenceCoverage || 0) - Number(candidate.referenceCoverage || 0);
+  if (
+    spanLoss > AUTO_SYNC_MAX_UPGRADE_COVERAGE_LOSS ||
+    refCoverageLoss > AUTO_SYNC_MAX_UPGRADE_COVERAGE_LOSS
+  ) {
     return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "material-coverage-loss" };
   }
   const appliedScale = Number(applied.timeline?.scale ?? 1);
@@ -231,12 +269,16 @@ export function decideAutoSyncUpgrade({
     Math.abs(candidateIntercept - appliedIntercept) <= 150 &&
     editsOf(candidate) === editsOf(applied);
   const qualityGain = Number(candidate.qualityScore || 0) - Number(applied.qualityScore || 0);
-  const residualDrop = Number(applied.medianResidualMs || 0) - Number(candidate.medianResidualMs || 0);
+  const residualDrop =
+    Number(applied.medianResidualMs || 0) - Number(candidate.medianResidualMs || 0);
   const meaningfulGain =
     qualityGain >= AUTO_SYNC_MIN_FULL_UPGRADE_QUALITY_GAIN ||
     (residualDrop >= AUTO_SYNC_RESIDUAL_UPGRADE_REDUCTION_MS &&
       qualityGain >= AUTO_SYNC_RESIDUAL_UPGRADE_MIN_QUALITY_GAIN);
-  if (!meaningfulGain || (sameShiftAndScale && qualityGain < AUTO_SYNC_MIN_FULL_UPGRADE_QUALITY_GAIN)) {
+  if (
+    !meaningfulGain ||
+    (sameShiftAndScale && qualityGain < AUTO_SYNC_MIN_FULL_UPGRADE_QUALITY_GAIN)
+  ) {
     return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "insufficient-gain" };
   }
   if (
@@ -244,7 +286,10 @@ export function decideAutoSyncUpgrade({
     isOriginalWithinTolerance(applied, originalKey, syncToleranceMs) &&
     qualityGain < AUTO_SYNC_MIN_FULL_UPGRADE_QUALITY_GAIN * 1.5
   ) {
-    return { decision: AUTO_SYNC_UPGRADE_DECISION.SKIP, reason: "original-already-within-tolerance" };
+    return {
+      decision: AUTO_SYNC_UPGRADE_DECISION.SKIP,
+      reason: "original-already-within-tolerance"
+    };
   }
   const elapsed = Math.max(0, Number(nowElapsedMs) - Number(lastSwitchElapsedMs));
   if (lastSwitchElapsedMs >= 0 && elapsed < AUTO_SYNC_COSMETIC_SWITCH_COOLDOWN_MS) {
@@ -365,7 +410,10 @@ export class AutoSyncProgressiveSession {
       this.rememberFallback(previousPending);
     }
     if (!this.lastApplied) this.rememberFallback(proposal);
-    if (!this.bestEvaluated || Number(proposal.revision || 0) >= Number(this.bestEvaluated.revision || 0)) {
+    if (
+      !this.bestEvaluated ||
+      Number(proposal.revision || 0) >= Number(this.bestEvaluated.revision || 0)
+    ) {
       this.bestEvaluated = proposal;
     }
     this.pendingReplacement = proposal;
@@ -436,7 +484,11 @@ export class AutoSyncProgressiveSession {
     return {
       applied: this.lastApplied,
       keptOriginalWithinTolerance: this.lastAppliedKeptOriginal,
-      finalStatus: autoSyncFinalStatus(this.lastApplied, this.lastAppliedKeptOriginal, terminalOutcome),
+      finalStatus: autoSyncFinalStatus(
+        this.lastApplied,
+        this.lastAppliedKeptOriginal,
+        terminalOutcome
+      ),
       ownerStillValid,
       metrics: this.metrics()
     };
@@ -546,9 +598,7 @@ export class AutoSyncProgressiveSession {
     }
     if (this.allowSafeBoundaryWait && !this.isPlaybackPaused()) {
       const currentCues =
-        this.lastApplied?.timeline?.cues ||
-        this.originalCuesProvider() ||
-        this.learnedOriginalCues;
+        this.lastApplied?.timeline?.cues || this.originalCuesProvider() || this.learnedOriginalCues;
       if (Array.isArray(currentCues)) {
         const safeReady = await this.awaitSafeSwitchBoundary(
           currentCues,
@@ -563,7 +613,10 @@ export class AutoSyncProgressiveSession {
       }
     }
     if (!this.isOwnerValid()) return;
-    if (candidate.partial && !coversAutoSyncPosition(candidate.timeline, this.currentPlaybackPositionMs())) {
+    if (
+      candidate.partial &&
+      !coversAutoSyncPosition(candidate.timeline, this.currentPlaybackPositionMs())
+    ) {
       this.skippedUpgrades += 1;
       return;
     }
@@ -624,25 +677,31 @@ export function validateAutoSyncLocalAlignment(
 ) {
   if (!timeline) return timeline;
   const cueTimes = (cue) => {
-    const startTimeMs = cue?.startTimeMs != null
-      ? Number(cue.startTimeMs)
-      : cue?.startMs != null
-        ? Number(cue.startMs)
-        : Number(cue?.start) * 1000;
-    const rawEnd = cue?.endTimeMs != null
-      ? Number(cue.endTimeMs)
-      : cue?.durationMs != null && cue?.startMs != null
-        ? Number(cue.startMs) + Number(cue.durationMs)
-        : Number(cue?.end) * 1000;
+    const startTimeMs =
+      cue?.startTimeMs != null
+        ? Number(cue.startTimeMs)
+        : cue?.startMs != null
+          ? Number(cue.startMs)
+          : Number(cue?.start) * 1000;
+    const rawEnd =
+      cue?.endTimeMs != null
+        ? Number(cue.endTimeMs)
+        : cue?.durationMs != null && cue?.startMs != null
+          ? Number(cue.startMs) + Number(cue.durationMs)
+          : Number(cue?.end) * 1000;
     return {
       startTimeMs,
       endTimeMs: Number.isFinite(rawEnd) ? Math.max(startTimeMs + 1, rawEnd) : startTimeMs + 2000
     };
   };
-  const reference = referenceInput.map(cueTimes)
-    .filter((cue) => Number.isFinite(cue.startTimeMs)).sort((a, b) => a.startTimeMs - b.startTimeMs);
-  const target = targetInput.map(cueTimes)
-    .filter((cue) => Number.isFinite(cue.startTimeMs)).sort((a, b) => a.startTimeMs - b.startTimeMs);
+  const reference = referenceInput
+    .map(cueTimes)
+    .filter((cue) => Number.isFinite(cue.startTimeMs))
+    .sort((a, b) => a.startTimeMs - b.startTimeMs);
+  const target = targetInput
+    .map(cueTimes)
+    .filter((cue) => Number.isFinite(cue.startTimeMs))
+    .sort((a, b) => a.startTimeMs - b.startTimeMs);
   if (target.length < 400 || reference.length < 400 || Number(timeline.activityScore || 0) < 0.55) {
     return timeline;
   }
@@ -703,9 +762,10 @@ export function validateAutoSyncLocalAlignment(
   const windowSize = Math.min(80, Math.max(35, Math.floor(target.length / 14)));
   const probes = [];
   for (let probe = 0; probe < windowCount; probe += 1) {
-    const startIndex = probe === windowCount - 1
-      ? target.length - windowSize
-      : Math.floor(((target.length - windowSize) * probe) / (windowCount - 1));
+    const startIndex =
+      probe === windowCount - 1
+        ? target.length - windowSize
+        : Math.floor(((target.length - windowSize) * probe) / (windowCount - 1));
     const endIndex = Math.min(target.length, startIndex + windowSize);
     const shiftMs = probeShift(startIndex, endIndex);
     if (shiftMs != null) {
@@ -736,7 +796,9 @@ export function validateAutoSyncLocalAlignment(
       });
     }
   }
-  const meaningfulSections = sections.filter((section) => section.endIndex - section.startIndex >= 25 || Math.abs(section.shiftMs) >= 1500);
+  const meaningfulSections = sections.filter(
+    (section) => section.endIndex - section.startIndex >= 25 || Math.abs(section.shiftMs) >= 1500
+  );
   if (!meaningfulSections.length || meaningfulSections.length > 4) return timeline;
   if (meaningfulSections.every((section) => Math.abs(section.shiftMs) < 300)) return timeline;
 
@@ -784,19 +846,14 @@ export function validateAutoSyncLocalAlignment(
   const newCoverage = coverageOf(retimedCues);
   if (newCoverage + 0.005 < oldCoverage) return timeline;
   if (!timeline.confident && newCoverage < 0.85) return timeline;
-  const detailSegments = [
-    { fromMediaMs: 0, scale, shiftMs: intercept }
-  ];
+  const detailSegments = [{ fromMediaMs: 0, scale, shiftMs: intercept }];
   let previousEndIndex = -1;
   for (const section of meaningfulSections) {
     const firstIndex = Math.max(0, previousEndIndex + 1);
     previousEndIndex = Math.max(previousEndIndex, section.endIndex);
     const firstCue = timeline.cues[firstIndex] || timeline.cues[0] || {};
     const originalStartTimeMs = Number(
-      firstCue.originalStartTimeMs ??
-        target[firstIndex]?.startTimeMs ??
-        firstCue.startTimeMs ??
-        0
+      firstCue.originalStartTimeMs ?? target[firstIndex]?.startTimeMs ?? firstCue.startTimeMs ?? 0
     );
     const totalShiftMs = intercept + section.shiftMs;
     detailSegments.push({

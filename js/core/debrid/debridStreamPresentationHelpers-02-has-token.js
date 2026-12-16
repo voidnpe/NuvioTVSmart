@@ -214,11 +214,7 @@ export function languageSearchText(stream = {}) {
     stream.debridCacheStatus?.cachedName
   ]
     .filter(Boolean)
-    .map((text) =>
-      titles
-        .reduce((remaining, pattern) => remaining.replace(pattern, " "), stripITunesSourceTag(text))
-        .toLowerCase()
-    )
+    .map((text) => titles.reduce((remaining, pattern) => remaining.replace(pattern, " "), stripITunesSourceTag(text)).toLowerCase())
     .join(" ");
 }
 

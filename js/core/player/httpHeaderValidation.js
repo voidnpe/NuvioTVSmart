@@ -24,7 +24,9 @@ export function normalizeHttpHeaderValue(name, rawValue) {
   const value = String(rawValue ?? "").trim();
   if (!value) return null;
   if (isValidHttpHeaderValue(value)) return value;
-  const lower = String(name ?? "").trim().toLowerCase();
+  const lower = String(name ?? "")
+    .trim()
+    .toLowerCase();
   if (lower === "referer" || lower === "origin") {
     try {
       const parsed = new URL(value);

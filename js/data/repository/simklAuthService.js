@@ -200,7 +200,6 @@ async function fetchUserSettings(profileId = activeProfileId()) {
   return username;
 }
 
-
 export const SimklAuthService = {
   hasRequiredCredentials() {
     return Boolean(SIMKL_CLIENT_ID);

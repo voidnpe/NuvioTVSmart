@@ -212,9 +212,8 @@ export function createPlayerScreenMethods58() {
                     <div class="player-subtitle-timing-cue-row focusable${index === this.subtitleAutoSyncCueFocusIndex ? " focused" : ""}" tabindex="-1" data-subtitle-timing-cue-index="${index}">
                       <span class="player-subtitle-timing-cue-time" dir="ltr">${escapeHtml(formatSubtitleAutoSyncTimestamp(cue.startTimeMs))}</span>
                       <span class="player-subtitle-timing-cue-text" dir="auto">${escapeHtml(
-                        (typeof fixSubtitleRtlText === "function"
-                          ? fixSubtitleRtlText(sanitizeSubtitleAutoSyncCueText(cue.text))
-                          : null) || sanitizeSubtitleAutoSyncCueText(cue.text)
+                        (typeof fixSubtitleRtlText === "function" ? fixSubtitleRtlText(sanitizeSubtitleAutoSyncCueText(cue.text)) : null) ||
+                          sanitizeSubtitleAutoSyncCueText(cue.text)
                       )}</span>
                     </div>
                   `

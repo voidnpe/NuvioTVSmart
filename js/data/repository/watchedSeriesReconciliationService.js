@@ -257,9 +257,9 @@ async function waitForCompleteProvider(profileId, timeoutMs) {
   // Local progress needs no remote provider; only a remote source that has not
   // emitted its first snapshot is incomplete.
   if (!source || source === "nuvio_sync") return { complete: true, pending: null };
-  const loadPromise = Promise.resolve(
-    watchProgressRepository.getAllForContinueWatching?.()
-  ).catch(() => null);
+  const loadPromise = Promise.resolve(watchProgressRepository.getAllForContinueWatching?.()).catch(
+    () => null
+  );
   let timer = null;
   const timeoutPromise = new Promise((resolve) => {
     timer = setTimeout(() => resolve("timeout"), Math.max(0, Number(timeoutMs) || 0));
@@ -300,18 +300,20 @@ export const watchedSeriesReconciliationService = {
     if (ProfileManager.getActiveProfileId() !== profileId) return false;
     const providerComplete = providerWait.complete;
     if (!providerComplete && providerWait.pending && !options.noBackgroundRecheck) {
-      void providerWait.pending.then(() => {
-        if (
-          ProfileManager.getActiveProfileId() === profileId &&
-          watchProgressRepository.isRemoteProgressLoaded?.(profileId) === true
-        ) {
-          return watchedSeriesReconciliationService.reconcile(
-            normalizedContentId,
-            normalizedType,
-            { ...options, meta, __providerComplete: true, noBackgroundRecheck: true }
-          );
-        }
-      }).catch(() => null);
+      void providerWait.pending
+        .then(() => {
+          if (
+            ProfileManager.getActiveProfileId() === profileId &&
+            watchProgressRepository.isRemoteProgressLoaded?.(profileId) === true
+          ) {
+            return watchedSeriesReconciliationService.reconcile(
+              normalizedContentId,
+              normalizedType,
+              { ...options, meta, __providerComplete: true, noBackgroundRecheck: true }
+            );
+          }
+        })
+        .catch(() => null);
     }
 
     const contentReference = buildContentReference(normalizedContentId, meta);

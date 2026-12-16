@@ -285,16 +285,12 @@ export function createPlayerControllerMethods12() {
       if (!headers || typeof headers !== "object") {
         return {};
       }
-      const entries = normalizeHttpHeaderEntries(headers).filter(
-        ([key]) => key.toLowerCase() !== "range"
-      );
+      const entries = normalizeHttpHeaderEntries(headers).filter(([key]) => key.toLowerCase() !== "range");
       return Object.fromEntries(entries);
     },
     headersForHls(headers) {
       const normalized = this.normalizePlaybackHeaders(headers);
-      return Object.fromEntries(
-        Object.entries(normalized).filter(([key]) => this.shouldForwardHeaderToHls(key))
-      );
+      return Object.fromEntries(Object.entries(normalized).filter(([key]) => this.shouldForwardHeaderToHls(key)));
     },
     async probeRemoteMediaSourceType(url, requestHeaders = {}) {
       if (!Platform.isWebOS() || !this.isRemoteDirectHttpSource(url)) {

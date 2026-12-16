@@ -13,10 +13,7 @@ export function createPlayerScreenMethods59() {
       const styleItems = this.getSubtitleStyleControls();
       const styleItem = styleItems[this.subtitleStyleRailIndex];
 
-      if (
-        this.subtitleOptionHoldPending &&
-        (keyCode === 37 || keyCode === 38 || keyCode === 39 || keyCode === 40)
-      ) {
+      if (this.subtitleOptionHoldPending && (keyCode === 37 || keyCode === 38 || keyCode === 39 || keyCode === 40)) {
         if (this.subtitleOptionHoldPending.timer) {
           clearTimeout(this.subtitleOptionHoldPending.timer);
         }
@@ -147,8 +144,7 @@ export function createPlayerScreenMethods59() {
           const option = options[this.subtitleOptionRailIndex];
           if (option?.entry) {
             const autoSyncEnabled = this.getAutomaticSubtitleSyncSettings?.().enabled === true;
-            const isSelectedAddonOption =
-              option.selected && (option.sourceType === "addon" || Boolean(option.entry?.track?.url));
+            const isSelectedAddonOption = option.selected && (option.sourceType === "addon" || Boolean(option.entry?.track?.url));
             if (autoSyncEnabled && isSelectedAddonOption) {
               if (!this.subtitleOptionHoldPending) {
                 this.subtitleOptionHoldPending = {

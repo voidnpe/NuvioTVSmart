@@ -31,10 +31,7 @@ test("non-ASCII header names and values are dropped and Referer/Origin URLs are 
     ["Referer", "https://example.com/caf%C3%A9?q=1"],
     ["Origin", "https://xn--exmple-cua.com/"]
   ]);
-  assert.deepEqual(
-    normalizeHttpHeaderEntries({ Referer: "not a url café", "X-A": "é" }),
-    []
-  );
+  assert.deepEqual(normalizeHttpHeaderEntries({ Referer: "not a url café", "X-A": "é" }), []);
 });
 
 test("webOS and Tizen proxy URLs forward only valid ASCII headers with normalized Referer", () => {

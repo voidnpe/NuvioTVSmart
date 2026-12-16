@@ -21,14 +21,20 @@ export function shouldAnimateSidebarExit(fromRoute = "", toRoute = "") {
 
 function prefersReducedMotion(documentLike = globalThis.document) {
   try {
-    return Boolean(documentLike?.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+    return Boolean(
+      documentLike?.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+    );
   } catch (_) {
     return false;
   }
 }
 
 export function createSidebarExitLayer(documentLike, sidebar, options = {}) {
-  if (!documentLike?.body || typeof documentLike.createElement !== "function" || typeof sidebar?.cloneNode !== "function") {
+  if (
+    !documentLike?.body ||
+    typeof documentLike.createElement !== "function" ||
+    typeof sidebar?.cloneNode !== "function"
+  ) {
     return null;
   }
   const clone = sidebar.cloneNode(true);
@@ -53,9 +59,13 @@ export function createSidebarExitLayer(documentLike, sidebar, options = {}) {
       ? globalThis.requestAnimationFrame.bind(globalThis)
       : (callback) => setTimeout(callback, 16));
   const scheduleTimeout =
-    options.setTimeout || (typeof globalThis.setTimeout === "function" ? globalThis.setTimeout.bind(globalThis) : null);
+    options.setTimeout ||
+    (typeof globalThis.setTimeout === "function" ? globalThis.setTimeout.bind(globalThis) : null);
   const cancelTimeout =
-    options.clearTimeout || (typeof globalThis.clearTimeout === "function" ? globalThis.clearTimeout.bind(globalThis) : null);
+    options.clearTimeout ||
+    (typeof globalThis.clearTimeout === "function"
+      ? globalThis.clearTimeout.bind(globalThis)
+      : null);
 
   let frameId = null;
   let timerId = null;
@@ -78,7 +88,12 @@ export function createSidebarExitLayer(documentLike, sidebar, options = {}) {
 
   const onTransitionEnd = (event) => {
     if (event?.target !== clone) return;
-    if (event.propertyName && event.propertyName !== "opacity" && event.propertyName !== "transform") return;
+    if (
+      event.propertyName &&
+      event.propertyName !== "opacity" &&
+      event.propertyName !== "transform"
+    )
+      return;
     cleanup();
   };
   clone.addEventListener?.("transitionend", onTransitionEnd);
@@ -87,7 +102,12 @@ export function createSidebarExitLayer(documentLike, sidebar, options = {}) {
   return { layer, clone, cleanup };
 }
 
-export function startSidebarExitTransition(container, fromRoute, toRoute, documentLike = globalThis.document) {
+export function startSidebarExitTransition(
+  container,
+  fromRoute,
+  toRoute,
+  documentLike = globalThis.document
+) {
   if (!shouldAnimateSidebarExit(fromRoute, toRoute) || prefersReducedMotion(documentLike)) {
     return null;
   }

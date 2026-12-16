@@ -134,11 +134,7 @@ export function renderDebridIntegrationMarkup(model, state) {
             ${this.renderActionRow({
               focusKey: "integration:debrid:formatter",
               title: t("debrid_formatter_title", {}, "Web editor"),
-              subtitle: t(
-                "debrid_formatter_subtitle",
-                {},
-                "Configure source display, filters, and sorting from another device."
-              ),
+              subtitle: t("debrid_formatter_subtitle", {}, "Configure source display, filters, and sorting from another device."),
               value: t("debrid_formatter_configure", {}, "Open web editor")
             })}
             ${this.renderToggleRow({

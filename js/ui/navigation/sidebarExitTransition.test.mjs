@@ -67,16 +67,20 @@ class FakeNode {
   cloneNode() {
     const clone = new FakeNode(this.tagName);
     clone.className = this.className;
-    clone.classList = new FakeClassList(...this.classList.names, ...this.className.split(/\s+/).filter(Boolean));
+    clone.classList = new FakeClassList(
+      ...this.classList.names,
+      ...this.className.split(/\s+/).filter(Boolean)
+    );
     clone.attributes = { ...this.attributes };
     clone.children = this.children.map((child) => child.cloneNode(true));
     return clone;
   }
   querySelectorAll(selector) {
     if (selector === ".focusable, [tabindex]") {
-      return [...this.children, ...this.children.flatMap((child) => child.querySelectorAll(selector))].filter(
-        (node) => node.classList.contains("focusable") || node.hasAttribute("tabindex")
-      );
+      return [
+        ...this.children,
+        ...this.children.flatMap((child) => child.querySelectorAll(selector))
+      ].filter((node) => node.classList.contains("focusable") || node.hasAttribute("tabindex"));
     }
     return [];
   }
@@ -142,7 +146,10 @@ test("the exit layer clones the sidebar, strips focus, and slides out once", () 
   frames[0]();
   assert.equal(transition.layer.classList.contains("is-leaving"), true);
 
-  transition.clone.emit("transitionend", { target: transition.clone.children[0], propertyName: "width" });
+  transition.clone.emit("transitionend", {
+    target: transition.clone.children[0],
+    propertyName: "width"
+  });
   assert.equal(document.body.children.length, 1, "child motion does not end the exit");
 
   transition.clone.emit("transitionend", { target: transition.clone, propertyName: "opacity" });
@@ -157,14 +164,22 @@ test("reduced motion or a missing sidebar skips the overlay", () => {
   assert.equal(reduced.body.children.length, 0);
 
   const normal = createDocument();
-  assert.equal(startSidebarExitTransition({ querySelector: () => null }, "home", "detail", normal), null);
+  assert.equal(
+    startSidebarExitTransition({ querySelector: () => null }, "home", "detail", normal),
+    null
+  );
   assert.equal(startSidebarExitTransition(container, "home", "search", normal), null);
   assert.equal(normal.body.children.length, 0);
 });
 
 test("router calls the sidebar exit before hiding the previous root screen", async () => {
-  const router = await readFile(new URL("./routerMethods-02-complete-route-return-back-guard.js", import.meta.url), "utf8");
-  const exitIndex = router.indexOf("startSidebarExitTransition(this.routes[this.current]?.container, this.current, routeName)");
+  const router = await readFile(
+    new URL("./routerMethods-02-complete-route-return-back-guard.js", import.meta.url),
+    "utf8"
+  );
+  const exitIndex = router.indexOf(
+    "startSidebarExitTransition(this.routes[this.current]?.container, this.current, routeName)"
+  );
   const cleanupIndex = router.indexOf("this.routes[this.current].cleanup?.()", exitIndex);
   assert.ok(exitIndex >= 0 && cleanupIndex > exitIndex);
 });
@@ -172,6 +187,12 @@ test("router calls the sidebar exit before hiding the previous root screen", asy
 test("sidebar exit CSS matches Android TV duration and translation", async () => {
   const css = await readFile(new URL("../../../css/components-07.css", import.meta.url), "utf8");
   assert.equal(SIDEBAR_EXIT_DURATION_MS, 520);
-  assert.match(css, /\.nuvio-sidebar-exit-layer\.is-leaving \.root-sidebar-legacy,\s*\.nuvio-sidebar-exit-layer\.is-leaving \.modern-sidebar-shell\s*\{[^}]*opacity:\s*0;[^}]*transform:\s*translateX\(-80px\);/);
-  assert.match(css, /transition:\s*opacity 520ms cubic-bezier\(0\.4, 0, 0\.2, 1\),\s*transform 520ms cubic-bezier\(0\.4, 0, 0\.2, 1\)/);
+  assert.match(
+    css,
+    /\.nuvio-sidebar-exit-layer\.is-leaving \.root-sidebar-legacy,\s*\.nuvio-sidebar-exit-layer\.is-leaving \.modern-sidebar-shell\s*\{[^}]*opacity:\s*0;[^}]*transform:\s*translateX\(-80px\);/
+  );
+  assert.match(
+    css,
+    /transition:\s*opacity 520ms cubic-bezier\(0\.4, 0, 0\.2, 1\),\s*transform 520ms cubic-bezier\(0\.4, 0, 0\.2, 1\)/
+  );
 });

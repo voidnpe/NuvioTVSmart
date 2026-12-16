@@ -254,9 +254,7 @@ export function normalizeHomeGridCatalogSections(
     if (columnCount && !sharedColumnCount) {
       sharedColumnCount = columnCount;
     }
-    const isCollectionSection =
-      section.dataset?.rowKind === "collection" ||
-      section.getAttribute?.("data-row-kind") === "collection";
+    const isCollectionSection = section.dataset?.rowKind === "collection" || section.getAttribute?.("data-row-kind") === "collection";
     // Catalog sections keep the rest behind See All; collection folders have
     // no See All card, so they must not be trimmed to the grid viewport.
     plans.push({ cards, contentCards, columnCount, trim: !isCollectionSection });

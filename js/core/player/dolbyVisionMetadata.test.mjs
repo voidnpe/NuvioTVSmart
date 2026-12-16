@@ -18,7 +18,10 @@ test("packed native RPU result and BL compatibility id decode like Android", () 
   assert.deepEqual(dolbyVisionRpuFromPackedResult((1 << 12) | (1 << 8) | 7), p7Mel);
   assert.equal(dolbyVisionRpuFromPackedResult(-1), null);
   assert.equal(dolbyVisionRpuFromPackedResult(0), null);
-  assert.equal(parseDolbyVisionBlSignalCompatibilityId(new Uint8Array([1, 0, 0x10, 0x10, 0x10])), 1);
+  assert.equal(
+    parseDolbyVisionBlSignalCompatibilityId(new Uint8Array([1, 0, 0x10, 0x10, 0x10])),
+    1
+  );
   assert.equal(parseDolbyVisionBlSignalCompatibilityId(new Uint8Array([1, 0, 0x10, 0x10])), null);
 });
 
@@ -126,10 +129,7 @@ test("stream info labels match Android profile, conversion and fallback cases", 
     }),
     "Profile 5 → 8.1 · CMv2.9"
   );
-  assert.equal(
-    label({ activeVideoCodecs: "dav1.10.09", colorTransfer: 2 }),
-    "Profile 10"
-  );
+  assert.equal(label({ activeVideoCodecs: "dav1.10.09", colorTransfer: 2 }), "Profile 10");
   assert.equal(
     label({ activeVideoMimeType: "video/hevc", activeVideoCodecs: "hvc1.2.4.L153.B0" }),
     null
@@ -329,18 +329,23 @@ test("RPU sample inspection finds NAL 62 in Annex-B and length-delimited samples
   const rpu = buildRpu({ profile: 8, cmv40: true });
   const rpuNal = new Uint8Array([0x7c, 0x01, ...rpu]);
   const idrNal = new Uint8Array([0x26, 0x01, 0x11, 0x22]);
-  const annexB = new Uint8Array([
-    0, 0, 0, 1, ...idrNal,
-    0, 0, 1, ...rpuNal
-  ]);
+  const annexB = new Uint8Array([0, 0, 0, 1, ...idrNal, 0, 0, 1, ...rpuNal]);
   assert.deepEqual(inspectDolbyVisionRpuInSample(annexB, { nalFormat: 0 }), {
     profile: 8,
     enhancementLayer: null,
     cmVersion: "CMv4.0"
   });
   const lengthDelimited = new Uint8Array([
-    0, 0, 0, idrNal.length, ...idrNal,
-    0, 0, 0, rpuNal.length, ...rpuNal
+    0,
+    0,
+    0,
+    idrNal.length,
+    ...idrNal,
+    0,
+    0,
+    0,
+    rpuNal.length,
+    ...rpuNal
   ]);
   assert.deepEqual(
     inspectDolbyVisionRpuInSample(lengthDelimited, { nalFormat: 1, nalLengthFieldLength: 4 }),
@@ -356,9 +361,31 @@ test("RPU sample inspection finds NAL 62 in Annex-B and length-delimited samples
 
 test("MP4 header scan finds dvcC/dvvC configuration boxes", () => {
   const moov = new Uint8Array([
-    0, 0, 0, 4, 0x66, 0x74, 0x79, 0x70, // ftyp
-    0, 0, 0, 17, 0x64, 0x76, 0x63, 0x43, // dvcC box size 17
-    1, 0, 0x0e, 0x1e, 0x60, 0, 0, 0, 0
+    0,
+    0,
+    0,
+    4,
+    0x66,
+    0x74,
+    0x79,
+    0x70, // ftyp
+    0,
+    0,
+    0,
+    17,
+    0x64,
+    0x76,
+    0x63,
+    0x43, // dvcC box size 17
+    1,
+    0,
+    0x0e,
+    0x1e,
+    0x60,
+    0,
+    0,
+    0,
+    0
   ]);
   assert.deepEqual(findDolbyVisionConfigInMp4(moov), {
     majorVersion: 1,
@@ -366,5 +393,8 @@ test("MP4 header scan finds dvcC/dvvC configuration boxes", () => {
     profile: 7,
     blSignalCompatibilityId: 6
   });
-  assert.equal(findDolbyVisionConfigInMp4(new Uint8Array([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70])), null);
+  assert.equal(
+    findDolbyVisionConfigInMp4(new Uint8Array([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70])),
+    null
+  );
 });

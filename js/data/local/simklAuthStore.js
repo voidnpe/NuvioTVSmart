@@ -89,7 +89,10 @@ export const SimklAuthStore = {
     return saved;
   },
 
-  saveIdentity({ username = null, accountId = null, accountType } = {}, profileId = activeProfileId()) {
+  saveIdentity(
+    { username = null, accountId = null, accountType } = {},
+    profileId = activeProfileId()
+  ) {
     const current = readProfileState(profileId);
     return writeProfileState(profileId, {
       ...current,

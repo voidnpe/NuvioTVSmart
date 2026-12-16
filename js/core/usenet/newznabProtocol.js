@@ -54,9 +54,13 @@ export class IndexerHttpException extends Error {
 }
 
 export function isSearchRejection(error) {
-  return error instanceof NewznabUnsupportedSearchException ||
-    (error instanceof IndexerHttpException && error.code >= 400 && error.code <= 499 &&
-      ![401, 403, 408, 429].includes(error.code));
+  return (
+    error instanceof NewznabUnsupportedSearchException ||
+    (error instanceof IndexerHttpException &&
+      error.code >= 400 &&
+      error.code <= 499 &&
+      ![401, 403, 408, 429].includes(error.code))
+  );
 }
 
 const SEARCH_PARAMS = ["imdbid", "tvdbid", "tmdbid", "q", "year", "season", "ep"];
@@ -112,7 +116,9 @@ function decodeXmlEntities(value = "") {
 }
 
 function tagText(block = "", tag = "") {
-  const match = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "i").exec(String(block || ""));
+  const match = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "i").exec(
+    String(block || "")
+  );
   return match ? decodeXmlEntities(match[1]).trim() : "";
 }
 
@@ -131,7 +137,13 @@ function releaseSpellingTitle(value = "") {
   return releaseWords(value);
 }
 
-export function usenetSearchUrlRequest(indexer = {}, request = {}, capsInput = null, offset = 0, wholeSeason = false) {
+export function usenetSearchUrlRequest(
+  indexer = {},
+  request = {},
+  capsInput = null,
+  offset = 0,
+  wholeSeason = false
+) {
   const item = normalizeUsenetIndexer(indexer);
   const caps = normalizeCapabilities(capsInput || DEFAULT_CAPS);
   let endpoint;
@@ -160,7 +172,8 @@ export function usenetSearchUrlRequest(indexer = {}, request = {}, capsInput = n
   if (wholeSeason && (!request.series || !idParam)) return null;
   if (request.series && (request.season == null || request.episode == null)) return null;
   const genericSearch = !idParam && caps.searchAvailable;
-  const episodeFields = request.series && !genericSearch && params.has("season") && params.has("ep");
+  const episodeFields =
+    request.series && !genericSearch && params.has("season") && params.has("ep");
   if (idParam) {
     url.searchParams.set(idParam[0], idParam[1]);
   } else {
@@ -169,9 +182,10 @@ export function usenetSearchUrlRequest(indexer = {}, request = {}, capsInput = n
     if (!title) return null;
     if (genericSearch) url.searchParams.set("t", "search");
     else if (!params.has("q")) return null;
-    const query = request.series && !episodeFields
-      ? `${title} S${String(Number(request.season)).padStart(2, "0")}E${String(Number(request.episode)).padStart(2, "0")}`
-      : title;
+    const query =
+      request.series && !episodeFields
+        ? `${title} S${String(Number(request.season)).padStart(2, "0")}E${String(Number(request.episode)).padStart(2, "0")}`
+        : title;
     url.searchParams.set("q", query);
     if (!genericSearch && !request.series && request.year != null && params.has("year")) {
       url.searchParams.set("year", String(request.year));
@@ -182,7 +196,11 @@ export function usenetSearchUrlRequest(indexer = {}, request = {}, capsInput = n
     if (!wholeSeason) url.searchParams.set("ep", String(request.episode));
   }
   url.searchParams.set("extended", "1");
-  url.searchParams.set("cat", normalizeCategories(usenetIndexerCategories(item, request.series)) || (request.series ? DEFAULT_TV_CATEGORIES : DEFAULT_MOVIE_CATEGORIES));
+  url.searchParams.set(
+    "cat",
+    normalizeCategories(usenetIndexerCategories(item, request.series)) ||
+      (request.series ? DEFAULT_TV_CATEGORIES : DEFAULT_MOVIE_CATEGORIES)
+  );
   url.searchParams.set("limit", String(caps.limit));
   url.searchParams.set("offset", String(offset));
   return url;
@@ -221,7 +239,8 @@ export function usenetThrowIfKnownError(xml = "") {
   try {
     throwApiError(xml);
   } catch (error) {
-    if (error instanceof NewznabQuotaException || error instanceof NewznabAuthException) throw error;
+    if (error instanceof NewznabQuotaException || error instanceof NewznabAuthException)
+      throw error;
   }
 }
 
@@ -233,10 +252,12 @@ export function parseUsenetCapabilities(xml = "") {
     if (!match) return new Set();
     const attrs = parseXmlAttributes(match[1] || "");
     if (attrs.available !== "yes") return new Set();
-    return new Set(String(attrs.supportedParams || "")
-      .split(",")
-      .map((value) => value.trim().toLowerCase())
-      .filter(Boolean));
+    return new Set(
+      String(attrs.supportedParams || "")
+        .split(",")
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean)
+    );
   };
   const limitsMatch = /<limits\s+([^>]*)>/i.exec(String(xml));
   const limitsAttrs = limitsMatch ? parseXmlAttributes(limitsMatch[1]) : {};
@@ -263,9 +284,15 @@ export function parseUsenetCapabilities(xml = "") {
     searchAvailable: searchAttrs.available === "yes",
     limit: Number(limitsAttrs.max) || 100,
     server: {
-      name: String(serverAttrs.title || "").trim().slice(0, 256) || null,
+      name:
+        String(serverAttrs.title || "")
+          .trim()
+          .slice(0, 256) || null,
       url: website || null,
-      tagline: String(serverAttrs.strapline || "").trim().slice(0, 256) || null
+      tagline:
+        String(serverAttrs.strapline || "")
+          .trim()
+          .slice(0, 256) || null
     }
   });
 }
@@ -326,7 +353,9 @@ export function parseUsenetReleases(xml = "", indexerInput = {}, capsInput = nul
     tagline: server.tagline || null
   };
   const hydraFeed = String(channel).toLowerCase().includes("nzbhydra2");
-  const items = Array.from(String(xml).matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)).map((entry) => entry[1]);
+  const items = Array.from(String(xml).matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)).map(
+    (entry) => entry[1]
+  );
   const releases = [];
   items.forEach((item) => {
     const title = tagText(item, "title");
@@ -340,8 +369,14 @@ export function parseUsenetReleases(xml = "", indexerInput = {}, capsInput = nul
       attrsByName[name].push(String(rawAttrs.value ?? ""));
     }
     const firstValue = (name) => attrsByName[name]?.[attrsByName[name].length - 1];
-    const enclosures = Array.from(item.matchAll(/<enclosure\b([^>]*)\/?>/gi)).map((match) => parseXmlAttributes(match[1]));
-    const enclosure = enclosures.find((entry) => String(entry.type || "").toLowerCase().includes("nzb"));
+    const enclosures = Array.from(item.matchAll(/<enclosure\b([^>]*)\/?>/gi)).map((match) =>
+      parseXmlAttributes(match[1])
+    );
+    const enclosure = enclosures.find((entry) =>
+      String(entry.type || "")
+        .toLowerCase()
+        .includes("nzb")
+    );
     const link = tagText(item, "link");
     const download = enclosure?.url || (!enclosures.length ? link : "");
     if (!download) return;
@@ -352,14 +387,18 @@ export function parseUsenetReleases(xml = "", indexerInput = {}, capsInput = nul
     const publishedAt = dateValues.map(parsePublishedDate).find((value) => value > 0) || 0;
     const size = Number(firstValue("size") ?? enclosure?.length ?? 0);
     const hydraName = firstValue("hydraindexername");
-    const metadata = hydraFeed || hydraName || attrsByName.hydraindexerhost
-      ? {
-          ...directMetadata,
-          name: String(hydraName || "").trim().slice(0, 256) || directMetadata.name,
-          aggregator: "NZBHydra2",
-          host: endpoint.host
-        }
-      : directMetadata;
+    const metadata =
+      hydraFeed || hydraName || attrsByName.hydraindexerhost
+        ? {
+            ...directMetadata,
+            name:
+              String(hydraName || "")
+                .trim()
+                .slice(0, 256) || directMetadata.name,
+            aggregator: "NZBHydra2",
+            host: endpoint.host
+          }
+        : directMetadata;
     const catalogId = (key) => {
       const candidates = [...(attrsByName[key] || []), ...(attrsByName[`${key}id`] || [])]
         .map((raw) => {
@@ -371,21 +410,28 @@ export function parseUsenetReleases(xml = "", indexerInput = {}, capsInput = nul
       const unique = Array.from(new Set(candidates));
       return unique.length === 1 ? unique[0] : null;
     };
-    releases.push(normalizeUsenetRelease({
-      title,
-      nzbUrl,
-      size: Number.isFinite(size) ? Math.max(0, Math.trunc(size)) : 0,
-      publishedAt,
-      indexerId: indexer.id,
-      indexerName: indexer.name,
-      passworded: ["1", "2", "true", "yes"].includes(String(firstValue("password") || "").toLowerCase()),
-      audioLanguages: firstValue("language") ? [firstValue("language")] : [],
-      subtitleLanguages: firstValue("subs") ? [firstValue("subs")] : [],
-      indexerMetadata: metadata,
-      imdbId: catalogId("imdb"),
-      tmdbId: catalogId("tmdb"),
-      tvdbId: catalogId("tvdb")
-    }, indexer));
+    releases.push(
+      normalizeUsenetRelease(
+        {
+          title,
+          nzbUrl,
+          size: Number.isFinite(size) ? Math.max(0, Math.trunc(size)) : 0,
+          publishedAt,
+          indexerId: indexer.id,
+          indexerName: indexer.name,
+          passworded: ["1", "2", "true", "yes"].includes(
+            String(firstValue("password") || "").toLowerCase()
+          ),
+          audioLanguages: firstValue("language") ? [firstValue("language")] : [],
+          subtitleLanguages: firstValue("subs") ? [firstValue("subs")] : [],
+          indexerMetadata: metadata,
+          imdbId: catalogId("imdb"),
+          tmdbId: catalogId("tmdb"),
+          tvdbId: catalogId("tvdb")
+        },
+        indexer
+      )
+    );
   });
   const responseMatch = /<(?:newznab:)?response\b([^>]*)\/?>/i.exec(String(xml));
   const responseAttrs = responseMatch ? parseXmlAttributes(responseMatch[1]) : {};
@@ -401,7 +447,4 @@ export function indexerSearchAgentForClient(indexer, globalAgent = usenetSearchA
   return usenetIndexerSearchAgent(indexer, globalAgent);
 }
 
-export {
-  hasLatinLetter,
-  releaseSpelling
-};
+export { hasLatinLetter, releaseSpelling };

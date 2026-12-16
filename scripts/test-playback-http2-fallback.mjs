@@ -81,7 +81,10 @@ function createHttp2Mock(available = true) {
 }
 
 async function loadHandler() {
-  const bundle = await readFile(new URL("../services/tizen/runtime/media-http.cjs", import.meta.url), "utf8");
+  const bundle = await readFile(
+    new URL("../services/tizen/runtime/media-http.cjs", import.meta.url),
+    "utf8"
+  );
   const patched = patch(bundle);
   assert.equal(patch(patched), patched, "patch must be idempotent");
   const start = patched.indexOf("var nuvioHttp2Hosts={}");
@@ -117,7 +120,10 @@ function createHarness(handlerSource, { http2, fetchImpl }) {
       return new Promise((resolve) => pendingFetch.push({ target, options, resolve }));
     }
   });
-  vm.runInContext(`${handlerSource}\nthis.handleFetchWithRedirects = handleFetchWithRedirects;`, context);
+  vm.runInContext(
+    `${handlerSource}\nthis.handleFetchWithRedirects = handleFetchWithRedirects;`,
+    context
+  );
   return {
     fetchCalls,
     pendingFetch,

@@ -195,7 +195,10 @@ test("catalog items keep their posterShape for landscape cards", () => {
 });
 
 test("catalog meta keeps imdbId for MDBList hero ratings (#5075)", () => {
-  assert.equal(catalogRepository.mapMeta({ id: "kitsu:1", imdb_id: "tt1234567" }).imdbId, "tt1234567");
+  assert.equal(
+    catalogRepository.mapMeta({ id: "kitsu:1", imdb_id: "tt1234567" }).imdbId,
+    "tt1234567"
+  );
   assert.equal(catalogRepository.mapMeta({ imdbId: "tt7654321" }).imdbId, "tt7654321");
   assert.equal(catalogRepository.mapMeta({}).imdbId, null);
 });

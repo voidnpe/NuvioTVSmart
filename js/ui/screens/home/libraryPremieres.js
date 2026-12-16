@@ -246,7 +246,11 @@ function normalizedName(value) {
     .trim();
 }
 
-export function hasLibraryPremiereCache({ now = Date.now(), showUnaired = true, profileId: profileIdValue = null } = {}) {
+export function hasLibraryPremiereCache({
+  now = Date.now(),
+  showUnaired = true,
+  profileId: profileIdValue = null
+} = {}) {
   return readLibraryPremiereCache(profileIdValue).some((entry) =>
     Boolean(premiereCardFromCache(entry, { now, showUnaired }))
   );

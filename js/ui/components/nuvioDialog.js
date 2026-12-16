@@ -450,7 +450,11 @@ export class NuvioDialog {
       return;
     }
 
-    if (this.fullscreen && typeof this.onOverlayHorizontal === "function" && (key.isLeft || key.isRight)) {
+    if (
+      this.fullscreen &&
+      typeof this.onOverlayHorizontal === "function" &&
+      (key.isLeft || key.isRight)
+    ) {
       e.preventDefault();
       e.stopPropagation();
       this.onOverlayHorizontal(key.isRight ? 1 : -1);

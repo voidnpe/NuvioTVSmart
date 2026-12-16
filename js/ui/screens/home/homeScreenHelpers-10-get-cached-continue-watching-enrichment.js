@@ -521,7 +521,9 @@ export function buildHeroIdentity(item = null) {
   if (item && typeof item === "object" && heroIdentities.has(item)) {
     return heroIdentities.get(item);
   }
-  const normalized = isCollectionFolderItem(item) ? normalizeCollectionFolderItem(item) : getCatalogItemIdentityFields(item || null, "movie");
+  const normalized = isCollectionFolderItem(item)
+    ? normalizeCollectionFolderItem(item)
+    : getCatalogItemIdentityFields(item || null, "movie");
   const identity = normalized
     ? [
         normalized.id || normalized.videoId || normalized.contentId || normalized.title || normalized.name || "",

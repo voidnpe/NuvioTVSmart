@@ -29,29 +29,20 @@ for (const platform of ["tizen", "webos"]) {
       [{ subject: "Show.S01E03.1080p.WEB-DL.mkv" }]
     ];
     const labels = (list) => list.map((entry) => entry[0].subject);
-    assert.deepEqual(
-      labels(pick(files(), { body: { season: 1, episode: 2 } })),
-      [
-        "Show.S01E02.1080p.WEB-DL.mkv",
-        "Show.S01E01.1080p.WEB-DL.mkv",
-        "Show.S01E03.1080p.WEB-DL.mkv"
-      ]
-    );
-    assert.deepEqual(
-      labels(pick(files(), { body: { fileMustInclude: "s01e03" } })),
-      [
-        "Show.S01E03.1080p.WEB-DL.mkv",
-        "Show.S01E01.1080p.WEB-DL.mkv",
-        "Show.S01E02.1080p.WEB-DL.mkv"
-      ]
-    );
-    assert.deepEqual(
-      labels(pick(files(), { body: {} })),
-      [
-        "Show.S01E01.1080p.WEB-DL.mkv",
-        "Show.S01E02.1080p.WEB-DL.mkv",
-        "Show.S01E03.1080p.WEB-DL.mkv"
-      ]
-    );
+    assert.deepEqual(labels(pick(files(), { body: { season: 1, episode: 2 } })), [
+      "Show.S01E02.1080p.WEB-DL.mkv",
+      "Show.S01E01.1080p.WEB-DL.mkv",
+      "Show.S01E03.1080p.WEB-DL.mkv"
+    ]);
+    assert.deepEqual(labels(pick(files(), { body: { fileMustInclude: "s01e03" } })), [
+      "Show.S01E03.1080p.WEB-DL.mkv",
+      "Show.S01E01.1080p.WEB-DL.mkv",
+      "Show.S01E02.1080p.WEB-DL.mkv"
+    ]);
+    assert.deepEqual(labels(pick(files(), { body: {} })), [
+      "Show.S01E01.1080p.WEB-DL.mkv",
+      "Show.S01E02.1080p.WEB-DL.mkv",
+      "Show.S01E03.1080p.WEB-DL.mkv"
+    ]);
   });
 }

@@ -9,24 +9,24 @@ import { buildDebridFormatterPage } from "./phonePages/debridFormatterPage.js";
 
 const DETAILED_NAME_TEMPLATE =
   "{stream.resolution::=2160p::or::stream.resolution::=1440p::or::stream.resolution::=1080p::or::stream.resolution::=720p" +
-  "::or::stream.quality::exists::or::stream.visualTags::exists::or::stream.tier::exists[\"▶ \"||\"\"]}" +
-  "{stream.resolution::=2160p[\"4K\"||\"\"]}{stream.resolution::=1440p[\"QHD\"||\"\"]}" +
-  "{stream.resolution::=1080p[\"FHD\"||\"\"]}{stream.resolution::=720p[\"HD\"||\"\"]}" +
-  "{stream.quality::exists[\" {stream.quality}\"||\"\"]}{stream.visualTags::exists[\" {stream.visualTags::join(' ')}\"||\"\"]}" +
-  "{stream.tier::exists[\" {stream.tier}\"||\"\"]}";
+  '::or::stream.quality::exists::or::stream.visualTags::exists::or::stream.tier::exists["▶ "||""]}' +
+  '{stream.resolution::=2160p["4K"||""]}{stream.resolution::=1440p["QHD"||""]}' +
+  '{stream.resolution::=1080p["FHD"||""]}{stream.resolution::=720p["HD"||""]}' +
+  '{stream.quality::exists[" {stream.quality}"||""]}{stream.visualTags::exists[" {stream.visualTags::join(\' \')}"||""]}' +
+  '{stream.tier::exists[" {stream.tier}"||""]}';
 
 const DETAILED_DESCRIPTION_TEMPLATE = [
-  "{stream.title::exists[\"🎬 {stream.title}\"||\"\"]}{stream.year::exists[\" ({stream.year})\"||\"\"]}" +
-    "{stream.seasonEpisode::exists[\" {stream.seasonEpisode::join(' ')}\"||\"\"]}{stream.edition::exists[\" · {stream.edition}\"||\"\"]}",
-  "{stream.quality::exists[\"📀 {stream.quality}\"||\"\"]}{stream.encode::exists[\" · {stream.encode}\"||\"\"]}" +
-    "{stream.network::exists[\" · 📺 {stream.network}\"||\"\"]}",
-  "{stream.audioTags::exists[\"🔊 {stream.audioTags::join(' ')}\"||\"\"]}" +
-    "{stream.audioChannels::exists[\" {stream.audioChannels::join(' ')}\"||\"\"]}" +
-    "{stream.languageEmojis::exists[\" 🌐 {stream.languageEmojis::join(' ')}\"||\"\"]}",
-  "{stream.size::>0[\"📦 {stream.size::bytes}\"||\"\"]}{stream.bitrate::exists[\" · {stream.bitrate}\"||\"\"]}" +
-    "{stream.age::exists[\" · ⏳ {stream.age}\"||\"\"]}",
-  "{service.shortName::exists[\"⚡ {service.shortName}\"||\"\"]}{stream.indexer::exists[\" · 🔎 {stream.indexer}\"||\"\"]}" +
-    "{stream.releaseGroup::exists[\" · 🏷️ {stream.releaseGroup}\"||\"\"]}"
+  '{stream.title::exists["🎬 {stream.title}"||""]}{stream.year::exists[" ({stream.year})"||""]}' +
+    '{stream.seasonEpisode::exists[" {stream.seasonEpisode::join(\' \')}"||""]}{stream.edition::exists[" · {stream.edition}"||""]}',
+  '{stream.quality::exists["📀 {stream.quality}"||""]}{stream.encode::exists[" · {stream.encode}"||""]}' +
+    '{stream.network::exists[" · 📺 {stream.network}"||""]}',
+  '{stream.audioTags::exists["🔊 {stream.audioTags::join(\' \')}"||""]}' +
+    '{stream.audioChannels::exists[" {stream.audioChannels::join(\' \')}"||""]}' +
+    '{stream.languageEmojis::exists[" 🌐 {stream.languageEmojis::join(\' \')}"||""]}',
+  '{stream.size::>0["📦 {stream.size::bytes}"||""]}{stream.bitrate::exists[" · {stream.bitrate}"||""]}' +
+    '{stream.age::exists[" · ⏳ {stream.age}"||""]}',
+  '{service.shortName::exists["⚡ {service.shortName}"||""]}{stream.indexer::exists[" · 🔎 {stream.indexer}"||""]}' +
+    '{stream.releaseGroup::exists[" · 🏷️ {stream.releaseGroup}"||""]}'
 ].join("\n");
 
 /** Android DebridFormatterConfigServer routes, on the TV's own store. */
@@ -56,10 +56,15 @@ export async function handleDebridFormatterPhoneRequest({ method, path, body }) 
   }
   if (method === "POST" && path === "/api/settings") {
     const payload = body || {};
-    if (typeof payload.nameTemplate !== "string" || typeof payload.descriptionTemplate !== "string") {
+    if (
+      typeof payload.nameTemplate !== "string" ||
+      typeof payload.descriptionTemplate !== "string"
+    ) {
       return {
         status: 400,
-        json: { error: I18n.t("web_debrid_error_templates_required", {}, "Both templates are required") }
+        json: {
+          error: I18n.t("web_debrid_error_templates_required", {}, "Both templates are required")
+        }
       };
     }
     const current = DebridSettingsStore.get();

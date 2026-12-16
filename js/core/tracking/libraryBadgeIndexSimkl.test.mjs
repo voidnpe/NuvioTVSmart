@@ -9,11 +9,8 @@ globalThis.localStorage ||= {
 };
 globalThis.window ||= { addEventListener() {}, removeEventListener() {} };
 
-const {
-  refreshLibraryBadgeIndex,
-  isItemInLibrary,
-  invalidateLibraryBadgeIndex
-} = await import("./libraryBadgeIndex.js");
+const { refreshLibraryBadgeIndex, isItemInLibrary, invalidateLibraryBadgeIndex } =
+  await import("./libraryBadgeIndex.js");
 const { libraryRepository } = await import("../../data/repository/libraryRepository.js");
 
 test("library badge excludes Simkl dropped titles and matches anime aliases", async () => {
@@ -47,7 +44,11 @@ test("library badge excludes Simkl dropped titles and matches anime aliases", as
     assert.equal(isItemInLibrary({ id: "mal:55", type: "series" }), false);
     assert.equal(isItemInLibrary({ id: "kitsu:88", type: "series" }), true, "Kitsu alias matched");
     assert.equal(isItemInLibrary({ id: "mal:77", type: "series" }), true, "MAL alias matched");
-    assert.equal(isItemInLibrary({ id: "anilist:99", type: "series" }), true, "AniList alias matched");
+    assert.equal(
+      isItemInLibrary({ id: "anilist:99", type: "series" }),
+      true,
+      "AniList alias matched"
+    );
 
     invalidateLibraryBadgeIndex();
     assert.equal(storage.has("libraryBadgeIndex"), false);

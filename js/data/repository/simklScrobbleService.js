@@ -34,10 +34,8 @@ function enrichContextWithPlaybackState(action, context = {}) {
   if (!state && action !== "stop") return context;
   return {
     ...context,
-    startProgressPercent:
-      context.startProgressPercent ?? state?.startProgressPercent ?? null,
-    hasPlaybackSession:
-      context.hasPlaybackSession ?? Boolean(state?.started)
+    startProgressPercent: context.startProgressPercent ?? state?.startProgressPercent ?? null,
+    hasPlaybackSession: context.hasPlaybackSession ?? Boolean(state?.started)
   };
 }
 
@@ -146,8 +144,7 @@ async function send(action, context) {
       episode:
         context.contentType === "series" && context.episodeNumber != null
           ? {
-              season:
-                context.seasonNumber == null ? null : Number(context.seasonNumber),
+              season: context.seasonNumber == null ? null : Number(context.seasonNumber),
               number: Number(context.episodeNumber)
             }
           : null
@@ -197,12 +194,7 @@ async function send(action, context) {
     }
     if (action === "stop") {
       SimklRewatchConsent.clearDismissal(mediaRef);
-      const outcome = responseOutcome(
-        action,
-        context.progressPercent,
-        threshold,
-        payload
-      );
+      const outcome = responseOutcome(action, context.progressPercent, threshold, payload);
       if (outcome === "scrobble") {
         await markLocallyWatched(context);
       }

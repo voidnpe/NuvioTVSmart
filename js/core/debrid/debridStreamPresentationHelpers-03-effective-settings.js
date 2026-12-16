@@ -126,9 +126,7 @@ export function resolveLanguageChoice(choice, originalLanguage = null) {
 }
 
 export function resolveLanguageChoices(choices = [], originalLanguage = null) {
-  return (Array.isArray(choices) ? choices : [])
-    .map((choice) => resolveLanguageChoice(choice, originalLanguage))
-    .filter(Boolean);
+  return (Array.isArray(choices) ? choices : []).map((choice) => resolveLanguageChoice(choice, originalLanguage)).filter(Boolean);
 }
 
 export function matchesFilters(fact, preferences) {

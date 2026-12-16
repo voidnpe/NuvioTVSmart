@@ -87,7 +87,11 @@ export const TraktProgressSnapshotStore = {
 
   /** Persisted Trakt ratings for this profile and account, or null. */
   async loadRatings(profileId, accountKey) {
-    const record = await run("readonly", (store) => store.get(String(profileId)), RATINGS_STORE_NAME);
+    const record = await run(
+      "readonly",
+      (store) => store.get(String(profileId)),
+      RATINGS_STORE_NAME
+    );
     if (
       !record ||
       record.version !== SNAPSHOT_VERSION ||
