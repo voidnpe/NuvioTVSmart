@@ -76,3 +76,5 @@ export const ANIME_SKIP_API_URL = String(
   runtimeEnv.ANIME_SKIP_API_URL || "https://api.anime-skip.com/"
 ).trim();
 export const PREMIUMIZE_CLIENT_ID = String(runtimeEnv.PREMIUMIZE_CLIENT_ID || "").trim();
+// The GitHub account whose releases this build is (fork builds set their own).
+export const RELEASE_OWNER = String(runtimeEnv.GITHUB_OWNER || "").trim() || "NuvioMedia";

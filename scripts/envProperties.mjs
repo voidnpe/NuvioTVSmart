@@ -24,7 +24,8 @@ export const ENV_PROPERTY_KEYS = [
   "SIMKL_CLIENT_ID",
   "MDBLIST_CLIENT_ID",
   "SIMKL_APP_NAME",
-  "PREMIUMIZE_CLIENT_ID"
+  "PREMIUMIZE_CLIENT_ID",
+  "GITHUB_OWNER"
 ];
 
 const DEFAULT_ENV_VALUES = {
@@ -49,7 +50,8 @@ const DEFAULT_ENV_VALUES = {
   SIMKL_CLIENT_ID: "",
   MDBLIST_CLIENT_ID: "",
   SIMKL_APP_NAME: "nuvio",
-  PREMIUMIZE_CLIENT_ID: ""
+  PREMIUMIZE_CLIENT_ID: "",
+  GITHUB_OWNER: ""
 };
 
 async function pathExists(filePath) {

@@ -1,3 +1,4 @@
+import { RELEASE_OWNER } from "../../config.js";
 import { withRequestTimeout } from "../network/requestTimeout.js";
 
 const LATEST_RELEASE_URL = "https://api.github.com/repos/NuvioMedia/NuvioTVSmart/releases/latest";
@@ -131,6 +132,11 @@ export async function getLatestAppUpdate({
   fetchImpl = globalThis.fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS
 } = {}) {
+  // Only NuvioMedia's own builds follow NuvioMedia's releases: a fork build
+  // that took one would replace the fork's code with upstream's.
+  if (RELEASE_OWNER !== "NuvioMedia") {
+    return null;
+  }
   if (typeof fetchImpl !== "function") {
     throw new Error("Fetch is unavailable");
   }
