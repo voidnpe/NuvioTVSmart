@@ -227,6 +227,13 @@ test("missing, directory and expired sessions never call LG", async () => {
   assert.equal(https.requests.length, 0);
 });
 
+// Waits for the service's answer itself, not for a fixed time: a slow runner answers later.
+async function until(ready) {
+  for (let tries = 0; tries < 2000 && !ready(); tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+}
+
 test("the service schedules and cancels its hourly activity and responds without the token", async () => {
   const handlers = {};
   const calls = [];
@@ -262,7 +269,7 @@ test("the service schedules and cancels its hourly activity and responds without
     payload: { enabled: true },
     respond: (payload) => responses.push(payload)
   });
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  await until(() => responses.length >= 1);
   assert.equal(calls[0].uri, "luna://com.palm.activitymanager/create");
   assert.equal(calls[0].payload.activity.name, "space.nuvio.webos.service.devmode-renewal");
   assert.equal(calls[0].payload.activity.type.persist, true);
@@ -277,7 +284,7 @@ test("the service schedules and cancels its hourly activity and responds without
     activity: { id: 1 },
     respond: (payload) => responses.push(payload)
   });
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  await until(() => responses.length >= 2 && completed.length >= 1);
   assert.equal(completed[0].options.restart, true);
   assert.equal(responses[1].returnValue, true);
   assert.equal(responses[1].status, "healthy");
@@ -287,7 +294,7 @@ test("the service schedules and cancels its hourly activity and responds without
     payload: { enabled: false },
     respond: (payload) => responses.push(payload)
   });
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  await until(() => responses.length >= 3);
   assert.equal(calls[1].uri, "luna://com.palm.activitymanager/cancel");
   assert.equal(calls[1].payload.activityName, "space.nuvio.webos.service.devmode-renewal");
   assert.deepEqual(responses[2], { returnValue: true, enabled: false });
