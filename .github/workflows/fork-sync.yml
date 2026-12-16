@@ -70,20 +70,29 @@ jobs:
           done
 
       # The workflow's own token may not push a change to a workflow file,
-      # and upstream's main brings one now and then. A token with the
-      # workflow scope, stored as the secret FORK_SYNC_TOKEN, may; it is used
-      # for this push only, so the pushes below still start no workflow.
+      # and upstream's main brings one now and then. The deploy key of this
+      # repository (write access), stored as the secret FORK_SYNC_KEY, may;
+      # it is used for this push only.
       - name: Mirror main
         id: mirror
         env:
-          PUSH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+          SYNC_KEY: ${{ secrets.FORK_SYNC_KEY }}
         run: |
-          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
-          # The empty value drops the header the checkout stored.
-          if git -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$AUTH" \
-            push origin upstream/main:main 2> "$RUNNER_TEMP/mirror.log"; then
+          if [ -n "$SYNC_KEY" ]; then
+            install -m 600 /dev/null "$RUNNER_TEMP/sync-key"
+            printf '%s\n' "$SYNC_KEY" > "$RUNNER_TEMP/sync-key"
+            # GitHub's published host key (docs: "GitHub's SSH key fingerprints")
+            echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+            export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/sync-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+            TARGET="git@github.com:$GITHUB_REPOSITORY.git"
+          else
+            TARGET=origin
+          fi
+          if git push "$TARGET" upstream/main:main 2> "$RUNNER_TEMP/mirror.log"; then
+            rm -f "$RUNNER_TEMP/sync-key"
             exit 0
           fi
+          rm -f "$RUNNER_TEMP/sync-key"
           cat "$RUNNER_TEMP/mirror.log" >&2
           if grep -qiE 'refusing to allow .* workflow' "$RUNNER_TEMP/mirror.log"; then
             echo "workflow_refused=true" >> "$GITHUB_OUTPUT"
@@ -198,7 +207,7 @@ jobs:
           TITLE="Upstream sync needs a hand"
           BODY=$(printf 'The sync of %s stopped.\n\nTopics that did not rebase:%s\n\nRun: %s\n' "$(date -u +%F)" "${FAILED_TOPICS:- none}" "$RUN_URL")
           if [ "$WORKFLOW_REFUSED" = "true" ]; then
-            BODY=$(printf '%s\n\nCause: upstream changed a workflow file, and the token of this workflow may not push that to main. Nothing was synced. From a clone that has the upstream remote, this fixes it:\n\n    git fetch upstream && git push origin upstream/main:main\n\nTo let the sync do it by itself, store a token with the workflow scope as the secret FORK_SYNC_TOKEN.' "$BODY")
+            BODY=$(printf '%s\n\nCause: upstream changed a workflow file, and the token of this workflow may not push that to main. Nothing was synced. From a clone that has the upstream remote, this fixes it:\n\n    git fetch upstream && git push origin upstream/main:main\n\nTo let the sync do it by itself, store the private half of a deploy key with write access as the secret FORK_SYNC_KEY.' "$BODY")
           fi
           NUMBER=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number -q '.[0].number')
           if [ -n "$NUMBER" ]; then
