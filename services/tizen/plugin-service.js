@@ -7,8 +7,6 @@ var server = null;
 var activePort = 0;
 var startRequested = false;
 var lifecycleToken = 0;
-// The secret /app-update requires, new at each start (see makeAppUpdateToken).
-var appUpdateToken = null;
 var STARTUP_LOG_EVENTS = {
   onStart: true,
   "plugin-http load success": true,
@@ -114,20 +112,6 @@ function probeNodeRuntime() {
   }
 }
 
-// Only Nuvio's page can read the folder the secret is written to, so only
-// it can drive the self-update (app-update/private-data.cjs). Store builds
-// do not package the self-update; /app-update then has no secret and
-// refuses every call.
-function makeAppUpdateToken() {
-  appUpdateToken = null;
-  try {
-    appUpdateToken = require("./app-update/private-data.cjs").createServiceToken();
-  } catch (error) {
-    if (error && error.code === "MODULE_NOT_FOUND") return;
-    diagnostic("app update token failed", { error: diagnosticError(error) });
-  }
-}
-
 function failStart(token, error) {
   if (token !== lifecycleToken) return;
   startRequested = false;
@@ -146,10 +130,7 @@ function bindServer(token, pluginHttp) {
   try {
     localServer = pluginHttp.createPluginHttpServer({
       port: DEFAULT_PORT,
-      trace: diagnostic,
-      appUpdateToken: function () {
-        return appUpdateToken;
-      }
+      trace: diagnostic
     });
     if (!localServer || typeof localServer.listen !== "function") {
       throw new Error("Plugin HTTP server is unavailable");
@@ -229,9 +210,6 @@ function start() {
       module: "canonical-plugin-http",
       createPluginHttpServer: true
     });
-    // Before the server listens: the page reads the secret once the
-    // service answers.
-    makeAppUpdateToken();
     bindServer(token, pluginHttp);
   } catch (error) {
     diagnostic("onStart failed before bind", { error: diagnosticError(error) });

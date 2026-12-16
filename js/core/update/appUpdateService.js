@@ -1,11 +1,6 @@
-import { GITHUB_OWNER, GITHUB_REPO } from "../../config.js";
 import { withRequestTimeout } from "../network/requestTimeout.js";
 
-const RELEASES_URL = `https://api.github.com/repos/${encodeURIComponent(GITHUB_OWNER)}/${encodeURIComponent(GITHUB_REPO)}/releases`;
-const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`;
-// ponytail: one page of releases; a TV further behind than this lists the
-// newest of them only, which the dialog's "and N more" undercounts.
-const PENDING_RELEASES_URL = `${RELEASES_URL}?per_page=30`;
+const LATEST_RELEASE_URL = "https://api.github.com/repos/NuvioMedia/NuvioTVSmart/releases/latest";
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_RETRY_DELAY_MS = 2000;
 const DEFAULT_MAX_ATTEMPTS = 2;
@@ -93,32 +88,8 @@ export function parseLatestRelease(release) {
     title: String(release.name || tag).trim() || tag,
     notes: String(release.body || "").trim(),
     releaseUrl: String(release.html_url || "").trim() || null,
-    // Name, size and GitHub's digest of each package: the prompt shows the
-    // size, and the Tizen self-update checks a download against both.
-    assets: (Array.isArray(release.assets) ? release.assets : [])
-      .map((asset) => ({
-        name: String(asset?.name || ""),
-        size: Number(asset?.size) || null,
-        sha256: (/^sha256:([0-9a-f]{64})$/i.exec(String(asset?.digest || "")) || [])[1] || null
-      }))
-      .filter((asset) => asset.name),
     webosPackage: parseWebosPackage(release, tag)
   };
-}
-
-// The releases a TV on currentVersion has not installed, up to the offered
-// one, newest first, as { tag, notes }.
-export function parsePendingReleases(list, currentVersion, offeredTag) {
-  return (Array.isArray(list) ? list : [])
-    .map(parseLatestRelease)
-    .filter(
-      (release) =>
-        release &&
-        isRemoteAppVersionNewer(release.tag, currentVersion) &&
-        !isRemoteAppVersionNewer(release.tag, offeredTag)
-    )
-    .sort((left, right) => (isRemoteAppVersionNewer(left.tag, right.tag) ? -1 : 1))
-    .map((release) => ({ tag: release.tag, notes: release.notes }));
 }
 
 export async function getLatestAppUpdate({
@@ -130,7 +101,7 @@ export async function getLatestAppUpdate({
     throw new Error("Fetch is unavailable");
   }
 
-  const update = await withRequestTimeout(
+  return withRequestTimeout(
     async (signal) => {
       const response = await fetchImpl(LATEST_RELEASE_URL, {
         method: "GET",
@@ -155,32 +126,6 @@ export async function getLatestAppUpdate({
     },
     Math.max(1, Number(timeoutMs) || DEFAULT_TIMEOUT_MS)
   );
-  if (!update) {
-    return null;
-  }
-  // A TV several versions behind gets every release's notes from one more
-  // request. Without them the dialog shows the offered release's own notes.
-  try {
-    update.releases = await withRequestTimeout(
-      async (signal) => {
-        const response = await fetchImpl(PENDING_RELEASES_URL, {
-          method: "GET",
-          headers: {
-            Accept: "application/vnd.github+json"
-          },
-          cache: "no-store",
-          ...(signal ? { signal } : {})
-        });
-        return response?.ok
-          ? parsePendingReleases(await response.json(), currentVersion, update.tag)
-          : [];
-      },
-      Math.max(1, Number(timeoutMs) || DEFAULT_TIMEOUT_MS)
-    );
-  } catch (_) {
-    update.releases = [];
-  }
-  return update;
 }
 
 function isRetryableUpdateCheckError(error) {

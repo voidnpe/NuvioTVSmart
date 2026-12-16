@@ -7,7 +7,7 @@ import { build as esbuildBuild, transform as esbuildTransform } from "esbuild";
 import JSZip from "jszip";
 import { readAppMetadata, syncVersionFiles } from "./appMetadata.mjs";
 import { compatibilityPolicy } from "./compatibilityPolicy.mjs";
-import { updateSourceFromEnvScript, writeRuntimeEnvScriptFile } from "./envProperties.mjs";
+import { writeRuntimeEnvScriptFile } from "./envProperties.mjs";
 import { pruneCssFileForPlatform } from "./pruneCssForPlatform.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,31 +30,6 @@ const tizenPluginServiceRelativePath = "services/tizen/plugin-service.js";
 const tizenPluginServiceSourceRelativePath = "services/plugin-http.cjs";
 // Mozilla root store for the Node 4 service runtime of Tizen 5.5 (see plugin-http.cjs).
 const tizenPluginServiceCaRelativePath = "services/plugin-ca.pem";
-// Self-update from the TV (Plugin Service /app-update route); never in Store builds.
-const tizenAppUpdateRelativeDir = "services/tizen/app-update";
-const tizenAppUpdateRequiredFiles = [
-  "app-update.cjs",
-  "buffers.cjs",
-  "ca/vd_tizen_dev_author_ca.cer",
-  "ca/vd_tizen_dev_partner2.crt",
-  "der.cjs",
-  "helper-build.cjs",
-  "helper/config.xml",
-  "helper/index.html",
-  "helper/service.cjs",
-  "identity.cjs",
-  "pkcs12.cjs",
-  "private-data.cjs",
-  "readiness.cjs",
-  "release.cjs",
-  "samsung-cert.cjs",
-  "sdb.cjs",
-  "share-file.cjs",
-  "sign-in.cjs",
-  "update-source.json",
-  "wgt-sign.cjs",
-  "wgt-zip.cjs"
-].map((fileName) => `${tizenAppUpdateRelativeDir}/${fileName}`);
 const tizenEngineFsServicePort = 2710;
 const tizenPluginServicePort = 2711;
 
@@ -107,7 +82,6 @@ function buildConfigXml({
   version,
   includeEngineFsService,
   includePluginService,
-  includeSelfUpdate = false,
   serviceMetadataXml = ""
 }) {
   const engineFsServiceId = `${packageId}.EngineFsService`;
@@ -118,11 +92,6 @@ function buildConfigXml({
     : "";
   const applicationLaunchPrivilege = hasLocalService
     ? '  <tizen:privilege name="http://tizen.org/privilege/application.launch"/>\n'
-    : "";
-  // The self-update reads the Plugin Service's secret from the app's
-  // private folder (tizen.filesystem "wgt-private", tizenAppUpdate.js).
-  const filesystemReadPrivilege = includeSelfUpdate
-    ? '  <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>\n'
     : "";
   const serviceMetadata = serviceMetadataXml ? `\n    ${serviceMetadataXml}` : "";
   const engineFsService = includeEngineFsService
@@ -156,7 +125,7 @@ ${serviceFeature}  <icon src="icon.png"/>
   <name>${appName}</name>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
   <tizen:privilege name="http://tizen.org/privilege/unlimitedstorage"/>
-${applicationLaunchPrivilege}${filesystemReadPrivilege}  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+${applicationLaunchPrivilege}  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
 ${engineFsService}${pluginService}  <tizen:profile name="tv-samsung"/>
   <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto"/>
@@ -225,12 +194,7 @@ ${pluginServiceBridge}  <link rel="stylesheet" href="css/bundle.css" />
 `;
 }
 
-function buildMainJs({
-  packageId,
-  includeEngineFsService,
-  includePluginService,
-  includeSelfUpdate = false
-}) {
+function buildMainJs({ packageId, includeEngineFsService, includePluginService }) {
   const engineFsServiceId = `${packageId}.EngineFsService`;
   const pluginServiceId = `${packageId}.PluginService`;
   const configuredServiceId = includeEngineFsService ? engineFsServiceId : "";
@@ -246,7 +210,6 @@ window.__NUVIO_TIZEN_ENGINEFS_SERVICE_ENABLED__ = ${includeEngineFsService};
 window.__NUVIO_TIZEN_ENGINEFS_SERVICE_ID__ = ${JSON.stringify(configuredServiceId)};
 window.__NUVIO_TIZEN_PLUGIN_SERVICE_ENABLED__ = ${includePluginService};
 window.__NUVIO_TIZEN_PLUGIN_SERVICE_ID__ = ${JSON.stringify(configuredPluginServiceId)};
-window.__NUVIO_TIZEN_SELF_UPDATE_ENABLED__ = ${includeSelfUpdate};
 
 var tvInput = window.tizen && window.tizen.tvinputdevice;
 if (tvInput && typeof tvInput.registerKey === "function") {
@@ -364,35 +327,9 @@ async function stageTizenEngineFsService() {
   );
 }
 
-// The self-update downloads releases of GITHUB_OWNER/GITHUB_REPO only; the
-// service reads them from the package, never from a caller. They are read
-// from the nuvio.env.js this package carries, so the app's update check and
-// the TV service always name the same repository. A name the service would
-// not accept (release.cjs readRepository) fails the build instead of leaving
-// the TV without an update source.
-async function writeTizenUpdateSource() {
-  const source = updateSourceFromEnvScript(
-    await readFile(path.join(stagingDir, "nuvio.env.js"), "utf8")
-  );
-  await writeFile(
-    path.join(stagingDir, tizenAppUpdateRelativeDir, "update-source.json"),
-    `${JSON.stringify(source)}\n`,
-    "utf8"
-  );
-}
-
-async function stageTizenPluginService({ includeSelfUpdate = false } = {}) {
+async function stageTizenPluginService() {
   await mkdir(path.join(stagingDir, "services"), { recursive: true });
   await Promise.all([
-    ...(includeSelfUpdate
-      ? [
-          cp(
-            path.join(rootDir, tizenAppUpdateRelativeDir),
-            path.join(stagingDir, tizenAppUpdateRelativeDir),
-            { recursive: true }
-          )
-        ]
-      : []),
     cp(
       path.join(rootDir, tizenPluginServiceRelativePath),
       path.join(stagingDir, tizenPluginServiceRelativePath)
@@ -427,7 +364,6 @@ async function stagePackage({
   envSourcePath,
   includeEngineFsService,
   includePluginService,
-  includeSelfUpdate,
   serviceMetadataXml
 }) {
   await rm(stagingDir, { recursive: true, force: true });
@@ -450,7 +386,6 @@ async function stagePackage({
         version,
         includeEngineFsService,
         includePluginService,
-        includeSelfUpdate,
         serviceMetadataXml
       }),
       "utf8"
@@ -465,8 +400,7 @@ async function stagePackage({
       buildMainJs({
         packageId,
         includeEngineFsService,
-        includePluginService,
-        includeSelfUpdate
+        includePluginService
       }),
       "utf8"
     )
@@ -478,7 +412,7 @@ async function stagePackage({
     await stageTizenEngineFsService();
   }
   if (includePluginService) {
-    await stageTizenPluginService({ includeSelfUpdate });
+    await stageTizenPluginService();
   }
 
   if (envSourcePath) {
@@ -489,7 +423,6 @@ async function stagePackage({
   } else {
     await cp(path.join(distDir, "nuvio.env.js"), path.join(stagingDir, "nuvio.env.js"));
   }
-  if (includePluginService && includeSelfUpdate) await writeTizenUpdateSource();
 
   if (await pathExists(path.join(distDir, "app.bundle.js.map"))) {
     await cp(path.join(distDir, "app.bundle.js.map"), path.join(stagingDir, "app.bundle.js.map"));
@@ -712,11 +645,9 @@ function assertTizenServiceManifest(
 
 function requiredTizenServiceFiles({
   requireEngineFsService = false,
-  requirePluginService = false,
-  requireSelfUpdate = false
+  requirePluginService = false
 }) {
   return [
-    ...(requireSelfUpdate ? tizenAppUpdateRequiredFiles : []),
     ...(requireEngineFsService
       ? [
           tizenEngineFsServiceRelativePath,
@@ -746,7 +677,7 @@ function requiredTizenServiceFiles({
 
 async function assertTizenServicePackage(
   outputPath,
-  { requireEngineFsService = false, requirePluginService = false, requireSelfUpdate = false } = {}
+  { requireEngineFsService = false, requirePluginService = false } = {}
 ) {
   const zip = await JSZip.loadAsync(await readFile(outputPath));
   const configEntry = zip.file("config.xml");
@@ -762,8 +693,7 @@ async function assertTizenServicePackage(
 
   const missingServiceEntry = requiredTizenServiceFiles({
     requireEngineFsService,
-    requirePluginService,
-    requireSelfUpdate
+    requirePluginService
   }).find((fileName) => !zip.file(fileName));
   if (missingServiceEntry) {
     throw new Error(`Tizen WGT is missing the packaged service file ${missingServiceEntry}.`);
@@ -967,9 +897,7 @@ async function packageTizen() {
 
   const { version: rawVersion } = await readAppMetadata();
   const version = normalizeVersion(rawVersion);
-  // Store builds are updated by the Samsung Store, so they never carry the self-update.
-  const includeSelfUpdate = options.includePluginService && !options.storeBuild;
-  await stagePackage({ ...options, version, includeSelfUpdate });
+  await stagePackage({ ...options, version });
 
   await mkdir(options.outDir, { recursive: true });
   const outputPath = path.join(options.outDir, `${options.packageId}_${version}.wgt`);
@@ -993,8 +921,7 @@ async function packageTizen() {
     await writeFile(outputPath, buffer);
     await assertTizenServicePackage(outputPath, {
       requireEngineFsService: options.includeEngineFsService,
-      requirePluginService: options.includePluginService,
-      requireSelfUpdate: includeSelfUpdate
+      requirePluginService: options.includePluginService
     });
   }
 
@@ -1006,7 +933,6 @@ async function packageTizen() {
   );
   console.log(`Tizen EngineFS service packaged: ${options.includeEngineFsService ? "yes" : "no"}`);
   console.log(`Tizen Plugin service packaged: ${options.includePluginService ? "yes" : "no"}`);
-  console.log(`Tizen self-update packaged: ${includeSelfUpdate ? "yes" : "no"}`);
   console.log(
     `Runtime env bundled from: ${options.envSourcePath || path.join(distDir, "nuvio.env.js")}`
   );

@@ -1,7 +1,6 @@
 import { access, readFile, writeFile } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
 
 export const ENV_PROPERTY_KEYS = [
   "NUVIO_SUPABASE_URL",
@@ -24,9 +23,7 @@ export const ENV_PROPERTY_KEYS = [
   "SIMKL_CLIENT_ID",
   "MDBLIST_CLIENT_ID",
   "SIMKL_APP_NAME",
-  "PREMIUMIZE_CLIENT_ID",
-  "GITHUB_OWNER",
-  "GITHUB_REPO"
+  "PREMIUMIZE_CLIENT_ID"
 ];
 
 const DEFAULT_ENV_VALUES = {
@@ -50,9 +47,7 @@ const DEFAULT_ENV_VALUES = {
   SIMKL_CLIENT_ID: "",
   MDBLIST_CLIENT_ID: "",
   SIMKL_APP_NAME: "nuvio",
-  PREMIUMIZE_CLIENT_ID: "",
-  GITHUB_OWNER: "NuvioMedia",
-  GITHUB_REPO: "NuvioTVSmart"
+  PREMIUMIZE_CLIENT_ID: ""
 };
 
 async function pathExists(filePath) {
@@ -104,8 +99,7 @@ export function normalizeEnvProperties(properties = {}) {
       : DEFAULT_ENV_VALUES[key];
     const normalizedValue = String(rawValue ?? "");
     const shouldUseDefault =
-      ["INTRODB_API_URL", "SPONSOR_NAMES", "GITHUB_OWNER", "GITHUB_REPO"].includes(key) &&
-      !normalizedValue.trim();
+      (key === "INTRODB_API_URL" || key === "SPONSOR_NAMES") && !normalizedValue.trim();
     env[key] = shouldUseDefault ? DEFAULT_ENV_VALUES[key] : normalizedValue;
   });
   return env;
@@ -170,21 +164,4 @@ export async function writeRuntimeEnvScriptFile(targetPath, { rootDir, sourcePat
   const result = await readEnvProperties({ rootDir, sourcePath });
   await writeFile(targetPath, buildRuntimeEnvScript(result.env), "utf8");
   return result;
-}
-
-// { owner, repo } of the releases a package updates from, read from the
-// nuvio.env.js it carries (empty values mean upstream, as in js/config.js).
-// Throws for a name the Tizen service would refuse (release.cjs).
-export function updateSourceFromEnvScript(script) {
-  const root = {};
-  root.globalThis = root;
-  root.window = root;
-  vm.runInNewContext(String(script || ""), root);
-  const env = root.__NUVIO_ENV__ || {};
-  const owner = String(env.GITHUB_OWNER || "").trim() || "NuvioMedia";
-  const repo = String(env.GITHUB_REPO || "").trim() || "NuvioTVSmart";
-  if (!/^[A-Za-z0-9-]{1,39}$/.test(owner) || !/^(?!\.+$)[A-Za-z0-9._-]{1,100}$/.test(repo)) {
-    throw new Error(`GITHUB_OWNER/GITHUB_REPO "${owner}/${repo}" is not a GitHub repository name.`);
-  }
-  return { owner, repo };
 }

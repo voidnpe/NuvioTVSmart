@@ -58,15 +58,9 @@ import { getDeviceMemoryGb, isLowMemoryDevice } from "./platform/tvPerformancePo
 import { LocalStore } from "./core/storage/localStore.js";
 import { LocalStoreBackup } from "./core/storage/localStoreBackup.js";
 import { I18n } from "./i18n/index.js";
-import {
-  getLatestAppUpdateWithRetry,
-  isRemoteAppVersionNewer
-} from "./core/update/appUpdateService.js";
+import { getLatestAppUpdateWithRetry } from "./core/update/appUpdateService.js";
 import { shouldShowUpdate } from "./core/update/updateBannerPolicy.js";
 import { showAppUpdatePrompt } from "./ui/components/appUpdatePrompt.js";
-import { showAppUpdateFlow, showUpdatedNotice } from "./ui/components/appUpdateFlow.js";
-import { TizenAppUpdate } from "./platform/tizen/tizenAppUpdate.js";
-import { takeSelfUpdateOutcome } from "./platform/tizen/tizenAppUpdateBoot.js";
 import { resolveExperienceRoute } from "./core/profile/experienceModeRouting.js";
 import { PluginRuntime } from "./core/player/pluginRuntime.js";
 import { installPartyEffects } from "./ui/screens/party/partyEffects.js";
@@ -195,9 +189,7 @@ async function waitForInitialRoute(timeoutMs = UPDATE_ROUTE_WAIT_TIMEOUT_MS) {
   return Boolean(Router.getCurrent());
 }
 
-// outcome: the Nuvio Updater's result when Nuvio was just updated from the
-// TV ({ tag, ok, code }), or null.
-async function checkForAppUpdateOnStartup(outcome = null) {
+async function checkForAppUpdateOnStartup() {
   if (updateCheckStarted) {
     return;
   }
@@ -210,27 +202,18 @@ async function checkForAppUpdateOnStartup(outcome = null) {
     if (!(await waitForInitialRoute())) {
       return;
     }
-    if (outcome?.ok && !isRemoteAppVersionNewer(outcome.tag, APP_VERSION)) {
-      showUpdatedNotice({ tag: outcome.tag });
-    }
 
     const update = await getLatestAppUpdateWithRetry({ currentVersion: APP_VERSION });
     if (!update) {
       return;
     }
     const dismissedTag = LocalStore.get(UPDATE_DISMISSED_TAG_KEY, null);
-    // An update the TV failed to install is offered again even if dismissed.
-    const force = outcome?.ok === false;
-    if (!shouldShowUpdate({ isRemoteNewer: true, force, dismissedTag, updateTag: update.tag })) {
+    if (!shouldShowUpdate({ isRemoteNewer: true, dismissedTag, updateTag: update.tag })) {
       return;
     }
-    const onClose = () => LocalStore.set(UPDATE_DISMISSED_TAG_KEY, update.tag);
-    if (TizenAppUpdate.isEnabled()) {
-      // The TV's reason for refusing the last install comes first.
-      showAppUpdateFlow(update, { onClose, failureCode: force ? outcome.code : null });
-    } else {
-      showAppUpdatePrompt(update, { onClose });
-    }
+    showAppUpdatePrompt(update, {
+      onClose: () => LocalStore.set(UPDATE_DISMISSED_TAG_KEY, update.tag)
+    });
   } catch (error) {
     console.warn("App update check failed", error);
   }
@@ -991,9 +974,6 @@ async function bootstrapApp() {
     AmbientMode.start();
   }
   setupPluginServiceLifecycle();
-  // Restores data carried across a one-time reinstall before the language,
-  // profile and session are read; resolves at once on normal starts.
-  const selfUpdateOutcome = await takeSelfUpdateOutcome().catch(() => null);
   if (shouldDisableTizenPluginSupport()) {
     markBootStage("PluginService disabled on Tizen below 6.0");
   } else {
@@ -1044,7 +1024,7 @@ async function bootstrapApp() {
     warmStreamingLibs({ delayMs: 1400 });
   }
   runAfterFirstHomePaint(() => {
-    void checkForAppUpdateOnStartup(selfUpdateOutcome);
+    void checkForAppUpdateOnStartup();
   });
 
   markBootStage("Restoring session");
