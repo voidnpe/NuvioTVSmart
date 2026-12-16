@@ -170,7 +170,7 @@ jobs:
           }
           # A topic is a branch with an open pull request; a closed one's branch is history.
           OPEN=$(gh pr list --state open --limit 200 --json headRefName -q ".[].headRefName")
-          TOPICS=$(for T in $(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/feat/*' 'refs/remotes/origin/fix/*' 'refs/remotes/origin/perf/*' 'refs/remotes/origin/ci/*'); do grep -qx "$T" <<< "$OPEN" && echo "$T"; done)
+          TOPICS=$(for T in $(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/feat/*' 'refs/remotes/origin/fix/*' 'refs/remotes/origin/perf/*' 'refs/remotes/origin/ci/*'); do grep -qx "$T" <<< "$OPEN" && echo "$T"; done; true)
           for TOPIC in $TOPICS; do
             # A topic stacked on another one moves with it (--update-refs).
             for OTHER in $TOPICS; do

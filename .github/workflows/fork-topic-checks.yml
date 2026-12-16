@@ -124,7 +124,12 @@ jobs:
             fi
             printf '%s\0' "$FILE"
           done | xargs -0 -r npx prettier --check --ignore-unknown
-          npm run lint
+          # Lint as Prettier: upstream's own files can fail it (a control-character
+          # regex, 2026-12-16), and a topic answers only for the files it changes.
+          # The same two passes as npm run lint, on the topic's files.
+          git diff --name-only --diff-filter=d FETCH_HEAD HEAD -- 'js/ui/screens/home/**.js' | xargs -r npx eslint
+          git diff --name-only --diff-filter=d FETCH_HEAD HEAD -- 'js/**.js' |
+            xargs -r npx eslint --quiet --rule "no-unused-vars: off"
           npm test
           npm run test:boot-guard
           npm run package:tizen
