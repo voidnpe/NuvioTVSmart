@@ -27,3 +27,29 @@ test("a trailer that has looped no longer counts as playing", () => {
     false
   );
 });
+
+test("on Home only the mounted trailer layers are searched", () => {
+  const playing = video();
+  let searched = 0;
+  const layer = {
+    isConnected: true,
+    querySelectorAll: () => {
+      searched += 1;
+      return [playing];
+    }
+  };
+  const home = {
+    getHomeTrailerLayers() {},
+    container: { querySelectorAll: () => assert.fail("no query over the whole screen") }
+  };
+  // No layer mounted yet: no trailer, nothing searched.
+  assert.equal(isAmbientTrailerPlaying(home), false);
+  home.mountedHomeTrailerLayers = new Set([
+    layer,
+    { isConnected: false, querySelectorAll: () => assert.fail("detached") }
+  ]);
+  assert.equal(isAmbientTrailerPlaying(home), true);
+  playing.paused = true;
+  assert.equal(isAmbientTrailerPlaying(home), false);
+  assert.equal(searched, 2);
+});
